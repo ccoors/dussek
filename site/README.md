@@ -28,6 +28,9 @@ chromium --headless --window-size=1280,640 --screenshot=docs/social-preview.png 
 - For search engines and language models, `build.py` gives each page a preview card (Open Graph:
   `docs/social-preview.png`), the start page schema.org data (the software, its version, free), and
   writes `llms.txt` (the site in Markdown: the instruments, the downloads, the docs) and `sitemap.xml`.
+- Page counts: a self-hosted Plausible (`ANALYTICS` in `build.py`, no cookies), described on
+  `privacy.html`; the footer links it and the author's imprint (`IMPRINT`). A change to what is
+  counted changes that page too.
 - `.github/workflows/site.yml` builds and deploys it: the release workflow starts it once a release is
   published, or it runs by hand. `check_links.py` checks every link of the built pages first.
 - A clip sits at −18 LUFS (true peak at most −1 dBFS). A feature's steps share one gain: the first

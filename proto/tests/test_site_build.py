@@ -110,6 +110,10 @@ def test_credits_name_every_instrument(site):
             assert menu["name"] in page, menu["name"]
 
 
+# the one external script: the self-hosted page counts, which privacy.html describes
+ANALYTICS_HOST = "plausible.ccoors-dev.de"
+
+
 def test_no_external_fonts_or_scripts(site):
     for page in glob.glob(f"{site}/**/*.html", recursive=True):
         p = Links()
@@ -118,7 +122,18 @@ def test_no_external_fonts_or_scripts(site):
         assert "fonts.googleapis" not in text
         for ref in p.refs:
             if ref.endswith((".js", ".css", ".woff2")):
-                assert not urlparse(ref).scheme, f"{page}: {ref} is not the site's own"
+                u = urlparse(ref)
+                assert not u.scheme or (u.netloc == ANALYTICS_HOST and ref.endswith(".js")), f"{page}: {ref} is not the site's own"
+
+
+def test_the_page_counts_are_described(site):
+    # every page that counts its visits links the page that says what is counted
+    privacy = open(f"{site}/privacy.html", encoding="utf-8").read()
+    assert ANALYTICS_HOST in privacy and "GitHub Pages" in privacy
+    for page in glob.glob(f"{site}/*.html"):
+        text = open(page, encoding="utf-8").read()
+        if ANALYTICS_HOST in text:
+            assert 'href="privacy.html"' in text, page
 
 
 def test_a_missing_clip_is_a_broken_link(tmp_path):

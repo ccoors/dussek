@@ -9,8 +9,9 @@ same download) and credits.html (every instrument's LICENSE.md, the fonts, the M
 sounds); the docs stay on GitHub (docs/), where their diagrams render. For search engines and
 language models: each page's preview card (docs/social-preview.png), the start page's schema.org
 data, llms.txt (the site in Markdown, linked from each page's head) and sitemap.xml (robots.txt
-would count only at the host's root, outside this site). No external fonts or
-scripts; the pages work without JavaScript (each play control is a link to its clip)."""
+would count only at the host's root, outside this site). No external fonts; the one external script
+is the self-hosted Plausible's (cookieless page counts, described in privacy.html); the pages work
+without JavaScript (each play control is a link to its clip)."""
 import argparse
 import hashlib
 import html
@@ -27,6 +28,14 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 HERE = os.path.join(REPO, "site")
 GITHUB = "https://github.com/ccoors/dussek"
 SITE = "https://ccoors.github.io/dussek/"
+IMPRINT = "https://www.ccoors.de/impressum/"  # the author's, for the whole site
+# the page counts: a self-hosted Plausible, no cookies (privacy.html says what it records)
+ANALYTICS = """<script async src="https://plausible.ccoors-dev.de/js/pa-cY8Xpz-VT6wvFpSUL9_Ba.js"></script>
+<script>
+  window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};
+  plausible.init()
+</script>
+"""
 ITCH = "https://ccoors.itch.io/dussek"  # the same files, for the itch app (packaging/itch/README.md)
 DESCRIPTION = ("A free piano, harpsichord, harp and percussion instrument: every note simulated, none recorded. "
                "LV2, CLAP, VST3 and a standalone.")
@@ -79,7 +88,8 @@ def page(title, description, body, root="", body_class="", path="", head="", ico
     (Weidinger's page its plugin's)."""
     t = open(os.path.join(HERE, "template.html")).read()
     return t.format(title=esc(title), description=esc(description), body=body, root=root, body_class=body_class,
-                    url=esc(SITE + path), site=SITE, icon=icon, head=head, css_v=stamp("style.css"), js_v=stamp("player.js"))
+                    url=esc(SITE + path), site=SITE, icon=icon, head=head, analytics=ANALYTICS,
+                    css_v=stamp("style.css"), js_v=stamp("player.js"))
 
 
 def instruments():
@@ -410,6 +420,8 @@ def footer(root):
       <li><a href="{DOCS}">Docs</a></li>
       <li><a href="{root}credits.html">Credits</a></li>
       <li><a href="{GITHUB}/issues">Report a problem</a></li>
+      <li><a href="{root}privacy.html">Privacy</a></li>
+      <li><a href="{IMPRINT}">Imprint</a></li>
     </ul>
   </div>
 </footer>'''
@@ -449,6 +461,35 @@ and every download carries its own copy, THIRD-PARTY-NOTICES.txt.</p>'''
         page("Credits · Dussek", "The instruments' licenses and the recordings they were measured from", body, path="credits.html"))
 
 
+def privacy_page(out):
+    body = header("") + f'''<main class="doc"><h1>Privacy</h1>
+<p>This website is a private, non-commercial site. The one responsible for it is Christian Friedrich Coors; how to
+reach him is in the <a href="{IMPRINT}">imprint</a>. The site sets no cookies and loads no external fonts.</p>
+<h2>Hosting: GitHub Pages</h2>
+<p>The pages are served by GitHub Pages (GitHub, Inc., USA). To deliver them and to keep the service secure, GitHub
+records each request, including the visitor's IP address. The legal basis is the site's legitimate interest in being
+delivered (Art. 6(1)(f) GDPR). GitHub takes part in the EU–US Data Privacy Framework; what it does with the data is in
+the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub General
+Privacy Statement</a>.</p>
+<h2>Page counts: Plausible</h2>
+<p>The site counts its visits with Plausible Analytics, run on the author's own server (plausible.ccoors-dev.de), not
+by a third party. It sets no cookies and stores nothing on the visitor's device. For each page view it records the
+page, the referring site, the browser, the operating system, the kind of device and the country. The country is
+derived from the IP address, which is then discarded. A visitor is counted once per day through a hash of the IP
+address, the browser's user agent and a random value that is deleted after 24 hours, so a visitor cannot be
+recognized across days. Only these aggregate counts are kept. The legal basis is the legitimate interest in knowing
+how the site is used (Art. 6(1)(f) GDPR). A browser's ad or tracking blocker stops the counting; the site works
+without it.</p>
+<h2>Your rights</h2>
+<p>Under the GDPR you have the right to access, rectification, erasure and restriction of processing, the right to
+object to processing based on legitimate interest, and the right to complain to a data protection supervisory
+authority. The author's general privacy policy (in German) is at
+<a href="https://www.ccoors.de/datenschutz/">ccoors.de/datenschutz</a>.</p>
+</main>''' + footer("")
+    open(os.path.join(out, "privacy.html"), "w", encoding="utf-8").write(
+        page("Privacy · Dussek", "What this website records about its visitors", body, path="privacy.html"))
+
+
 def main():
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     ap.add_argument("--renders", default=os.path.join(HERE, "out"))
@@ -477,11 +518,12 @@ def main():
         "Weidinger: physically modeled winds · Dussek", WEIDINGER, weidinger(manifest["clips"], v), "", "home weidinger",
         path="weidinger.html", icon="icon-weidinger.png"))
     credits_page(args.out)
+    privacy_page(args.out)
     # the libraries built into the downloads, every platform's (packaging/notices.py; the downloads carry their own)
     subprocess.run([sys.executable, os.path.join(REPO, "packaging", "notices.py"), "all",
                     os.path.join(args.out, "third-party-notices.txt")], check=True)
     open(os.path.join(args.out, "llms.txt"), "w", encoding="utf-8").write(llms_txt(v))
-    urls = "".join(f"<url><loc>{SITE}{p}</loc></url>" for p in ("", "weidinger.html", "credits.html"))
+    urls = "".join(f"<url><loc>{SITE}{p}</loc></url>" for p in ("", "weidinger.html", "credits.html", "privacy.html"))
     open(os.path.join(args.out, "sitemap.xml"), "w").write(
         f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>\n')
     open(os.path.join(args.out, ".nojekyll"), "w").close()
