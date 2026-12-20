@@ -11,7 +11,7 @@ break is allowed but listed under "Breaking" (`docs/compatibility.md`).
   a control a host can automate. The whole amount at the lowest key, less with every key up to C6,
   none above it, on top of Hammer hardness; every key keeps its loudness. Up, the bass and the
   middle open up when struck hard while the top stays as it is. `render` takes it as
-  `--bass-hardness DB`.
+  `--bass-hardness DB`. Contributed by [@dguedry](https://github.com/dguedry).
 
 ### Fixed
 

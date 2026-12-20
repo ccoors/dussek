@@ -4831,8 +4831,9 @@ a parameter: a host cannot put a knob on them or automate them.
 
 Bass hardness (`bass_hardness`, −24 … +24 dB, the hammer pianos) is that bend as a parameter: its
 whole amount at A0, falling in a straight line over the keys to none at C6 (`felt::BASS_HARDNESS_END`,
-key 84), added to Hammer hardness key by key (`felt::hardness_at`), so it joins the stiffness, scales
-the core and is clamped with them. It goes through the felt's build as Hammer hardness does
+key 84), added to Hammer hardness key by key (`felt::hardness_at`), so it joins the stiffness and scales
+the core as Hammer hardness does: the stiffness clamped to the felt's limits, the core's scale not
+(both at +24 dB, A0's core is 48 dB up). It goes through the felt's build as Hammer hardness does
 (`PeFelt::bass_hardness_db`, the cache's key, the worker's request when it moves on a hammer piano):
 every key keeps its loudness. `render` takes it as `--bass-hardness DB`, and the copied command line
 carries it. A line to C6 because the request was the bass and the middle with the
@@ -4848,4 +4849,8 @@ unchanged.
 The parameter is the table's last (after Weidinger's rows) and Dussek's port 78; the diagnostics
 after the ports move up by one (they are not locked: hosts save them by symbol). Its port group is
 the instrument's, so the table's groups are contiguous only as far as v0.5.0's went (`ui_tests`).
-Not listened to by the maintainer yet.
+Listened to by the maintainer: acceptable, a bit odd at the extremes. Stable there: the 13 hammer
+pianos with both hardnesses at +24 dB and at −24 dB, with and without the Felt tab at its limits, at
+48 kHz and 44.1 kHz (every third key from A0 to C7 at velocities 10, 40, 80, 127): nothing
+non-finite, the loudest peak −3.1 dBFS, no note rising more than the same key does at 0 dB, the
+tails as far down as at 0 dB.
