@@ -79,3 +79,7 @@
 76 bolt_position 5 50 31 % -
 77 paper_buzz 0 100 50 % a
 78 bass_hardness -24 24 0 dB a
+79 treble_knock -24 24 0 dB a
+80 knock_tone -2 2 0 oct a
+81 bass_level -12 12 0 dB a
+82 treble_level -12 12 0 dB a

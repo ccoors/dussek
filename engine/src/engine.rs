@@ -299,6 +299,16 @@ pub struct Params {
     /// (> 0.5; `voice::Voice::set_restrike`, `Voice::mallet_meets`), else as from rest; from the
     /// next strike (off by default)
     pub restrike: f32,
+    /// a hammer piano's impact (`knock`) more (+) or less towards the top: dB at C8, a straight line
+    /// over the keys to none at `TREBLE_KNOCK_START` and below it; from the next strike
+    pub treble_knock_db: f32,
+    /// the impact's lowpass re the instrument's (× its cutoff; 1 as fitted), from the next strike
+    pub knock_tone: f32,
+    /// a hammer piano's level towards the bass: dB at A0, a straight line over the keys to none at
+    /// `BASS_LEVEL_END` and above it; from the next strike
+    pub bass_level_db: f32,
+    /// its level towards the top: dB at C8, a line to none at `TREBLE_LEVEL_START` and below it
+    pub treble_level_db: f32,
     /// a brass instrument's own controls (`Instrument::brass`; others ignore them)
     pub brass: crate::brass::BrassParams,
 }
@@ -342,9 +352,29 @@ impl Default for Params {
             dynamics: crate::velocity::DYNAMICS_DB as f32,
             variation: VARIATION_DEFAULT,
             restrike: 0.0,
+            treble_knock_db: 0.0,
+            knock_tone: 1.0,
+            bass_level_db: 0.0,
+            treble_level_db: 0.0,
             brass: crate::brass::BrassParams::default(),
         }
     }
+}
+
+/// Where the tilts along the keys end (`Params::treble_knock_db`, `bass_level_db`, `treble_level_db`):
+/// the key at which none of the amount is left.
+pub const TREBLE_KNOCK_START: u8 = 48;
+pub const BASS_LEVEL_END: u8 = 60;
+pub const TREBLE_LEVEL_START: u8 = 84;
+/// The ranges the tilts and the Knock tone are held to (dB; × the cutoff).
+pub const TREBLE_KNOCK_RANGE: (f32, f32) = (-24.0, 24.0);
+pub const KEY_LEVEL_RANGE: (f32, f32) = (-12.0, 12.0);
+pub const KNOCK_TONE_RANGE: (f32, f32) = (0.25, 4.0);
+
+/// A tilt's share at a key: all of it at `full` (and beyond), a straight line over the keys to
+/// none at `none` (and beyond).
+pub fn key_tilt(key: u8, full: u8, none: u8) -> f64 {
+    ((key as f64 - none as f64) / (full as f64 - none as f64)).clamp(0.0, 1.0)
 }
 
 /// Running counts, for timing and diagnostics.
@@ -1805,13 +1835,26 @@ impl Engine {
                         let anchors = self.mallet().map_or(self.inst.velocity_speed, |m| m.speed);
                         level_gain(t, speed, &anchors)
                     };
-                    self.voices[j].set_strike_gain(gain * scatter);
+                    // a hammer piano's level and impact tilted along the keys (Bass level, Treble level, Treble knock)
+                    let piano = self.inst.is_hammer_piano();
+                    let k = self.inst.notes[j].note;
+                    let tilt_db = if piano {
+                        p.bass_level_db as f64 * key_tilt(k, 21, BASS_LEVEL_END) + p.treble_level_db as f64 * key_tilt(k, 108, TREBLE_LEVEL_START)
+                    } else {
+                        0.0
+                    };
+                    self.voices[j].set_strike_gain(gain * scatter * 10f64.powf(tilt_db / 20.0));
                     // the hammer's impact on the board: × its felt force, the Action knock control's
                     let impact = self.inst.impact.map_or(0.0, |m| {
                         let action = 10f64.powf(ACTION_WEAR_DB * p.action_wear as f64 / 20.0);
-                        m.gain * self.inst.notes[j].impact_gain * (speed / self.inst.velocity_speed[2]).powf(m.growth) * p.knock as f64 * action
+                        let treble = if piano { 10f64.powf(p.treble_knock_db as f64 * key_tilt(k, 108, TREBLE_KNOCK_START) / 20.0) } else { 1.0 };
+                        m.gain * self.inst.notes[j].impact_gain * (speed / self.inst.velocity_speed[2]).powf(m.growth) * p.knock as f64 * action * treble
                     });
                     self.voices[j].set_impact(impact);
+                    // the Knock tone: the impact's lowpass moved re the instrument's
+                    if piano {
+                        self.voices[j].set_impact_tone(p.knock_tone as f64);
+                    }
                     self.voices[j].set_variation(p.variation as f64);
                     // a hammer's or a mallet's strike; the kalimba's thumb plucks
                     self.voices[j].set_restrike(p.restrike > 0.5 && self.inst.body() != crate::mic::Body::Kalimba);

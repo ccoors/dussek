@@ -112,7 +112,7 @@ const char* tabName(Tab t)
 const std::vector<TabGroup>& tabGroups(Tab t)
 {
     static const std::vector<TabGroup> g[kTabCount] = {
-        { { nullptr, { kPresetRow, kBrassMute, kPlungerSet, kPlunger, kGrowl, kFlutter, kBrassVibrato, kMallet, kHammerHardness, kBassHardness, kSustain, kBoardBass, kMotorSpeed, kMotorDepth, kBebung, kBendRange, kRoom, kCondition } } },
+        { { nullptr, { kPresetRow, kBrassMute, kPlungerSet, kPlunger, kGrowl, kFlutter, kBrassVibrato, kMallet, kHammerHardness, kBassHardness, kSustain, kBoardBass, kBassLevel, kTrebleLevel, kMotorSpeed, kMotorDepth, kBebung, kBendRange, kRoom, kCondition } } },
         {}, // Morph: the list and the pad (Morph X and Y), no rows
         { { nullptr, { kDynamics, kVariation, kRestrike } } }, // Touch: the Dynamics, the variation, the re-strike, then the velocity curve
         {}, // Felt: the felt's curves (FeltEditor), no rows
@@ -122,7 +122,7 @@ const std::vector<TabGroup>& tabGroups(Tab t)
         { { nullptr, { kConcertPitch, kTemperament, kTemperamentKey, kStretch, kUnisonWidth } } },
         { { nullptr, { kWearVariant, kWearHammers, kWearVoicing, kWearAction, kWearDampers, kWearUnisons, kWearTuning,
                        kWearFalseBeats, kWearStrings, kWearSoundboard } } },
-        { { "Noises", { kKnock, kRelease, kPedalNoise, kPedalRing, kSympathetic, kAudioInput, kDamperFall } },
+        { { "Noises", { kKnock, kTrebleKnock, kKnockTone, kRelease, kPedalNoise, kPedalRing, kSympathetic, kAudioInput, kDamperFall } },
           { "Defects", { kHammerGrooves, kDamperBuzz, kRattle, kPhantom } },
           { "Preparation", { kPrepMode, kPluckPosition, kPluckBrightness, kMuteStrength, kHarmonicNumber, kBoltMass,
                                kBoltPosition, kPaperBuzz } } },

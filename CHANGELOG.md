@@ -3,6 +3,19 @@
 What each release changes for a player. From 1.0 on a break needs a major version; before it, a
 break is allowed but listed under "Breaking" (`docs/compatibility.md`).
 
+## Unreleased
+
+### New
+
+- Four controls for a hammer piano's voicing along the keys, each one a host can automate or put on a
+  knob. On the Sound tab, Bass level and Treble level (−12 … +12 dB): the low keys louder or quieter
+  (the whole amount at the lowest key, none from C4 up) and the high keys (the whole amount at the
+  highest key, none from C6 down). On the Extras tab under Action knock, Treble knock (−24 … +24 dB):
+  the hammer's thump more or less towards the top (the whole amount at the highest key, none from C3
+  down), and Knock tone (−2 … +2 octaves): the thump duller or clickier. All from the next note; at
+  0 the pianos sound as before. `midi2wav --param` takes them as `bass_level`, `treble_level`,
+  `treble_knock` and `knock_tone`.
+
 ## 0.5.1 — 2026-12-20
 
 ### New

@@ -496,7 +496,7 @@ TEST(dussek_s_ports_are_the_released_table)
 {
     // Dussek's host interface starts as v0.3.2's: its lock begins with that release's (params-v0.3.2.lock, a
     // copy of `git show v0.3.2:plugin/tests/params.lock`), the ports the table's first 78 rows in place, then
-    // what was added since (Bass hardness), past Weidinger's rows in the table
+    // what was added since (Bass hardness, then the voicing along the keys), past Weidinger's rows in the table
     checkLock(pe::PluginKind::Keys, "params.lock");
     std::vector<LockRow> now, released;
     CHECK(readLock(std::string(PE_TESTS_DIR) + "/params.lock", now));
@@ -506,13 +506,16 @@ TEST(dussek_s_ports_are_the_released_table)
     for (size_t i = 0; i < released.size() && i < now.size(); ++i)
         CHECK(now[i].line == released[i].line);
     const std::vector<uint32_t>& p = pe::ports(pe::PluginKind::Keys);
-    CHECK(p.size() == 79);
+    CHECK(p.size() == 83);
     for (uint32_t i = 0; i < 78 && i < p.size(); ++i)
         CHECK(p[i] == i && pe::toHost(pe::PluginKind::Keys, i) == i);
-    CHECK(p.back() == pe::kBassHardness && pe::toHost(pe::PluginKind::Keys, pe::kBassHardness) == 78);
+    CHECK(pe::toHost(pe::PluginKind::Keys, pe::kBassHardness) == 78);
     CHECK(pe::toInternal(pe::PluginKind::Keys, 78) == pe::kBassHardness);
-    CHECK(pe::toHost(pe::PluginKind::Keys, pe::kDiagPedalIn) == 79); // the diagnostics after the ports (not locked)
-    CHECK(pe::hostCount(pe::PluginKind::Keys) == 79 + (pe::kTotalParams - pe::kParamCount));
+    const uint32_t added[] = { pe::kTrebleKnock, pe::kKnockTone, pe::kBassLevel, pe::kTrebleLevel }; // after v0.5.1
+    for (uint32_t i = 0; i < 4; ++i)
+        CHECK(pe::toHost(pe::PluginKind::Keys, added[i]) == 79 + i && pe::toInternal(pe::PluginKind::Keys, 79 + i) == added[i]);
+    CHECK(pe::toHost(pe::PluginKind::Keys, pe::kDiagPedalIn) == 83); // the diagnostics after the ports (not locked)
+    CHECK(pe::hostCount(pe::PluginKind::Keys) == 83 + (pe::kTotalParams - pe::kParamCount));
 }
 
 TEST(weidinger_s_ports_are_its_lock)
@@ -524,7 +527,7 @@ TEST(weidinger_s_ports_are_its_lock)
         CHECK(pe::hasPort(pe::PluginKind::Winds, i)); // every brass row
     for (uint32_t i : { pe::kVolume, pe::kMicPosition, pe::kMicLX, pe::kMicRPitch, pe::kRoom, pe::kTemperamentKey })
         CHECK(pe::hasPort(pe::PluginKind::Winds, i));
-    for (uint32_t i : { pe::kStop8, pe::kHammerHardness, pe::kBassHardness, pe::kLid, pe::kMicWall, pe::kSustain, pe::kPrepMode })
+    for (uint32_t i : { pe::kStop8, pe::kHammerHardness, pe::kBassHardness, pe::kTrebleKnock, pe::kKnockTone, pe::kBassLevel, pe::kTrebleLevel, pe::kLid, pe::kMicWall, pe::kSustain, pe::kPrepMode })
         CHECK(!pe::hasPort(pe::PluginKind::Winds, i));
 }
 
@@ -587,7 +590,7 @@ TEST(no_diagnostic_is_automatable)
 
 TEST(param_table_is_complete)
 {
-    CHECK(kParamCount == 94);
+    CHECK(kParamCount == 98);
     std::set<std::string> symbols;
     for (uint32_t i = 0; i < kParamCount; ++i) {
         const ParamInfo& p = paramInfo(i);
@@ -620,6 +623,9 @@ TEST(param_table_is_complete)
     CHECK(paramInfo(kAirAdded).group == kGroupCount - 1);
     // added since, at the table's end (the lock), each in the group it belongs to
     CHECK(kBassHardness == kAirAdded + 1 && paramInfo(kBassHardness).group == kGroupInstrument);
+    CHECK(kTrebleKnock == kBassHardness + 1 && kKnockTone == kTrebleKnock + 1 && kBassLevel == kKnockTone + 1 && kTrebleLevel == kBassLevel + 1);
+    CHECK(paramInfo(kTrebleKnock).group == kGroupNoises && paramInfo(kKnockTone).group == kGroupNoises);
+    CHECK(paramInfo(kBassLevel).group == kGroupInstrument && paramInfo(kTrebleLevel).group == kGroupInstrument);
 }
 
 TEST(custom_mic_parameters)
@@ -1903,7 +1909,7 @@ TEST(sweep_ignores_an_out_of_range_owner_pid)
 
 TEST(diagnostic_parameters_extend_the_table)
 {
-    CHECK(kParamCount == 94); // the user-visible table (diagnostics come after it)
+    CHECK(kParamCount == 98); // the user-visible table (diagnostics come after it)
     CHECK((uint32_t)kDiagPedalIn == (uint32_t)kParamCount);
     CHECK((uint32_t)kTotalParams == (uint32_t)kParamCount + 25);
     for (uint32_t i = kParamCount; i < kTotalParams; ++i) {
@@ -3828,6 +3834,47 @@ TEST(bass_hammer_hardness_is_a_hammer_piano_s)
     CHECK(midi2wavLine(v.data(), "x", 48000).find("--bass-hardness") == std::string::npos);
     v[kBassHardness] = -7.5f;
     CHECK(midi2wavLine(v.data(), "x", 48000).find(" --bass-hardness -7.5") != std::string::npos);
+}
+
+TEST(the_voicing_along_the_keys_is_a_hammer_piano_s)
+{
+    // Treble knock, Knock tone, Bass level, Treble level: live, the engine's values as the controls show them
+    const struct { uint32_t param; const char* symbol; const char* unit; float min, max; } rows[] = {
+        { kTrebleKnock, "treble_knock", "dB", -24.0f, 24.0f }, { kKnockTone, "knock_tone", "oct", -2.0f, 2.0f },
+        { kBassLevel, "bass_level", "dB", -12.0f, 12.0f }, { kTrebleLevel, "treble_level", "dB", -12.0f, 12.0f } };
+    for (const auto& r : rows) {
+        const ParamInfo& p = paramInfo(r.param);
+        CHECK(std::string(p.symbol) == r.symbol && std::string(p.unit) == r.unit);
+        CHECK(p.min == r.min && p.max == r.max && p.def == 0.0f && p.automatable);
+        CHECK(paramActive(r.param, entryOf(0), 0, 0) && paramActive(r.param, entryOf(kUprA), 1, 0));
+        CHECK(!paramActive(r.param, entryOf(kHarpA), 0, 0) && !paramActive(r.param, entryOf(kMar), 0, 0));
+    }
+    std::vector<float> v(kParamCount);
+    for (uint32_t i = 0; i < kParamCount; ++i)
+        v[i] = paramInfo(i).def;
+    const PeParams d = engineParams(v.data());
+    CHECK(d.treble_knock_db == 0.0f && d.knock_tone == 1.0f && d.bass_level_db == 0.0f && d.treble_level_db == 0.0f);
+    CHECK(midi2wavLine(v.data(), "x", 48000).find("knock_tone") == std::string::npos); // at their defaults: not in the line
+    v[kTrebleKnock] = 9.0f, v[kKnockTone] = -1.0f, v[kBassLevel] = -4.5f, v[kTrebleLevel] = 3.0f;
+    const PeParams e = engineParams(v.data());
+    CHECK(e.treble_knock_db == 9.0f && e.knock_tone == 0.5f && e.bass_level_db == -4.5f && e.treble_level_db == 3.0f);
+    CHECK(e.restrike == d.restrike && e.brass_mute == d.brass_mute && e.air_added == d.air_added); // the rows around them in place
+    const std::string line = midi2wavLine(v.data(), "x", 48000); // the copied command line carries them
+    for (const char* key : { "treble_knock=9", "knock_tone=0.5", "bass_level=-4.5", "treble_level=3" })
+        CHECK(line.find(key) != std::string::npos);
+    // the levels on the Sound tab under Bass, the knock's two under Action knock
+    auto place = [](Tab tab, uint32_t param) {
+        int n = 0;
+        for (const Row& r : computeLayout(kDefaultWidth, kDefaultHeight, tab, ctxOf(0, 1, 0)).rows) {
+            if (r.param == param) return n;
+            ++n;
+        }
+        return -1;
+    };
+    CHECK(place(kTabSound, kBoardBass) >= 0 && place(kTabSound, kBassLevel) == place(kTabSound, kBoardBass) + 1);
+    CHECK(place(kTabSound, kTrebleLevel) == place(kTabSound, kBassLevel) + 1);
+    CHECK(place(kTabExtras, kKnock) >= 0 && place(kTabExtras, kTrebleKnock) == place(kTabExtras, kKnock) + 1);
+    CHECK(place(kTabExtras, kKnockTone) == place(kTabExtras, kTrebleKnock) + 1);
 }
 
 TEST(felt_state_survives_restore_in_either_order)
@@ -7557,7 +7604,7 @@ TEST(each_plugin_keeps_its_own_presets)
         v[i] = paramInfo(i).def;
     const Preset f = presetFrom(PluginKind::Winds, "Mine", PresetScope::All, 0, v, {});
     CHECK(f.values.size() == pe::ports(PluginKind::Winds).size());
-    CHECK(presetFrom(PluginKind::Keys, "Mine", PresetScope::All, 0, v, {}).values.size() == 79);
+    CHECK(presetFrom(PluginKind::Keys, "Mine", PresetScope::All, 0, v, {}).values.size() == 83);
 }
 
 TEST(a_learned_tie_wins_over_brass_s_default)

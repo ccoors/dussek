@@ -4854,3 +4854,63 @@ pianos with both hardnesses at +24 dB and at −24 dB, with and without the Felt
 48 kHz and 44.1 kHz (every third key from A0 to C7 at velocities 10, 40, 80, 127): nothing
 non-finite, the loudest peak −3.1 dBFS, no note rising more than the same key does at 0 dB, the
 tails as far down as at 0 dB.
+
+<a id="step-267"></a>
+## 267. The voicing along the keys as four controls
+
+The same player as in step 266 fitted a grand to a stage rig by editing its export: each key's level
+(`level_db`), each key's impact (`impact_db`) and the impact's cutoff. That gave the sound asked for,
+but as a copy of the instrument: it cannot be saved in a host's preset, automated, or kept through
+an update of the instruments. What the edits did was simple enough to be parameters: the bass keys
+and the top keys louder or quieter, the hammer's thump stronger or weaker towards the top, the thump
+duller or brighter.
+
+Four live parameters, the hammer pianos' (`Instrument::is_hammer_piano`; every other instrument
+ignores them), from the next strike, all 0 as fitted:
+
+- **Bass level**, **Treble level** (`bass_level`, `treble_level`, −12 … +12 dB): a tilt on the
+  strike's gain (`Voice::set_strike_gain`, beside the velocity's level and the strike's scatter). Bass
+  level is its whole amount at A0, a straight line over the keys to none at C4
+  (`engine::BASS_LEVEL_END`, key 60); Treble level its whole amount at C8, a line to none at C6
+  (`TREBLE_LEVEL_START`, key 84). The key's whole sound moves, its impact too; the felt and so the
+  tone stay. Not Bass (step 147's equalizer on the strings below 180 Hz): that follows the
+  frequency, these the key.
+- **Treble knock** (`treble_knock`, −24 … +24 dB): a tilt on the impact's gain, the whole amount at
+  C8, a line to none at C3 (`TREBLE_KNOCK_START`, key 48), on top of Action knock and each key's
+  `impact_db`.
+- **Knock tone** (`knock_tone`, −2 … +2 octaves in the plugin, × 0.25 … 4 in the engine): the
+  impact's lowpass (`ImpactFilter`, the instrument's `impact.cutoff_hz`) at that many times its
+  cutoff, held under 0.45 × the rate; the coefficients change at the strike, the filter's state is
+  kept. An instrument with an open impact (no cutoff) stays open.
+
+The ends of the lines are constants, as Bass hardness's is: C4 and C6 leave the two middle octaves
+to Volume, and C3 for the knock because below it the thump is the note's weight and above it a
+matter of taste. `key_tilt` is the line; `midi2wav --param` takes the four by name, the copied
+command line carries them (they are in `pe_format_spec`'s text when not at their defaults).
+
+Measured on Grand A, velocity 90, the room off, the first 0.25 s of each key (A0, C2, C3, C4, C5,
+C6, C7, C8). Through the VST3 with Bass level at −6 dB: −6.0, −3.7, −1.9 dB, then 0.0 dB from C4 up;
+with Treble level at +6 dB: 0.0 dB up to C6, +3.0 dB at C7, +6.0 dB at C8. The impact alone (the
+render with Action knock at 0 dB minus the one with it off) with Treble knock at +18 dB: 0.0 dB up
+to C3, then +3.6, +7.2, +10.8, +14.4, +18.0 dB; at −18 dB the same with the sign turned; with Action
+knock off the render is the same sample for sample at any Treble knock. The thump is 20 to 40 dB
+under the note there (A0 −25 dB, C4 −22 dB, C7 −40 dB, C8 −31 dB), so the note's level barely moves:
+at +24 dB, +2.8 dB at C8 and under 0.1 dB from C7 down. Knock tone moves the impact's spectral
+centroid at C8 from 1365 Hz to 554 Hz at −1 octave and to 1945 Hz at +1 octave (C7: 791 Hz to 389 Hz
+and 981 Hz); in the bass it does little (A0: 238 Hz to 196 Hz and 248 Hz), the long contact there
+having little above the cutoff to begin with. The impact's level at C8 goes with it by −2.1 dB and
++1.4 dB.
+
+`key_voicing.rs` holds this: the lines, the keys beyond each line's end sample for sample as
+shipped, the strings untouched by the two knock controls, a harpsichord, the clavichord, the marimba
+and a harp unchanged by all four, and the 13 hammer pianos finite with all four at either end and
+Action knock at +12 dB. At the ends a single key gets loud, as asked: Grand A at velocity 127 peaks
+at −14.3 dBFS as shipped; with all four at their upper ends −0.9 dBFS (C8) and −3.7 dBFS (A0), and
+with Action knock at +12 dB on top +9.9 dBFS (C8, the thump 48 dB up). The engine does not limit;
+Volume is the player's.
+
+The parameters are the table's last four and Dussek's ports 79 to 82 (the lock grows by four rows);
+the diagnostics after the ports move up by four. The two levels are in the instrument's group and on
+the Sound tab under Bass, the two knock controls in the noises' group and on the Extras tab under
+Action knock, shown where Action knock is. Weidinger has none of them. Not listened to by the
+maintainer yet; the contributor has heard only the exported copy these replace, not these controls.

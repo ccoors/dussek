@@ -48,18 +48,37 @@ pub struct ImpactFilter {
     x: [f64; 2],
     y: [f64; 2],
     open: bool,
+    /// the instrument's cutoff and the rate it was made for, and the tone it stands at (`retune`)
+    fc: f64,
+    sr: f64,
+    tone: f64,
 }
 
 impl ImpactFilter {
     pub fn new(cutoff_hz: Option<f64>, sr: f64) -> Self {
         let Some(fc) = cutoff_hz.filter(|&f| f > 0.0 && f < 0.49 * sr) else {
-            return ImpactFilter { open: true, ..Default::default() };
+            return ImpactFilter { open: true, tone: 1.0, ..Default::default() };
         };
+        let (b, a) = Self::coefficients(fc, sr);
+        ImpactFilter { b, a, fc, sr, tone: 1.0, ..Default::default() }
+    }
+
+    fn coefficients(fc: f64, sr: f64) -> ([f64; 3], [f64; 2]) {
         let k = (std::f64::consts::PI * fc / sr).tan();
         let r2 = std::f64::consts::SQRT_2;
         let norm = 1.0 / (1.0 + r2 * k + k * k);
         let b0 = k * k * norm;
-        ImpactFilter { b: [b0, 2.0 * b0, b0], a: [2.0 * (k * k - 1.0) * norm, (1.0 - r2 * k + k * k) * norm], ..Default::default() }
+        ([b0, 2.0 * b0, b0], [2.0 * (k * k - 1.0) * norm, (1.0 - r2 * k + k * k) * norm])
+    }
+
+    /// The cutoff moved to `tone` × the instrument's (the Knock tone; held under the rate's limit),
+    /// what rings in it kept. An open filter stays open.
+    pub fn retune(&mut self, tone: f64) {
+        if self.open || !tone.is_finite() || tone <= 0.0 || tone == self.tone {
+            return;
+        }
+        (self.b, self.a) = Self::coefficients((self.fc * tone).min(0.45 * self.sr), self.sr);
+        self.tone = tone;
     }
 
     fn tick(&mut self, x: f64) -> f64 {
@@ -1476,6 +1495,11 @@ impl Voice {
     /// The impact's lowpass (the instrument's, at this voice's rate).
     pub fn set_impact_filter(&mut self, f: ImpactFilter) {
         self.impact_lp = f;
+    }
+
+    /// The impact's lowpass at `tone` × the instrument's cutoff (`Params::knock_tone`).
+    pub fn set_impact_tone(&mut self, tone: f64) {
+        self.impact_lp.retune(tone);
     }
 
     /// The impact's lowpass ringing out after the last contact, onto `out_v`.

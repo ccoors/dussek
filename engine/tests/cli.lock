@@ -105,3 +105,7 @@ option --cc
 option --lowest-key
 param air_added
 option --bass-hardness
+param treble_knock
+param knock_tone
+param bass_level
+param treble_level

@@ -229,6 +229,10 @@ bool paramActive(uint32_t param, const InstrumentEntry& e, uint32_t micPosition,
         return entryMallets(e) > 0;
     if (param == kBassHardness) // the felt's, bent at the build: a hammer piano's
         return i.hammer_piano;
+    if (param == kBassLevel || param == kTrebleLevel) // the strike's level along the keys: a hammer piano's
+        return i.hammer_piano;
+    if (param == kTrebleKnock || param == kKnockTone) // the hammer's impact on the board, where the instrument has one
+        return i.hammer_piano && !(i.inert >> PE_CONTROL_KNOCK & 1);
     if (param == kBebung)
         return i.bebung;
     if (param == kBendRange)

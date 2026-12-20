@@ -36,6 +36,9 @@ enum Param : uint32_t {
     kGlideMode, kGlideHold, kGlideTime, kAftertouchTo, kAirAdded,
     // added after v0.5.0, at the table's end (docs/compatibility.md): the hammer pianos' Bass hardness (Dussek's)
     kBassHardness,
+    // added after v0.5.1: the hammer pianos' voicing along the keys (Dussek's): the knock towards the top and its
+    // tone, the level towards the bass and towards the top
+    kTrebleKnock, kKnockTone, kBassLevel, kTrebleLevel,
     kParamCount
 };
 // per microphone pattern, yaw, pitch are consecutive: kMicLPattern + 3 * i + { 0, 1, 2 }

@@ -36,7 +36,8 @@ namespace {
 
 Group groupOf(uint32_t i)
 {
-    return i == kBassHardness || i <= kMorphY ? kGroupInstrument
+    return i == kTrebleKnock || i == kKnockTone ? kGroupNoises
+        : i == kBassHardness || i == kBassLevel || i == kTrebleLevel || i <= kMorphY ? kGroupInstrument
         : i <= kRoom ? kGroupMics
         : i <= kUnisonWidth ? kGroupTuning
         : i <= kDamperFall ? kGroupNoises
@@ -280,6 +281,26 @@ ParamInfo make(uint32_t i)
                         "bass: the whole amount at the lowest key, less with every key up to C6, none above it, on top "
                         "of Hammer hardness. 0 dB as recorded. Every key keeps its loudness: the felt is measured again "
                         "in the background (a few seconds). Hammer pianos only.";
+        break;
+    case kTrebleKnock: set("Treble knock", "treble_knock", "dB", 0, -24, 24);
+        p.description = "The hammer's thump on the board louder (up) or quieter towards the top: the whole amount at "
+                        "the highest key, less with every key down to C3, none below it, on top of Action knock. 0 dB "
+                        "as recorded. From the next note. Hammer pianos only.";
+        break;
+    case kKnockTone: set("Knock tone", "knock_tone", "oct", 0, -2, 2);
+        p.description = "How bright the hammer's thump on the board is: its lowpass moved up (a harder, clickier knock) "
+                        "or down (a duller thud) by so many octaves. 0 as recorded. From the next note. Hammer pianos "
+                        "only.";
+        break;
+    case kBassLevel: set("Bass level", "bass_level", "dB", 0, -12, 12);
+        p.description = "The low keys louder (up) or quieter: the whole amount at the lowest key, less with every key "
+                        "up to C4, none above it. 0 dB as recorded. Each key's whole sound, as if struck from that much "
+                        "louder a recording; not an equalizer (Bass is one, on the strings). From the next note. Hammer "
+                        "pianos only.";
+        break;
+    case kTrebleLevel: set("Treble level", "treble_level", "dB", 0, -12, 12);
+        p.description = "The high keys louder (up) or quieter: the whole amount at the highest key, less with every key "
+                        "down to C6, none below it. 0 dB as recorded. From the next note. Hammer pianos only.";
         break;
     case kConcertPitch: set("Concert pitch", "concert_pitch", "Hz", 440, 415, 466); p.automatable = false;
         p.description = "The pitch of A4. The strings are retuned: the instrument is rebuilt in the background and the "

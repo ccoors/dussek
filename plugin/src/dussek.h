@@ -57,6 +57,10 @@ typedef struct PeParams {
     float dynamics;     /* a hammer piano's level range over the velocity, dB from velocity 1 to 127 (10 ... 70; others ignore it) */
     float variation;    /* each strike slightly different: 0 none, 1 as measured ... 4 (struck instruments) */
     float restrike;     /* a re-strike meets the strings or the bar where they ring: 0 off (as from rest), 1 on (hammer pianos, mallet instruments) */
+    float treble_knock_db; /* a hammer piano's impact (knock) more (+) or less towards the top: dB at C8, a line over the keys to none at C3 (-24 ... 24) */
+    float knock_tone;   /* its impact's lowpass, x the instrument's cutoff (0.25 ... 4; 0 is read as 1) */
+    float bass_level_db; /* a hammer piano's level towards the bass: dB at A0, a line over the keys to none at C4 (-12 ... 12) */
+    float treble_level_db; /* its level towards the top: dB at C8, a line to none at C6 (-12 ... 12) */
     uint32_t brass_mute; /* brass: the mute by kind (0 open, 1 straight, 2 cup, 3 wah, 4 wah_stem, 5 bucket, 6 plunger; one the instrument lacks plays open), from the next tongued note */
     float growl, flutter; /* brass: 0 … 1 */
     float brass_vibrato; /* brass: 0 … 1, above 0 it replaces the player's */

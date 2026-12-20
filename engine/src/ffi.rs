@@ -109,6 +109,12 @@ pub struct PeParams {
     pub variation: f32,
     /// a re-strike meets the strings or the bar where they ring: 0 off, 1 on (`Params::restrike`)
     pub restrike: f32,
+    /// a hammer piano's tilts along the keys (dB) and its Knock tone (× the impact's cutoff; 0, as a
+    /// zeroed struct has it, is 1): `Params::treble_knock_db`, `knock_tone`, `bass_level_db`, `treble_level_db`
+    pub treble_knock_db: f32,
+    pub knock_tone: f32,
+    pub bass_level_db: f32,
+    pub treble_level_db: f32,
     /// brass (`brass::BrassParams`; others ignore them): the mute's place in the instrument's
     pub brass_mute: u32,
     pub growl: f32,
@@ -892,6 +898,7 @@ pub unsafe extern "C" fn pe_brass(e: *const PeEngine) -> bool {
 /// rest is clamped to its range.
 fn params_from(p: &PeParams) -> Params {
     let clean = |x: f32, hi: f32| if x.is_finite() { x.clamp(0.0, hi) } else { 1.0 };
+    let within = |x: f32, r: (f32, f32), or: f32| if x.is_finite() { x.clamp(r.0, r.1) } else { or };
     Params {
         room: clean(p.room, 4.0),
         knock: clean(p.knock, 16.0),
@@ -933,6 +940,10 @@ fn params_from(p: &PeParams) -> Params {
         },
         variation: if p.variation.is_finite() { p.variation.clamp(0.0, 4.0) } else { crate::engine::VARIATION_DEFAULT },
         restrike: if p.restrike > 0.5 { 1.0 } else { 0.0 },
+        treble_knock_db: within(p.treble_knock_db, crate::engine::TREBLE_KNOCK_RANGE, 0.0),
+        knock_tone: if p.knock_tone > 0.0 { within(p.knock_tone, crate::engine::KNOCK_TONE_RANGE, 1.0) } else { 1.0 },
+        bass_level_db: within(p.bass_level_db, crate::engine::KEY_LEVEL_RANGE, 0.0),
+        treble_level_db: within(p.treble_level_db, crate::engine::KEY_LEVEL_RANGE, 0.0),
         brass: crate::brass::BrassParams {
             mute: p.brass_mute,
             growl: if p.growl.is_finite() { p.growl.clamp(0.0, 1.0) } else { 0.0 },
@@ -1913,6 +1924,10 @@ mod tests {
             dynamics: 45.0,
             variation: 0.5,
             restrike: 0.0,
+            treble_knock_db: 0.0,
+            knock_tone: 1.0,
+            bass_level_db: 0.0,
+            treble_level_db: 0.0,
             brass_mute: 0,
             growl: 0.0,
             flutter: 0.0,
@@ -2034,6 +2049,10 @@ mod tests {
             dynamics: 45.0,
             variation: 0.5,
             restrike: 0.0,
+            treble_knock_db: 0.0,
+            knock_tone: 1.0,
+            bass_level_db: 0.0,
+            treble_level_db: 0.0,
             brass_mute: 0,
             growl: 0.0,
             flutter: 0.0,
@@ -2102,6 +2121,10 @@ mod tests {
             dynamics: 45.0,
             variation: 0.5,
             restrike: 0.0,
+            treble_knock_db: 0.0,
+            knock_tone: 1.0,
+            bass_level_db: 0.0,
+            treble_level_db: 0.0,
             brass_mute: 0,
             growl: 0.0,
             flutter: 0.0,
