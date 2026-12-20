@@ -375,7 +375,7 @@ protected:
         // tuning changes, which the worker itself checks (the host's thread and, through MIDI learn, the
         // audio thread both get here)
         const bool morphMoved = (index == kMorphX || index == kMorphY) && fShared[index].load() != value;
-        const bool hardnessMoved = index == kHammerHardness && fShared[index].load() != value;
+        const bool hardnessMoved = (index == kHammerHardness || index == kBassHardness) && fShared[index].load() != value;
         fShared[index] = value;
         fTuningWatch.mark();
         if (morphMoved)
@@ -805,7 +805,8 @@ private:
                 scaleFile = fScaleFile;
             }
             tuning.scale_file = scaleFile.c_str(); // read while it builds: the copy lives until then
-            const PeFelt felt = feltForBuild(feltText, fOriginalShared.load(std::memory_order_relaxed), values[kHammerHardness]);
+            const PeFelt felt = feltForBuild(feltText, fOriginalShared.load(std::memory_order_relaxed), values[kHammerHardness],
+                values[kBassHardness]);
             lock.unlock();
             const char* const bundle = getBundlePath();
             const char* const resources = bundle != nullptr ? getResourcePath(bundle) : nullptr;
@@ -872,7 +873,8 @@ private:
             fBuilding.store(false, std::memory_order_relaxed);
             const bool hammer = engine != nullptr && pe_hammer_piano(engine);
             fHammerPiano.store(hammer, std::memory_order_relaxed);
-            if (hardnessMovedDuringBuild(hammer, values[kHammerHardness], fShared[kHammerHardness].load()))
+            if (hardnessMovedDuringBuild(hammer, values[kHammerHardness], fShared[kHammerHardness].load())
+                || hardnessMovedDuringBuild(hammer, values[kBassHardness], fShared[kBassHardness].load()))
                 fRequest.fetch_add(1);
             // the new engine replaces one the audio thread has not taken yet; none (the instrument
             // does not load): the engine playing goes, not on with the previous instrument

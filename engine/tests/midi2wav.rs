@@ -215,8 +215,9 @@ fn the_felt_renders_as_the_plugin_builds_it() {
     let plain = render(&mid, &dir.join("felt0.wav"), &[]);
     let felt = render(&mid, &dir.join("felt1.wav"), &["--felt", "s:21=12,60=12;p:21=0.5"]);
     let hard = render(&mid, &dir.join("felt2.wav"), &["--param", "hardness=0.0631"]);
-    assert!(felt != plain && hard != plain);
-    for (name, x) in [("felt", &felt), ("hardness", &hard)] {
+    let bass = render(&mid, &dir.join("felt4.wav"), &["--bass-hardness", "12"]);
+    assert!(felt != plain && hard != plain && bass != plain);
+    for (name, x) in [("felt", &felt), ("hardness", &hard), ("bass hardness", &bass)] {
         let d = peak_db(x) - peak_db(&plain);
         assert!(d.abs() <= 1.0, "{name}: the peak moved {d:.2} dB");
     }

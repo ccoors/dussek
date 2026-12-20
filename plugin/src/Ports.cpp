@@ -22,6 +22,7 @@ Map build(PluginKind k)
     if (k == PluginKind::Keys) {
         for (uint32_t i = 0; i < kReleasedKeys; ++i)
             m.ports.push_back(i);
+        m.ports.push_back(kBassHardness); // added since: after the released ports, the table's end
     } else {
         // what the brass plays (the controls its instruments show) and its own rows
         m.ports = { kVolume, kDynamics, kVariation, kMicPosition, kMicDistance, kMicSpacing, kMicLX, kMicLY, kMicLZ,

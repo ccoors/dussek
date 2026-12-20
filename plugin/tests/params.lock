@@ -78,3 +78,4 @@
 75 bolt_mass 0 100 50 % -
 76 bolt_position 5 50 31 % -
 77 paper_buzz 0 100 50 % a
+78 bass_hardness -24 24 0 dB a

@@ -112,7 +112,7 @@ const char* tabName(Tab t)
 const std::vector<TabGroup>& tabGroups(Tab t)
 {
     static const std::vector<TabGroup> g[kTabCount] = {
-        { { nullptr, { kPresetRow, kBrassMute, kPlungerSet, kPlunger, kGrowl, kFlutter, kBrassVibrato, kMallet, kHammerHardness, kSustain, kBoardBass, kMotorSpeed, kMotorDepth, kBebung, kBendRange, kRoom, kCondition } } },
+        { { nullptr, { kPresetRow, kBrassMute, kPlungerSet, kPlunger, kGrowl, kFlutter, kBrassVibrato, kMallet, kHammerHardness, kBassHardness, kSustain, kBoardBass, kMotorSpeed, kMotorDepth, kBebung, kBendRange, kRoom, kCondition } } },
         {}, // Morph: the list and the pad (Morph X and Y), no rows
         { { nullptr, { kDynamics, kVariation, kRestrike } } }, // Touch: the Dynamics, the variation, the re-strike, then the velocity curve
         {}, // Felt: the felt's curves (FeltEditor), no rows

@@ -104,3 +104,4 @@ param aftertouch_to
 option --cc
 option --lowest-key
 param air_added
+option --bass-hardness

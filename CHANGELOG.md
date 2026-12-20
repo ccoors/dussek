@@ -5,6 +5,14 @@ break is allowed but listed under "Breaking" (`docs/compatibility.md`).
 
 ## Unreleased
 
+### New
+
+- Bass hardness (the Sound tab, the hammer pianos): the hammers harder or softer towards the bass, as
+  a control a host can automate. The whole amount at the lowest key, less with every key up to C6,
+  none above it, on top of Hammer hardness; every key keeps its loudness. Up, the bass and the
+  middle open up when struck hard while the top stays as it is. `render` takes it as
+  `--bass-hardness DB`.
+
 ### Fixed
 
 - macOS: in GarageBand, the lower half of the on-screen keyboard from D4 to A5 did not respond
