@@ -227,6 +227,8 @@ bool paramActive(uint32_t param, const InstrumentEntry& e, uint32_t micPosition,
         return i.motor;
     if (param == kMallet)
         return entryMallets(e) > 0;
+    if (param == kBassHardness) // the felt's, bent at the build: a hammer piano's
+        return i.hammer_piano;
     if (param == kBebung)
         return i.bebung;
     if (param == kBendRange)

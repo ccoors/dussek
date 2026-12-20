@@ -8,14 +8,16 @@
 
 namespace pe {
 
-/// What the worker builds: the curves of `text` (none while `original`, or for unreadable text) and
-/// Hammer hardness (dB). The engine bends the felt of a hammer piano only; elsewhere it ignores this.
-inline PeFelt feltForBuild(const std::string& text, bool original, float hardnessDb)
+/// What the worker builds: the curves of `text` (none while `original`, or for unreadable text),
+/// Hammer hardness and Bass hardness (dB). The engine bends the felt of a hammer piano only;
+/// elsewhere it ignores this.
+inline PeFelt feltForBuild(const std::string& text, bool original, float hardnessDb, float bassHardnessDb = 0.0f)
 {
     PeFelt f {};
     if (!original)
         pe_felt_parse(text.c_str(), &f); // unreadable: none
     f.hardness_db = hardnessDb;
+    f.bass_hardness_db = bassHardnessDb;
     return f;
 }
 

@@ -36,7 +36,7 @@ namespace {
 
 Group groupOf(uint32_t i)
 {
-    return i <= kMorphY ? kGroupInstrument
+    return i == kBassHardness || i <= kMorphY ? kGroupInstrument
         : i <= kRoom ? kGroupMics
         : i <= kUnisonWidth ? kGroupTuning
         : i <= kDamperFall ? kGroupNoises
@@ -274,6 +274,12 @@ ParamInfo make(uint32_t i)
         p.description = "How hard what strikes or plucks the string is (the hammer's felt, a mallet, a quill, a finger), "
                         "from the next note: up brighter, down softer and rounder. 0 dB as recorded. On the pianos "
                         "every key keeps its loudness: the felt is measured again in the background (a few seconds).";
+        break;
+    case kBassHardness: set("Bass hardness", "bass_hardness", "dB", 0, -24, 24);
+        p.description = "The hammers harder (up: brighter, more so the harder a key is struck) or softer towards the "
+                        "bass: the whole amount at the lowest key, less with every key up to C6, none above it, on top "
+                        "of Hammer hardness. 0 dB as recorded. Every key keeps its loudness: the felt is measured again "
+                        "in the background (a few seconds). Hammer pianos only.";
         break;
     case kConcertPitch: set("Concert pitch", "concert_pitch", "Hz", 440, 415, 466); p.automatable = false;
         p.description = "The pitch of A4. The strings are retuned: the instrument is rebuilt in the background and the "

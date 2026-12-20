@@ -124,6 +124,24 @@ fn hammer_hardness_keeps_the_loudness() {
     }
 }
 
+#[test]
+fn bass_hammer_hardness_brightens_the_bass_and_leaves_the_top() {
+    // loudness kept everywhere; a bass key brighter, a key above the control's end sample for sample as shipped
+    let Some(inst) = common::load(&dir("grand_f")) else { return };
+    let e = FeltEdit { bass_hardness_db: 12.0, ..Default::default() };
+    let hard = edited(&inst, &e);
+    let worst = worst_level_change(&inst, &hard);
+    assert!(worst <= 1.0, "a key's level moved {worst:.2} dB");
+    let bright = |i: &Instrument| {
+        let x = render(i, 36, 112.0, 0.2);
+        band_db(&x, 2000.0, 4000.0) - band_db(&x, 200.0, 500.0)
+    };
+    let d = bright(&hard) - bright(&inst);
+    assert!(d > 1.5, "C2's 2–4 kHz rose {d:.2} dB over its 200–500 Hz");
+    let top = dussek::felt::BASS_HARDNESS_END + 5;
+    assert_eq!(hard.felt()[top as usize - 21], inst.felt()[top as usize - 21]);
+}
+
 /// the power (dB) of `x` (interleaved stereo, mono-summed) between `lo` and `hi` Hz over its first 8192 frames
 fn band_db(x: &[f32], lo: f64, hi: f64) -> f64 {
     let n = 8192;

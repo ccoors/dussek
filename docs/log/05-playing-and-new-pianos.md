@@ -4820,3 +4820,32 @@ bottom-center rectangle for its window resize target.
 The AudioUnit now requests 24 points more height and leaves those points as a footer,
 putting the diagnostic keyboard above the host's target. Other plugin formats and the
 standalone keep their window geometry. This changes no sound.
+
+<a id="step-266"></a>
+## 266. Bass hardness
+
+A player of a host that shows plugins as a few knobs (a live rig) asked for more brilliance on hard
+strikes in the bass and the middle of a grand, with the top left alone, as a knob. Hammer hardness
+moves every key alike; the Felt tab bends the stiffness over the keys, but its curves are state, not
+a parameter: a host cannot put a knob on them or automate them.
+
+Bass hardness (`bass_hardness`, −24 … +24 dB, the hammer pianos) is that bend as a parameter: its
+whole amount at A0, falling in a straight line over the keys to none at C6 (`felt::BASS_HARDNESS_END`,
+key 84), added to Hammer hardness key by key (`felt::hardness_at`), so it joins the stiffness, scales
+the core and is clamped with them. It goes through the felt's build as Hammer hardness does
+(`PeFelt::bass_hardness_db`, the cache's key, the worker's request when it moves on a hammer piano):
+every key keeps its loudness. `render` takes it as `--bass-hardness DB`, and the copied command line
+carries it. A line to C6 because the request was the bass and the middle with the
+top two octaves as they are; the end is a constant, not a second parameter.
+
+Measured through the VST3 on Grand A at +12 dB, the share of the sound above 3 kHz against the rest,
+re 0 dB: C2 +1.0 dB at velocity 50 and +10.0 dB at 115; C4 +7.0 dB and +3.5 dB; C7 0.0 dB at both.
+The peak level moved 0.7 dB and −1.6 dB at C2 (the strikes' variation on), within 0.1 dB at C4 and
+C7. In `felt_edit.rs`, Grand F at +12 dB: every sixth key at four velocities within 1 dB of its
+level, C2's 2–4 kHz up 2.5 dB over its 200–500 Hz at velocity 112, a key above C6 with its felt
+unchanged.
+
+The parameter is the table's last (after Weidinger's rows) and Dussek's port 78; the diagnostics
+after the ports move up by one (they are not locked: hosts save them by symbol). Its port group is
+the instrument's, so the table's groups are contiguous only as far as v0.5.0's went (`ui_tests`).
+Not listened to by the maintainer yet.

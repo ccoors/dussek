@@ -41,6 +41,7 @@ struct Opts {
     stems: bool,
     morph: Vec<String>,
     felt: String,
+    bass_hardness: f64,
     input: Option<String>,
     video: Option<video::VideoOpts>,
     /// None: the plugin's ties on brass, none on the others
@@ -99,6 +100,12 @@ struct Cli {
     /// loudness kept (a few seconds).
     #[arg(long, value_name = "TEXT", value_parser = felt, help_heading = "Playing")]
     felt: Option<String>,
+    /// The hammers harder (+) or softer in the bass, as the plugin's Bass hardness (dB)
+    ///
+    /// The whole amount at the lowest key, falling in a line to none at C6. A hammer piano's; it goes through the
+    /// build as --felt does.
+    #[arg(long, value_name = "DB", default_value_t = 0.0, allow_negative_numbers = true, value_parser = bass_hardness, help_heading = "Playing")]
+    bass_hardness: f64,
     /// MIDI controllers tied to controls, as the plugin's MIDI tab ties them: CH:CC=SYMBOL,… or none
     ///
     /// Each controller's value moves its control from its time on, as in the plugin (CH 1–16). On a brass instrument
@@ -269,6 +276,10 @@ fn velocity_curve(s: &str) -> std::result::Result<String, String> {
         .ok_or_else(|| "in:out pairs between 1:1 and 127:127, the ins rising and the outs never falling, e.g. 1:1,64:80,127:127".into())
 }
 
+fn bass_hardness(s: &str) -> std::result::Result<f64, String> {
+    s.parse::<f64>().ok().filter(|x| (-24.0..=24.0).contains(x)).ok_or_else(|| "−24 … 24 dB".to_string())
+}
+
 fn felt(s: &str) -> std::result::Result<String, String> {
     crate::felt::FeltEdit::try_parse(s)
         .map(|_| s.to_string())
@@ -351,6 +362,7 @@ where
         stems: c.stems,
         morph: c.morph,
         felt: c.felt.unwrap_or_default(),
+        bass_hardness: c.bass_hardness,
         input: c.input,
         video: c.video.map(|path| video::VideoOpts { path, width: c.size.0, height: c.size.1, fps: c.fps, ffmpeg: c.ffmpeg, transparent: c.transparent }),
         cc: c.cc.map(|s| cc::parse(&s).unwrap()), // checked by the parser
@@ -564,10 +576,11 @@ fn run(dir: &str, midi_path: &str, out_path: &str, o: Opts) -> Result<()> {
     // brass: the variation scales the player's as it was fitted, unless the options say otherwise
     let base = if inst.brass.is_some() { Params { variation: crate::brass::VARIATION_AS_FITTED, ..Params::default() } } else { Params::default() };
     let mut params = crate::spec::params(base, &o.param)?;
-    // the felt and, on a hammer piano, Hammer hardness at the build, as the plugin plays them
+    // the felt and, on a hammer piano, Hammer hardness and Bass hardness at the build, as the plugin plays them
     let mut felt = crate::felt::FeltEdit::try_parse(&o.felt).ok_or("--felt: unreadable")?; // checked by the parser
     if inst.is_hammer_piano() {
         felt.hardness_db = 20.0 * (params.hardness as f64).log10();
+        felt.bass_hardness_db = o.bass_hardness;
         params.hardness = 1.0;
         if !felt.is_shipped() {
             let rows = inst.level_rows()?;

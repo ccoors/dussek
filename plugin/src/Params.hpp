@@ -34,6 +34,8 @@ enum Param : uint32_t {
     // takes over from the keys, the switch gives it back), the player, the slide's glide; the air added over it (the mod wheel's)
     kBrassMute, kGrowl, kFlutter, kBrassVibrato, kPlunger, kPlungerSet, kAir, kAirSet, kVirtualPlayer, kBrassSolo,
     kGlideMode, kGlideHold, kGlideTime, kAftertouchTo, kAirAdded,
+    // added after v0.5.0, at the table's end (docs/compatibility.md): the hammer pianos' Bass hardness (Dussek's)
+    kBassHardness,
     kParamCount
 };
 // per microphone pattern, yaw, pitch are consecutive: kMicLPattern + 3 * i + { 0, 1, 2 }

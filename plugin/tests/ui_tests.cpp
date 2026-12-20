@@ -494,8 +494,9 @@ void checkLock(pe::PluginKind k, const std::string& file)
 
 TEST(dussek_s_ports_are_the_released_table)
 {
-    // Dussek's host interface is v0.3.2's: its lock is that release's (params-v0.3.2.lock, a copy of
-    // `git show v0.3.2:plugin/tests/params.lock`), the ports the table's first 78 rows in place
+    // Dussek's host interface starts as v0.3.2's: its lock begins with that release's (params-v0.3.2.lock, a
+    // copy of `git show v0.3.2:plugin/tests/params.lock`), the ports the table's first 78 rows in place, then
+    // what was added since (Bass hardness), past Weidinger's rows in the table
     checkLock(pe::PluginKind::Keys, "params.lock");
     std::vector<LockRow> now, released;
     CHECK(readLock(std::string(PE_TESTS_DIR) + "/params.lock", now));
@@ -505,11 +506,13 @@ TEST(dussek_s_ports_are_the_released_table)
     for (size_t i = 0; i < released.size() && i < now.size(); ++i)
         CHECK(now[i].line == released[i].line);
     const std::vector<uint32_t>& p = pe::ports(pe::PluginKind::Keys);
-    CHECK(p.size() == 78);
-    for (uint32_t i = 0; i < p.size(); ++i)
+    CHECK(p.size() == 79);
+    for (uint32_t i = 0; i < 78 && i < p.size(); ++i)
         CHECK(p[i] == i && pe::toHost(pe::PluginKind::Keys, i) == i);
-    CHECK(pe::toHost(pe::PluginKind::Keys, pe::kDiagPedalIn) == 78); // the diagnostics after the ports, as released
-    CHECK(pe::hostCount(pe::PluginKind::Keys) == 78 + (pe::kTotalParams - pe::kParamCount));
+    CHECK(p.back() == pe::kBassHardness && pe::toHost(pe::PluginKind::Keys, pe::kBassHardness) == 78);
+    CHECK(pe::toInternal(pe::PluginKind::Keys, 78) == pe::kBassHardness);
+    CHECK(pe::toHost(pe::PluginKind::Keys, pe::kDiagPedalIn) == 79); // the diagnostics after the ports (not locked)
+    CHECK(pe::hostCount(pe::PluginKind::Keys) == 79 + (pe::kTotalParams - pe::kParamCount));
 }
 
 TEST(weidinger_s_ports_are_its_lock)
@@ -521,7 +524,7 @@ TEST(weidinger_s_ports_are_its_lock)
         CHECK(pe::hasPort(pe::PluginKind::Winds, i)); // every brass row
     for (uint32_t i : { pe::kVolume, pe::kMicPosition, pe::kMicLX, pe::kMicRPitch, pe::kRoom, pe::kTemperamentKey })
         CHECK(pe::hasPort(pe::PluginKind::Winds, i));
-    for (uint32_t i : { pe::kStop8, pe::kHammerHardness, pe::kLid, pe::kMicWall, pe::kSustain, pe::kPrepMode })
+    for (uint32_t i : { pe::kStop8, pe::kHammerHardness, pe::kBassHardness, pe::kLid, pe::kMicWall, pe::kSustain, pe::kPrepMode })
         CHECK(!pe::hasPort(pe::PluginKind::Winds, i));
 }
 
@@ -584,7 +587,7 @@ TEST(no_diagnostic_is_automatable)
 
 TEST(param_table_is_complete)
 {
-    CHECK(kParamCount == 93);
+    CHECK(kParamCount == 94);
     std::set<std::string> symbols;
     for (uint32_t i = 0; i < kParamCount; ++i) {
         const ParamInfo& p = paramInfo(i);
@@ -612,9 +615,11 @@ TEST(param_table_is_complete)
     CHECK(std::pow(10.0f, paramInfo(kHammerHardness).min / 20.0f) >= 0.05f);
     CHECK(paramInfo(kLute).def == 0.0f && paramInfo(kLute).boolean && std::string(paramInfo(kLute).symbol) == "lute");
     CHECK(exclusiveStop(kStop8b) == kLute && exclusiveStop(kLute) == kStop8b && exclusiveStop(kStop8) == kParamCount);
-    for (uint32_t i = 1; i < kParamCount; ++i) // the groups are contiguous, in order
+    for (uint32_t i = 1; i <= kAirAdded; ++i) // the groups are contiguous, in order, as far as v0.5.0's table went
         CHECK(paramInfo(i).group == paramInfo(i - 1).group || paramInfo(i).group == paramInfo(i - 1).group + 1);
-    CHECK(paramInfo(kParamCount - 1).group == kGroupCount - 1);
+    CHECK(paramInfo(kAirAdded).group == kGroupCount - 1);
+    // added since, at the table's end (the lock), each in the group it belongs to
+    CHECK(kBassHardness == kAirAdded + 1 && paramInfo(kBassHardness).group == kGroupInstrument);
 }
 
 TEST(custom_mic_parameters)
@@ -1898,7 +1903,7 @@ TEST(sweep_ignores_an_out_of_range_owner_pid)
 
 TEST(diagnostic_parameters_extend_the_table)
 {
-    CHECK(kParamCount == 93); // the user-visible table (diagnostics come after it)
+    CHECK(kParamCount == 94); // the user-visible table (diagnostics come after it)
     CHECK((uint32_t)kDiagPedalIn == (uint32_t)kParamCount);
     CHECK((uint32_t)kTotalParams == (uint32_t)kParamCount + 25);
     for (uint32_t i = kParamCount; i < kTotalParams; ++i) {
@@ -3785,8 +3790,9 @@ TEST(felt_for_build_follows_original)
 {
     const PeFelt a = feltForBuild("s:21=6", false, 3.0f);
     CHECK(a.curve[0].n == 1 && a.curve[0].key[0] == 21 && a.hardness_db == 3.0f);
-    const PeFelt o = feltForBuild("s:21=6", true, 3.0f); // Original: no curves, the knob stays
-    CHECK(o.curve[0].n == 0 && o.hardness_db == 3.0f);
+    const PeFelt o = feltForBuild("s:21=6", true, 3.0f, 5.0f); // Original: no curves, the knobs stay
+    CHECK(o.curve[0].n == 0 && o.hardness_db == 3.0f && o.bass_hardness_db == 5.0f);
+    CHECK(a.bass_hardness_db == 0.0f && feltForBuild("s:21=6", false, 3.0f, -4.0f).bass_hardness_db == -4.0f);
     CHECK(feltForBuild("garbage", false, 0.0f).curve[0].n == 0); // unreadable: shipped
     CHECK(liveHardness(2.0f, true) == 1.0f && liveHardness(2.0f, false) == 2.0f);
 }
@@ -3798,6 +3804,30 @@ TEST(a_hardness_moved_during_a_build_builds_again)
     CHECK(hardnessMovedDuringBuild(true, 0.0f, 3.0f));
     CHECK(!hardnessMovedDuringBuild(true, 3.0f, 3.0f));
     CHECK(!hardnessMovedDuringBuild(false, 0.0f, 3.0f)); // elsewhere it plays live
+}
+
+TEST(bass_hammer_hardness_is_a_hammer_piano_s)
+{
+    CHECK(std::string(paramInfo(kBassHardness).symbol) == "bass_hardness" && std::string(paramInfo(kBassHardness).unit) == "dB");
+    CHECK(paramInfo(kBassHardness).min == -24.0f && paramInfo(kBassHardness).max == 24.0f && paramInfo(kBassHardness).def == 0.0f
+          && paramInfo(kBassHardness).automatable);
+    CHECK(paramActive(kBassHardness, entryOf(0), 0, 0) && paramActive(kBassHardness, entryOf(kUprA), 1, 0));
+    CHECK(!paramActive(kBassHardness, entryOf(kHarpA), 0, 0) && !paramActive(kBassHardness, entryOf(kMar), 0, 0));
+    // on the Sound tab, under Hammer hardness
+    int hard = -1, bass = -1, n = 0;
+    for (const Row& r : computeLayout(kDefaultWidth, kDefaultHeight, kTabSound, ctxOf(0, 1, 0)).rows) {
+        if (r.param == kHammerHardness) hard = n;
+        if (r.param == kBassHardness) bass = n;
+        ++n;
+    }
+    CHECK(hard >= 0 && bass == hard + 1);
+    // the copied command line carries it, as midi2wav takes it
+    std::vector<float> v(kParamCount);
+    for (uint32_t i = 0; i < kParamCount; ++i)
+        v[i] = paramInfo(i).def;
+    CHECK(midi2wavLine(v.data(), "x", 48000).find("--bass-hardness") == std::string::npos);
+    v[kBassHardness] = -7.5f;
+    CHECK(midi2wavLine(v.data(), "x", 48000).find(" --bass-hardness -7.5") != std::string::npos);
 }
 
 TEST(felt_state_survives_restore_in_either_order)
@@ -7527,7 +7557,7 @@ TEST(each_plugin_keeps_its_own_presets)
         v[i] = paramInfo(i).def;
     const Preset f = presetFrom(PluginKind::Winds, "Mine", PresetScope::All, 0, v, {});
     CHECK(f.values.size() == pe::ports(PluginKind::Winds).size());
-    CHECK(presetFrom(PluginKind::Keys, "Mine", PresetScope::All, 0, v, {}).values.size() == 78);
+    CHECK(presetFrom(PluginKind::Keys, "Mine", PresetScope::All, 0, v, {}).values.size() == 79);
 }
 
 TEST(a_learned_tie_wins_over_brass_s_default)
