@@ -4943,3 +4943,37 @@ The parameter is the table's last and Dussek's port 83 (the lock grows by one ro
 after the ports move up by one. It is in the instrument's group and on the Sound tab under Bass
 hardness, shown on the hammer pianos. Weidinger has none. Not listened to by the maintainer yet, nor
 by the contributor through this control.
+
+<a id="step-269"></a>
+## 269. A lip trill
+
+A player asked whether the trumpet trills: a key held, a higher one tapped over it. The player already
+slurs to the tapped key and back to the held one (`Player::note_off`), but every slur drops the air by
+`DIP` (to a fifth of its pressure) over 40 ms and slackens the lips by 100 or 200 cents, which is a
+slur's seam and right for one. At six taps a second (80 ms down, 80 ms up) the turns are all seam: on
+the trumpet, C5 and D5, the level falls 15 to 20 dB at every turn and the pitch reads between the two
+notes for most of each.
+
+Tried first with the constants themselves: `DIP` 0.25 and the slack at a fifth lands every slur
+tested (C5–D5, G4–C5, G5–C6, both ways) within 30 to 40 ms with a dip under 5 dB. So the notes do not
+need the seam to change mode; the seam is the player's manner. A slur now carries how light it is:
+1 within `LIGHT_S` (0.2 s) of the last note's start, 0 from `LIGHT_OFF_S` (0.4 s) on, a line between;
+a light slur drops `LIGHT_DIP` (0.7) of the air's dip and `LIGHT_SLACK` (0.8) of the lips' slack. The
+first turn of a trill is a slur as any, the rest are light; a run of fast slurs is lighter too, a
+slur after a held note as fitted. Reeds have their own slur (`reed_start`) and are untouched.
+
+Measured, velocity 90, dry, 10 ms windows against the held note's level: an unhurried slur's lowest
+point and the lowest over the trill's second to eighth turn. Trumpet C5–D5: −24.6 dB and −2.7 dB;
+horn C4–D4: −9.5 dB and −4.8 dB; tenor trombone B♭3–C4: −10.4 dB and −5.7 dB. On the trumpet the
+pitch read every 40 ms alternates 523 and 585–593 Hz through the trill where it hovered at 540–550 Hz
+before. `brass_trill.rs` holds both. The rest of the suite is unchanged by it (`brass_drag.rs`'s
+`a_dragged_note_starts_from_rest` fails here with and without the change, on its temporary directory).
+
+`proto/brass/live.py`, the player the fits render through, carries the same four constants and the same two lines,
+so the engine stays its port; `port_check.py` was not run for this (no built tables here), and the ledger will
+call the brass projects' steps that read `live.py` stale. A fit's slurs come after held notes, 0.4 s or more
+apart, so their results should not move, which a rebuild or `adopt` at the maintainer's has to confirm.
+
+Without Solo the section gives a key left down under a slur to a second player after `TAKE_S`
+(70 ms), so a slow trill becomes harmony there; that is left as it is. Not listened to by the
+maintainer or the contributor yet; not compared with a recording of a lip trill.

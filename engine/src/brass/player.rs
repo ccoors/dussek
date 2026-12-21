@@ -31,6 +31,12 @@ const SLACK_UP: f64 = 100.0;
 const SLACK_T: f64 = 0.04;
 const DIP: f64 = 0.8;
 const DIP_T: f64 = 0.04;
+// a lip trill: slurs in quick turns flip on the lips alone, the air and the lips' slack barely moving. A slur within
+// `LIGHT_S` of the last note change is all light, one `LIGHT_OFF_S` or more after it a slur as fitted, a line between
+const LIGHT_S: f64 = 0.2;
+const LIGHT_OFF_S: f64 = 0.4;
+const LIGHT_DIP: f64 = 0.7; // how much of the air's dip a light slur drops
+const LIGHT_SLACK: f64 = 0.8; // and of the lips' slack
 // the attack by dynamics (compare5.attack_for)
 const KICK: f64 = 0.5;
 const BURST: f64 = 5.0;
@@ -255,6 +261,9 @@ pub struct Live {
     key: u8,
     v: f64,
     slur: bool,
+    /// how light this slur is (0 as fitted … 1 a trill's turn) and when the last note began
+    light: f64,
+    last_start: f64,
     base: u8,
     place: usize,
     warp: f64,
@@ -364,6 +373,8 @@ impl Live {
             key: 0,
             v: 0.0,
             slur: false,
+            light: 0.0,
+            last_start: -9.0,
             base: 0,
             place: 0,
             warp: 0.0,
@@ -499,6 +510,8 @@ impl Live {
         self.key = m;
         self.v = v;
         self.slur = slur;
+        self.light = if slur { ((LIGHT_OFF_S - (self.now - self.last_start)) / (LIGHT_OFF_S - LIGHT_S)).clamp(0.0, 1.0) } else { 0.0 };
+        self.last_start = self.now;
         self.base = base;
         self.place = self.tables.place(base);
         self.warp = warp;
@@ -914,8 +927,10 @@ impl Live {
             } else if self.slur {
                 let g = (t / 0.025).min(1.0);
                 lip = self.lip_from + (target_lip - self.lip_from) * g;
-                lip *= 2f64.powf(-(if self.down { SLACK_DOWN } else { SLACK_UP }) * (-t / SLACK_T).exp() / 1200.0);
-                env = if t < DIP_T { 1.0 - DIP * (0.5 - 0.5 * (2.0 * PI * t / DIP_T).cos()) } else { 1.0 };
+                let slack = (if self.down { SLACK_DOWN } else { SLACK_UP }) * (1.0 - LIGHT_SLACK * self.light);
+                lip *= 2f64.powf(-slack * (-t / SLACK_T).exp() / 1200.0);
+                let dip = DIP * (1.0 - LIGHT_DIP * self.light);
+                env = if t < DIP_T { 1.0 - dip * (0.5 - 0.5 * (2.0 * PI * t / DIP_T).cos()) } else { 1.0 };
                 burst1 = 1.0;
             } else {
                 let rise = self.rise;
