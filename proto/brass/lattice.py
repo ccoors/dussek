@@ -1,4 +1,4 @@
-"""A reed instrument's bore: a cylinder with a lattice of tone holes, a register hole and a small bell.
+"""A reed instrument's bore: a cylinder or a cone with a lattice of tone holes, a register hole and a small bell.
 
 Elements from the reed's end: ("pipe", radius, length) and ("hole", radius, chimney, open). The pipes use the
 brass bore's lossy slices (bore.py), the holes a T-network of a shunt and two series halves (Dalmont,
@@ -6,6 +6,11 @@ Kergomard: the open hole's inertance with its radiation, the closed one's chimne
 from the bell up: opening hole k, with every one below it open, puts the bore's first peak on the k-th semitone over
 the lowest key. The register range fingers the note a twelfth below with the register hole open and plays the
 second peak. Every size is the project's ([brass.lattice]).
+
+A cone (`slope` over 0: the radius grows by that much per metre from the mouthpiece's end; a saxophone) is a chain of
+short cylinders, as the bell is; its tone holes are sized against the bore where they sit (`hole_ratio`) and its
+register range fingers the note `overblow` semitones below (12: a cone overblows the octave; a cylinder's twelfth is
+the default, the lattice's own count of notes).
 """
 from functools import lru_cache
 
@@ -27,11 +32,34 @@ HOLE_R = tuple(L_["hole_radius"])  # the largest and the smallest tone hole's ra
 CHIMNEY = L_["chimney"]
 CLARION = range(L_["clarion"][0], L_["clarion"][1] + 1)  # the register hole's keys: a twelfth over the fingering
 FMAX = spec.S["fmax"]
+SLOPE = L_.get("slope", 0.0)      # a cone's: the radius' growth per metre from the mouthpiece's end; 0 a cylinder
+HOLE_RATIO = tuple(L_["hole_ratio"]) if "hole_ratio" in L_ else None  # a cone's tone holes re the bore there: the lowest, the highest
+OVERBLOW = L_.get("overblow", NCHAL)  # the register range fingers the note this many semitones below
+LENGTH_RANGE = tuple(L_.get("length_range", (0.40, 0.70)))  # where the layout looks for the bore's length, m
+HOLE_GAP = L_.get("hole_gap", 0.09)  # the farthest a tone hole lies from the one below it, m
+CONE_STEP = 0.004                 # a cone's slices, m
 
 
-def hole_size(k):
-    """Radius and chimney of hole k (1 the lowest): wide low, narrower up the joint."""
+def radius_at(x):
+    """The bore's radius x m from the reed."""
+    return A + SLOPE * max(0.0, x - MOUTH)
+
+
+def bore(x0, x1):
+    """The bore from x0 to x1: one pipe of a cylinder, a cone's slices."""
+    if SLOPE == 0.0:
+        return [("pipe", A, x1 - x0)]
+    n = max(1, int(np.ceil((x1 - x0) / CONE_STEP)))
+    xs = np.linspace(x0, x1, n + 1)
+    return [("pipe", float(radius_at(0.5 * (xs[i] + xs[i + 1]))), float(xs[i + 1] - xs[i])) for i in range(n)]
+
+
+def hole_size(k, x=None):
+    """Radius and chimney of hole k (1 the lowest): wide low, narrower up the joint. A cone's (x m from the reed)
+    against the bore there."""
     t = (k - 1) / max(1, NCHAL - 2)
+    if HOLE_RATIO is not None and x is not None:
+        return radius_at(x) * (HOLE_RATIO[0] - (HOLE_RATIO[0] - HOLE_RATIO[1]) * t), CHIMNEY
     return HOLE_R[0] - (HOLE_R[0] - HOLE_R[1]) * t, CHIMNEY
 
 
@@ -78,8 +106,8 @@ def chain(f, elems):
     return A_, B_, C_, D_
 
 
-def bell_parts(n=40):
-    x, r = B.bessel_bell(A, BELL[1], BELL[0], FLARE, n + 1)
+def bell_parts(n=40, at=None):
+    x, r = B.bessel_bell(A if at is None else radius_at(at), BELL[1], BELL[0], FLARE, n + 1)
     return [("pipe", float(0.5 * (r[i] + r[i + 1])), float(x[i + 1] - x[i])) for i in range(n)]
 
 
@@ -87,19 +115,21 @@ def build(length, holes, open_from, register=False, extra=0.0):
     """The bore's elements. length: from the reed to the bell's start; holes: their distances from the reed
     (lowest first); open_from: the index of the highest open hole + 1 (0: all closed), every hole below it open;
     extra: added before the first hole (the barrel pulled out)."""
-    pts = [(REG[0], ("hole", REG[1], REG[2], register))]
+    cone = SLOPE != 0.0
+    here = lambda x: (radius_at(x),) if cone else ()  # a cone's hole sits on the bore's radius there
+    pts = [(REG[0], ("hole", REG[1], REG[2], register) + here(REG[0]))]
     for i, x in enumerate(holes):
-        b, t = hole_size(i + 1)
-        pts.append((x, ("hole", b, t, i < open_from)))
+        b, t = hole_size(i + 1, x)
+        pts.append((x, ("hole", b, t, i < open_from) + here(x)))
     pts.sort(key=lambda p: p[0])
     elems, at = [("pipe", A, MOUTH + extra)], MOUTH
     for x, h in pts:
         if x > at:
-            elems.append(("pipe", A, x - at))
+            elems += bore(at, x)
             at = x
         elems.append(h)
-    elems.append(("pipe", A, length - at))
-    return elems + bell_parts()
+    elems += bore(at, length)
+    return elems + bell_parts(at=length if cone else None)
 
 
 def impedance(f, elems):
@@ -117,8 +147,8 @@ def impedance(f, elems):
             a2, b2, c2, d2 = pipe_matrix(f, e[1], e[2])
             p, U = a2 * p + b2 * U, c2 * p + d2 * U
         else:
-            b, t, is_open = e[1:]
-            a2, b2, c2, d2 = hole_matrix(f, b, t, is_open)
+            b, t, is_open = e[1:4]
+            a2, b2, c2, d2 = hole_matrix(f, *e[1:])
             ph = p  # the pressure at the hole, before its downstream half: near enough for the hole's flow
             Zs = 1 / c2
             if is_open:
@@ -158,12 +188,12 @@ def layout():
     length = 0.55
     for _pass in range(3):  # each pass sees the closed holes the last one placed
         prev = list(holes)
-        length = solve(lambda L: -first_peak(L, prev, 0), -f_of(LOW), 0.40, 0.70)
+        length = solve(lambda L: -first_peak(L, prev, 0), -f_of(LOW), *LENGTH_RANGE)
         holes = []
         for k in range(1, NCHAL):
             later = prev[k:] if len(prev) >= NCHAL - 1 else []
             hi = holes[-1] if holes else length
-            x = solve(lambda x: -first_peak(length, holes + [x] + later, k), -f_of(LOW + k), max(REG[0] + 0.02, hi - 0.09), hi - 0.004)
+            x = solve(lambda x: -first_peak(length, holes + [x] + later, k), -f_of(LOW + k), max(REG[0] + 0.02, hi - HOLE_GAP), hi - 0.004)
             holes.append(x)
     return length, tuple(holes)
 
@@ -178,7 +208,7 @@ class Note:
         self.f = 440 * 2 ** ((midi - 69) / 12)
         length, holes = layout()
         if midi in CLARION:
-            self.k, self.register, self.peak = midi - NCHAL - LOW, True, 2
+            self.k, self.register, self.peak = midi - OVERBLOW - LOW, True, 2
         elif LOW <= midi < LOW + NCHAL:
             self.k, self.register, self.peak = midi - LOW, False, 1
         else:
