@@ -83,3 +83,4 @@
 80 knock_tone -2 2 0 oct a
 81 bass_level -12 12 0 dB a
 82 treble_level -12 12 0 dB a
+83 mid_hardness -24 24 0 dB a

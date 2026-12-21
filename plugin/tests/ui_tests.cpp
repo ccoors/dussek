@@ -506,16 +506,16 @@ TEST(dussek_s_ports_are_the_released_table)
     for (size_t i = 0; i < released.size() && i < now.size(); ++i)
         CHECK(now[i].line == released[i].line);
     const std::vector<uint32_t>& p = pe::ports(pe::PluginKind::Keys);
-    CHECK(p.size() == 83);
+    CHECK(p.size() == 84);
     for (uint32_t i = 0; i < 78 && i < p.size(); ++i)
         CHECK(p[i] == i && pe::toHost(pe::PluginKind::Keys, i) == i);
     CHECK(pe::toHost(pe::PluginKind::Keys, pe::kBassHardness) == 78);
     CHECK(pe::toInternal(pe::PluginKind::Keys, 78) == pe::kBassHardness);
-    const uint32_t added[] = { pe::kTrebleKnock, pe::kKnockTone, pe::kBassLevel, pe::kTrebleLevel }; // after v0.5.1
-    for (uint32_t i = 0; i < 4; ++i)
+    const uint32_t added[] = { pe::kTrebleKnock, pe::kKnockTone, pe::kBassLevel, pe::kTrebleLevel, pe::kMidHardness }; // after v0.5.1
+    for (uint32_t i = 0; i < 5; ++i)
         CHECK(pe::toHost(pe::PluginKind::Keys, added[i]) == 79 + i && pe::toInternal(pe::PluginKind::Keys, 79 + i) == added[i]);
-    CHECK(pe::toHost(pe::PluginKind::Keys, pe::kDiagPedalIn) == 83); // the diagnostics after the ports (not locked)
-    CHECK(pe::hostCount(pe::PluginKind::Keys) == 83 + (pe::kTotalParams - pe::kParamCount));
+    CHECK(pe::toHost(pe::PluginKind::Keys, pe::kDiagPedalIn) == 84); // the diagnostics after the ports (not locked)
+    CHECK(pe::hostCount(pe::PluginKind::Keys) == 84 + (pe::kTotalParams - pe::kParamCount));
 }
 
 TEST(weidinger_s_ports_are_its_lock)
@@ -527,7 +527,7 @@ TEST(weidinger_s_ports_are_its_lock)
         CHECK(pe::hasPort(pe::PluginKind::Winds, i)); // every brass row
     for (uint32_t i : { pe::kVolume, pe::kMicPosition, pe::kMicLX, pe::kMicRPitch, pe::kRoom, pe::kTemperamentKey })
         CHECK(pe::hasPort(pe::PluginKind::Winds, i));
-    for (uint32_t i : { pe::kStop8, pe::kHammerHardness, pe::kBassHardness, pe::kTrebleKnock, pe::kKnockTone, pe::kBassLevel, pe::kTrebleLevel, pe::kLid, pe::kMicWall, pe::kSustain, pe::kPrepMode })
+    for (uint32_t i : { pe::kStop8, pe::kHammerHardness, pe::kBassHardness, pe::kTrebleKnock, pe::kKnockTone, pe::kBassLevel, pe::kTrebleLevel, pe::kMidHardness, pe::kLid, pe::kMicWall, pe::kSustain, pe::kPrepMode })
         CHECK(!pe::hasPort(pe::PluginKind::Winds, i));
 }
 
@@ -590,7 +590,7 @@ TEST(no_diagnostic_is_automatable)
 
 TEST(param_table_is_complete)
 {
-    CHECK(kParamCount == 98);
+    CHECK(kParamCount == 99);
     std::set<std::string> symbols;
     for (uint32_t i = 0; i < kParamCount; ++i) {
         const ParamInfo& p = paramInfo(i);
@@ -626,6 +626,7 @@ TEST(param_table_is_complete)
     CHECK(kTrebleKnock == kBassHardness + 1 && kKnockTone == kTrebleKnock + 1 && kBassLevel == kKnockTone + 1 && kTrebleLevel == kBassLevel + 1);
     CHECK(paramInfo(kTrebleKnock).group == kGroupNoises && paramInfo(kKnockTone).group == kGroupNoises);
     CHECK(paramInfo(kBassLevel).group == kGroupInstrument && paramInfo(kTrebleLevel).group == kGroupInstrument);
+    CHECK(kMidHardness == kTrebleLevel + 1 && paramInfo(kMidHardness).group == kGroupInstrument);
 }
 
 TEST(custom_mic_parameters)
@@ -1909,7 +1910,7 @@ TEST(sweep_ignores_an_out_of_range_owner_pid)
 
 TEST(diagnostic_parameters_extend_the_table)
 {
-    CHECK(kParamCount == 98); // the user-visible table (diagnostics come after it)
+    CHECK(kParamCount == 99); // the user-visible table (diagnostics come after it)
     CHECK((uint32_t)kDiagPedalIn == (uint32_t)kParamCount);
     CHECK((uint32_t)kTotalParams == (uint32_t)kParamCount + 25);
     for (uint32_t i = kParamCount; i < kTotalParams; ++i) {
@@ -3834,6 +3835,32 @@ TEST(bass_hammer_hardness_is_a_hammer_piano_s)
     CHECK(midi2wavLine(v.data(), "x", 48000).find("--bass-hardness") == std::string::npos);
     v[kBassHardness] = -7.5f;
     CHECK(midi2wavLine(v.data(), "x", 48000).find(" --bass-hardness -7.5") != std::string::npos);
+}
+
+TEST(mid_hammer_hardness_is_a_hammer_piano_s)
+{
+    CHECK(std::string(paramInfo(kMidHardness).symbol) == "mid_hardness" && std::string(paramInfo(kMidHardness).unit) == "dB");
+    CHECK(paramInfo(kMidHardness).min == -24.0f && paramInfo(kMidHardness).max == 24.0f && paramInfo(kMidHardness).def == 0.0f
+          && paramInfo(kMidHardness).automatable);
+    CHECK(paramActive(kMidHardness, entryOf(0), 0, 0) && paramActive(kMidHardness, entryOf(kUprA), 1, 0));
+    CHECK(!paramActive(kMidHardness, entryOf(kHarpA), 0, 0) && !paramActive(kMidHardness, entryOf(kMar), 0, 0));
+    // on the Sound tab, under Bass hardness
+    int bass = -1, mid = -1, n = 0;
+    for (const Row& r : computeLayout(kDefaultWidth, kDefaultHeight, kTabSound, ctxOf(0, 1, 0)).rows) {
+        if (r.param == kBassHardness) bass = n;
+        if (r.param == kMidHardness) mid = n;
+        ++n;
+    }
+    CHECK(bass >= 0 && mid == bass + 1);
+    // the felt of the build carries it, and the copied command line, as midi2wav takes it
+    CHECK(feltForBuild("", false, 0.0f, 0.0f, -6.0f).mid_hardness_db == -6.0f && feltForBuild("", false, 0.0f).mid_hardness_db == 0.0f);
+    CHECK(feltForBuild("s:21=6", true, 3.0f, 5.0f, -6.0f).mid_hardness_db == -6.0f); // Original: the knobs stay
+    std::vector<float> v(kParamCount);
+    for (uint32_t i = 0; i < kParamCount; ++i)
+        v[i] = paramInfo(i).def;
+    CHECK(midi2wavLine(v.data(), "x", 48000).find("--mid-hardness") == std::string::npos);
+    v[kMidHardness] = -7.5f;
+    CHECK(midi2wavLine(v.data(), "x", 48000).find(" --mid-hardness -7.5") != std::string::npos);
 }
 
 TEST(the_voicing_along_the_keys_is_a_hammer_piano_s)
@@ -7604,7 +7631,7 @@ TEST(each_plugin_keeps_its_own_presets)
         v[i] = paramInfo(i).def;
     const Preset f = presetFrom(PluginKind::Winds, "Mine", PresetScope::All, 0, v, {});
     CHECK(f.values.size() == pe::ports(PluginKind::Winds).size());
-    CHECK(presetFrom(PluginKind::Keys, "Mine", PresetScope::All, 0, v, {}).values.size() == 83);
+    CHECK(presetFrom(PluginKind::Keys, "Mine", PresetScope::All, 0, v, {}).values.size() == 84);
 }
 
 TEST(a_learned_tie_wins_over_brass_s_default)

@@ -109,3 +109,4 @@ param treble_knock
 param knock_tone
 param bass_level
 param treble_level
+option --mid-hardness

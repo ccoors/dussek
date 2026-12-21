@@ -42,6 +42,7 @@ struct Opts {
     morph: Vec<String>,
     felt: String,
     bass_hardness: f64,
+    mid_hardness: f64,
     input: Option<String>,
     video: Option<video::VideoOpts>,
     /// None: the plugin's ties on brass, none on the others
@@ -106,6 +107,12 @@ struct Cli {
     /// build as --felt does.
     #[arg(long, value_name = "DB", default_value_t = 0.0, allow_negative_numbers = true, value_parser = bass_hardness, help_heading = "Playing")]
     bass_hardness: f64,
+    /// The hammers harder (+) or softer in the middle, as the plugin's Mid hardness (dB)
+    ///
+    /// The whole amount at C4, falling in a line either way to none at C2 and C6. A hammer piano's; it goes through
+    /// the build as --felt does.
+    #[arg(long, value_name = "DB", default_value_t = 0.0, allow_negative_numbers = true, value_parser = bass_hardness, help_heading = "Playing")]
+    mid_hardness: f64,
     /// MIDI controllers tied to controls, as the plugin's MIDI tab ties them: CH:CC=SYMBOL,… or none
     ///
     /// Each controller's value moves its control from its time on, as in the plugin (CH 1–16). On a brass instrument
@@ -363,6 +370,7 @@ where
         morph: c.morph,
         felt: c.felt.unwrap_or_default(),
         bass_hardness: c.bass_hardness,
+        mid_hardness: c.mid_hardness,
         input: c.input,
         video: c.video.map(|path| video::VideoOpts { path, width: c.size.0, height: c.size.1, fps: c.fps, ffmpeg: c.ffmpeg, transparent: c.transparent }),
         cc: c.cc.map(|s| cc::parse(&s).unwrap()), // checked by the parser
@@ -581,6 +589,7 @@ fn run(dir: &str, midi_path: &str, out_path: &str, o: Opts) -> Result<()> {
     if inst.is_hammer_piano() {
         felt.hardness_db = 20.0 * (params.hardness as f64).log10();
         felt.bass_hardness_db = o.bass_hardness;
+        felt.mid_hardness_db = o.mid_hardness;
         params.hardness = 1.0;
         if !felt.is_shipped() {
             let rows = inst.level_rows()?;

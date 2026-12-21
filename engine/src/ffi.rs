@@ -175,7 +175,7 @@ impl PeCache {
         let inst = self.instrument(sides)?;
         let Some(edit) = felt.filter(|e| !e.is_shipped() && inst.is_hammer_piano()) else { return Ok(inst) };
         let recipe = Self::recipe(sides);
-        let felt_key = format!("{}|{}|{}", edit.format(), edit.hardness_db, edit.bass_hardness_db);
+        let felt_key = format!("{}|{}|{}|{}", edit.format(), edit.hardness_db, edit.bass_hardness_db, edit.mid_hardness_db);
         let key = format!("{recipe}|{felt_key}");
         if let Some(i) = self.edited.iter().position(|(k, _)| *k == key) {
             let hit = self.edited.remove(i);
@@ -710,13 +710,15 @@ pub struct PeFeltCurve {
 
 /// The player's felt (`felt::FeltEdit`): the stiffness (dB), the exponent, the core's force (N) and
 /// depth (mm) as bends; `hardness_db` Hammer hardness on a hammer piano (the live hardness then 1),
-/// `bass_hardness_db` its Bass hardness (dB at A0, none from `felt::BASS_HARDNESS_END` up).
+/// `bass_hardness_db` its Bass hardness (dB at A0, none from `felt::BASS_HARDNESS_END` up),
+/// `mid_hardness_db` its Mid hardness (dB at `felt::MID_HARDNESS_KEY`, none at `felt::MID_HARDNESS_ENDS` and beyond).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PeFelt {
     pub curve: [PeFeltCurve; 4],
     pub hardness_db: f32,
     pub bass_hardness_db: f32,
+    pub mid_hardness_db: f32,
 }
 
 /// Each key's felt (`felt::KeyFelt`), A0 first.
@@ -741,7 +743,7 @@ impl Default for PeFeltKeys {
 /// a bend not finite) has no points; a hardness not finite is 0 dB.
 fn edit_from(f: &PeFelt) -> FeltEdit {
     let db = |x: f32| if x.is_finite() { x as f64 } else { 0.0 };
-    let mut e = FeltEdit { hardness_db: db(f.hardness_db), bass_hardness_db: db(f.bass_hardness_db), ..Default::default() };
+    let mut e = FeltEdit { hardness_db: db(f.hardness_db), bass_hardness_db: db(f.bass_hardness_db), mid_hardness_db: db(f.mid_hardness_db), ..Default::default() };
     for (c, out) in f.curve.iter().zip(e.curves.iter_mut()) {
         let n = c.n as usize;
         let ok = n <= 8
@@ -758,7 +760,7 @@ fn edit_from(f: &PeFelt) -> FeltEdit {
 }
 
 fn felt_to(e: &FeltEdit) -> PeFelt {
-    let mut f = PeFelt { hardness_db: e.hardness_db as f32, bass_hardness_db: e.bass_hardness_db as f32, ..Default::default() };
+    let mut f = PeFelt { hardness_db: e.hardness_db as f32, bass_hardness_db: e.bass_hardness_db as f32, mid_hardness_db: e.mid_hardness_db as f32, ..Default::default() };
     for (c, out) in e.curves.iter().zip(f.curve.iter_mut()) {
         out.n = c.n as u32;
         out.key[..c.n].copy_from_slice(&c.keys[..c.n]);
@@ -2727,6 +2729,7 @@ mod morph_tests {
         let mut f = felt_of("s:21=6,60=0;p:21=0.2;c:60=3;d:21=-0.2");
         f.hardness_db = 2.0;
         f.bass_hardness_db = 5.0;
+        f.mid_hardness_db = -3.0;
         let mut out = PeFeltKeys::default();
         // SAFETY: valid structs
         unsafe { pe_felt_apply(&k, &f, &mut out) };

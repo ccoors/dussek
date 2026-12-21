@@ -137,7 +137,8 @@ bool pe_cache_provisional(const PeCache* c);
  * curve[0] the stiffness (dB re the force at 0.5 mm), [1] the exponent (+), [2] the core's force
  * (N at 0.5 mm into it, +), [3] the core's depth (mm, +); hardness_db Hammer hardness on a hammer
  * piano (its live hardness then stays 1), bass_hardness_db its Bass hardness (dB at A0,
- * falling in a line to none at C6). A curve breaking the rules has no points. */
+ * falling in a line to none at C6), mid_hardness_db its Mid hardness (dB at C4, falling in a
+ * line either way to none at C2 and C6). A curve breaking the rules has no points. */
 typedef struct PeFeltCurve {
     uint32_t n;
     uint8_t key[8];
@@ -147,6 +148,7 @@ typedef struct PeFelt {
     PeFeltCurve curve[4];
     float hardness_db;
     float bass_hardness_db;
+    float mid_hardness_db;
 } PeFelt;
 /* each key's felt, A0 first: the force at 0.5 mm (N) and exponent, the core's force at 0.5 mm into
  * it (N) and depth (mm; 1 where there is none), whether a hammer strikes the key, whether it has a core */

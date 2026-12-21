@@ -4914,3 +4914,32 @@ the diagnostics after the ports move up by four. The two levels are in the instr
 the Sound tab under Bass, the two knock controls in the noises' group and on the Extras tab under
 Action knock, shown where Action knock is. Weidinger has none of them. Not listened to by the
 maintainer yet; the contributor has heard only the exported copy these replace, not these controls.
+
+<a id="step-268"></a>
+## 268. Mid hardness
+
+Asked for by a player who found a voiced grand's middle register heavy with high overtones while its
+bass and top were as wanted. Hammer hardness moves every key and Bass hardness (step 266) fades from
+A0 to C6, so neither reaches the middle alone; the Felt tab's stiffness curve does, but it is state,
+not a parameter a host can put on a knob.
+
+Mid hardness is Bass hardness's sibling: `FeltEdit.mid_hardness_db`, the whole amount at C4
+(`felt::MID_HARDNESS_KEY`), a straight line over the keys either way to none at C2 and C6
+(`MID_HARDNESS_ENDS`), added to Hammer hardness and Bass hardness key by key in `hardness_at`. It
+scales the felt's stiffness and its core as they do and goes through the same build, which measures
+each key's loudness again. C2 and C6 because the complaint lives in the two octaves around middle C;
+the upper end is Bass hardness's, so the top two octaves stay with both. `PeFelt` grows by one field,
+the build's cache key by one value, `midi2wav` takes `--mid-hardness DB` and the copied command line
+carries it.
+
+Measured on Grand A, velocity 90, the room off, the first second of each key (C1, C2, F#2, C3, F#3,
+C4, F#4, C5, F#5, C6, C7). At −12 dB the 2 to 8 kHz band falls by 0.0, 0.0, 3.3, 7.6, 7.6, 14.8,
+8.4, 1.9, 1.5, 0.0, 0.0 dB; at +12 dB it rises by 0.0, 0.0, 2.8, 6.5, 4.1, 8.3, 3.1, 0.7, 1.0, 0.0,
+0.0 dB. The keys' levels over that second move by at most 0.7 dB at −12 dB and by at most 1.7 dB
+(F#4) at +12 dB; C1, C2 and C7 render sample for sample as shipped. `felt_edit.rs` holds the rounder
+C4 with the loudness kept and the felt beyond the ends as shipped, `felt.rs` the line.
+
+The parameter is the table's last and Dussek's port 83 (the lock grows by one row); the diagnostics
+after the ports move up by one. It is in the instrument's group and on the Sound tab under Bass
+hardness, shown on the hammer pianos. Weidinger has none. Not listened to by the maintainer yet, nor
+by the contributor through this control.

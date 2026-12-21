@@ -305,6 +305,11 @@ std::string midi2wavLine(const float* values, const std::string& dir, double rat
         std::snprintf(b, sizeof(b), "%g", (double)values[kBassHardness]);
         line += std::string(" --bass-hardness ") + b;
     }
+    if (values[kMidHardness] != 0.0f) {
+        char b[32];
+        std::snprintf(b, sizeof(b), "%g", (double)values[kMidHardness]);
+        line += std::string(" --mid-hardness ") + b;
+    }
     if (!cc.empty())
         line += " --cc " + quoted(cc);
     return line;

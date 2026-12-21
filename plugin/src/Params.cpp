@@ -37,7 +37,7 @@ namespace {
 Group groupOf(uint32_t i)
 {
     return i == kTrebleKnock || i == kKnockTone ? kGroupNoises
-        : i == kBassHardness || i == kBassLevel || i == kTrebleLevel || i <= kMorphY ? kGroupInstrument
+        : i == kBassHardness || i == kMidHardness || i == kBassLevel || i == kTrebleLevel || i <= kMorphY ? kGroupInstrument
         : i <= kRoom ? kGroupMics
         : i <= kUnisonWidth ? kGroupTuning
         : i <= kDamperFall ? kGroupNoises
@@ -281,6 +281,12 @@ ParamInfo make(uint32_t i)
                         "bass: the whole amount at the lowest key, less with every key up to C6, none above it, on top "
                         "of Hammer hardness. 0 dB as recorded. Every key keeps its loudness: the felt is measured again "
                         "in the background (a few seconds). Hammer pianos only.";
+        break;
+    case kMidHardness: set("Mid hardness", "mid_hardness", "dB", 0, -24, 24);
+        p.description = "The hammers harder (up: brighter, more overtones) or softer (down: rounder) in the middle of the "
+                        "keyboard: the whole amount at C4, less with every key either way, none from C2 down and from C6 "
+                        "up, on top of Hammer hardness. 0 dB as recorded. Every key keeps its loudness: the felt is "
+                        "measured again in the background (a few seconds). Hammer pianos only.";
         break;
     case kTrebleKnock: set("Treble knock", "treble_knock", "dB", 0, -24, 24);
         p.description = "The hammer's thump on the board louder (up) or quieter towards the top: the whole amount at "

@@ -266,7 +266,7 @@ them apart (names, IDs, the MIDI map's and the presets' files, the standalone), 
 the kind as a value. One internal parameter table serves both; `Ports.hpp` decides which of its
 parameters a host sees, in which order and at which default (Dussek's the first 78 rows, as v0.3.2
 released them, then the rows added since at the table's end: Bass hardness, port 78; Treble knock, Knock tone,
-Bass level and Treble level, ports 79–82; the diagnostics after them). The catalog, the MIDI map, the presets and the UI's rows go by the kind: an
+Bass level and Treble level, ports 79–82; Mid hardness, port 83; the diagnostics after them). The catalog, the MIDI map, the presets and the UI's rows go by the kind: an
 instrument with a `brass` block is Weidinger's, every other Dussek's.
 
 - **Parameters**: `Params.hpp` is the interface (indices, symbols, ranges, descriptions). One

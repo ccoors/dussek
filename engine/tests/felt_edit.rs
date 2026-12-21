@@ -142,6 +142,27 @@ fn bass_hammer_hardness_brightens_the_bass_and_leaves_the_top() {
     assert_eq!(hard.felt()[top as usize - 21], inst.felt()[top as usize - 21]);
 }
 
+#[test]
+fn mid_hammer_hardness_rounds_the_middle_and_leaves_the_ends() {
+    // loudness kept everywhere; middle C rounder, the keys beyond the control's ends sample for sample as shipped
+    let Some(inst) = common::load(&dir("grand_f")) else { return };
+    let e = FeltEdit { mid_hardness_db: -12.0, ..Default::default() };
+    let soft = edited(&inst, &e);
+    let worst = worst_level_change(&inst, &soft);
+    assert!(worst <= 1.0, "a key's level moved {worst:.2} dB");
+    let bright = |i: &Instrument| {
+        let x = render(i, 60, 112.0, 0.2);
+        band_db(&x, 2000.0, 5000.0) - band_db(&x, 200.0, 600.0)
+    };
+    let d = bright(&soft) - bright(&inst);
+    assert!(d < -1.5, "C4's 2–5 kHz fell {d:.2} dB against its 200–600 Hz");
+    let (lo, hi) = dussek::felt::MID_HARDNESS_ENDS;
+    for key in [lo - 5, lo, hi, hi + 5] {
+        let (a, b) = (soft.felt()[key as usize - 21], inst.felt()[key as usize - 21]);
+        assert!((a.f05 / b.f05 - 1.0).abs() < 1e-9 && (a.core05 - b.core05).abs() <= 1e-9 * b.core05 && a.p == b.p, "key {key}: {a:?} against {b:?}");
+    }
+}
+
 /// the power (dB) of `x` (interleaved stereo, mono-summed) between `lo` and `hi` Hz over its first 8192 frames
 fn band_db(x: &[f32], lo: f64, hi: f64) -> f64 {
     let n = 8192;

@@ -39,6 +39,8 @@ enum Param : uint32_t {
     // added after v0.5.1: the hammer pianos' voicing along the keys (Dussek's): the knock towards the top and its
     // tone, the level towards the bass and towards the top
     kTrebleKnock, kKnockTone, kBassLevel, kTrebleLevel,
+    // and their Mid hardness: Hammer hardness for the middle of the keyboard
+    kMidHardness,
     kParamCount
 };
 // per microphone pattern, yaw, pitch are consecutive: kMicLPattern + 3 * i + { 0, 1, 2 }

@@ -3,7 +3,8 @@
 //! (dB) of the force at 0.5 mm; the exponent, the core's force (N at 0.5 mm into the core) and its
 //! depth (mm) are offsets. Between points a bend is linear in the key, held beyond the outer ones;
 //! no points: no bend. Hammer hardness (dB) joins the stiffness and scales the core; Bass hammer
-//! hardness (dB at A0, falling in a line to none at `BASS_HARDNESS_END`) joins it key by key.
+//! hardness (dB at A0, falling in a line to none at `BASS_HARDNESS_END`) and Mid hardness (dB at
+//! `MID_HARDNESS_KEY`, falling in a line either way to none at `MID_HARDNESS_ENDS`) join it key by key.
 
 /// the most points of a curve
 pub const MAX_POINTS: usize = 8;
@@ -37,11 +38,26 @@ pub struct FeltEdit {
     pub curves: [FeltCurve; 4],
     pub hardness_db: f64,
     pub bass_hardness_db: f64,
+    pub mid_hardness_db: f64,
 }
 
 /// The key where Bass hardness has faded to none (C6): the bass and the middle harden, the
 /// top two octaves stay.
 pub const BASS_HARDNESS_END: u8 = 84;
+
+/// Where Mid hardness is whole (C4) and the keys where it has faded to none (C2, C6): the
+/// middle hardens or softens, the bass and the top two octaves stay.
+pub const MID_HARDNESS_KEY: u8 = 60;
+pub const MID_HARDNESS_ENDS: (u8, u8) = (36, 84);
+
+/// Mid hardness's share at `key`: 1 at `MID_HARDNESS_KEY`, a straight line over the keys either
+/// way to 0 at `MID_HARDNESS_ENDS` and beyond.
+pub fn mid_share(key: u8) -> f64 {
+    let (lo, hi) = MID_HARDNESS_ENDS;
+    let k = key as f64;
+    let c = MID_HARDNESS_KEY as f64;
+    (if k <= c { (k - lo as f64) / (c - lo as f64) } else { (hi as f64 - k) / (hi as f64 - c) }).clamp(0.0, 1.0)
+}
 
 /// One key's felt: whether a hammer strikes it, the felt's force at 0.5 mm (N) and exponent, the
 /// core's force at 0.5 mm into it (N) and its depth (mm; 1.0 where there is no core).
@@ -85,10 +101,10 @@ pub fn bend_at(c: &FeltCurve, key: u8) -> f64 {
     }
 }
 
-/// The hardness of `edit` at `key` (dB): Hammer hardness and Bass hardness's share there.
+/// The hardness of `edit` at `key` (dB): Hammer hardness and Bass and Mid hardness's shares there.
 pub fn hardness_at(edit: &FeltEdit, key: u8) -> f64 {
     let share = (BASS_HARDNESS_END.saturating_sub(key)) as f64 / (BASS_HARDNESS_END - 21) as f64;
-    edit.hardness_db + edit.bass_hardness_db * share.min(1.0)
+    edit.hardness_db + edit.bass_hardness_db * share.min(1.0) + edit.mid_hardness_db * mid_share(key)
 }
 
 /// The felt of every key with `edit` bent onto `shipped` (keys without a hammer as they are).
@@ -110,9 +126,9 @@ pub fn apply(shipped: &FeltKeys, edit: &FeltEdit) -> FeltKeys {
 }
 
 impl FeltEdit {
-    /// No points and both hardnesses at 0 dB: the shipped felt.
+    /// No points and the three hardnesses at 0 dB: the shipped felt.
     pub fn is_shipped(&self) -> bool {
-        self.hardness_db == 0.0 && self.bass_hardness_db == 0.0 && self.curves.iter().all(|c| c.n == 0)
+        self.hardness_db == 0.0 && self.bass_hardness_db == 0.0 && self.mid_hardness_db == 0.0 && self.curves.iter().all(|c| c.n == 0)
     }
 
     /// The text's edit ("s:21=0,72=-3;p:36=0.2;c:;d:"; a missing group: no points); unreadable
@@ -225,6 +241,25 @@ mod tests {
         let out = apply(&flat(2.0, 2.2, 3.0), &e);
         let at = |key: usize, base: f64| base * 10f64.powf(hardness_at(&e, key as u8) / 20.0);
         for key in [21usize, 52, 84, 108] {
+            assert!((out[key - 21].f05 - at(key, 2.0)).abs() < 1e-9 && (out[key - 21].core05 - at(key, 3.0)).abs() < 1e-9, "key {key}");
+        }
+    }
+
+    #[test]
+    fn mid_hardness_is_whole_at_its_key_and_none_at_its_ends() {
+        let e = FeltEdit { hardness_db: 1.0, mid_hardness_db: -12.0, ..Default::default() };
+        assert!(!FeltEdit { mid_hardness_db: -12.0, ..Default::default() }.is_shipped());
+        assert_eq!(mid_share(MID_HARDNESS_KEY), 1.0);
+        assert_eq!((mid_share(21), mid_share(MID_HARDNESS_ENDS.0), mid_share(MID_HARDNESS_ENDS.1), mid_share(108)), (0.0, 0.0, 0.0, 0.0));
+        assert!((mid_share(48) - 0.5).abs() < 1e-12 && (mid_share(72) - 0.5).abs() < 1e-12);
+        assert!((hardness_at(&e, 60) + 11.0).abs() < 1e-12 && (hardness_at(&e, 48) + 5.0).abs() < 1e-12);
+        assert!(hardness_at(&e, 30) == 1.0 && hardness_at(&e, 96) == 1.0);
+        // with Bass hardness: each its own share, added
+        let both = FeltEdit { bass_hardness_db: 6.0, mid_hardness_db: 4.0, ..Default::default() };
+        assert!((hardness_at(&both, 60) - (6.0 * 24.0 / 63.0 + 4.0)).abs() < 1e-12);
+        let out = apply(&flat(2.0, 2.2, 3.0), &e);
+        let at = |key: usize, base: f64| base * 10f64.powf(hardness_at(&e, key as u8) / 20.0);
+        for key in [21usize, 48, 60, 72, 108] {
             assert!((out[key - 21].f05 - at(key, 2.0)).abs() < 1e-9 && (out[key - 21].core05 - at(key, 3.0)).abs() < 1e-9, "key {key}");
         }
     }
