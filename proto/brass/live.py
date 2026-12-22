@@ -109,6 +109,7 @@ def lib():
     l.rt_process.argtypes = [ctypes.c_void_p, ctypes.c_int, dbl, dbl, dbl, dbl, dbl, dbl, dbl, dbl, dbl, dbl, dbl, dbl, ctypes.c_int,
                              D, D, D, D, ctypes.c_int, D, D, D, D, dbl, dbl, dbl, dbl, D, ctypes.c_long, dbl, D, ctypes.c_int, D]
     l.rt_seed.argtypes = [ctypes.c_void_p, dbl, dbl, dbl, dbl]
+    l.rt_lip.argtypes = [ctypes.c_void_p, dbl, dbl]
     l.rt_glide.argtypes = [ctypes.c_void_p, ctypes.c_int, D, D, D, D, dbl, dbl, dbl, dbl]
     l.rt_free.argtypes = [ctypes.c_void_p]
     _LIB.append(l)
@@ -195,6 +196,7 @@ class Live:
             self.k, self.tk0, self.ck0, self.was, self.lp_from, self.lp_now = 0, None, 0, None, None, None
             self.wd, self.tg, self.env_now, self.wd_next, self.tg_next = spec.S["width_low"], 0.0, 0.0, spec.S["width_low"], 0.0
             self.seed_now = None
+            self.op, self.op_next = None, 1.0  # the lip's share of the rest opening left open (reed_step)
         self.nl = player.NL * T5["nl"] * SR * OS
         self.t_idx = 0
         self.held = []  # keys down, oldest first
@@ -419,7 +421,7 @@ class Live:
         rises behind it and lets go (reed_step). `was`: the table of the note sounding (None: nothing sounds)."""
         self.ck0, self.was = self.k, was
         if was is None:
-            self.wd = self.note_table["width"]
+            self.wd, self.op = self.note_table["width"], None
         if slur:
             self.lp_from = None if self.lp_now is None else list(self.lp_now)
             return
@@ -464,7 +466,9 @@ class Live:
                 self.tk0 = None
             self.tg_next = tg
         burst = reed_tables.between([n["breath"][d] for d in DYNS], x)
-        self.wd_next = n["width"]
+        self.wd_next, self.op_next = n["width"], reed_tables.lip_at(n, x)
+        if self.op is None:  # from rest the lip is where the key's air puts it
+            self.op = self.op_next
         if self.was is not None:
             g = (self.k - self.ck0) / (FADE_S / DT)
             if g >= 1.0:
@@ -474,6 +478,8 @@ class Live:
                 b0 = reed_tables.between([w["breath"][d] for d in DYNS], x)
                 burst = b0 + (burst - b0) * g
                 self.wd_next = w["width"] + (n["width"] - w["width"]) * g
+                o0 = reed_tables.lip_at(w, x)
+                self.op_next = o0 + (self.op_next - o0) * g
         return env, S["reed_hz"], burst
 
     def leaving(self, x):
@@ -586,6 +592,7 @@ class Live:
         if REED:
             self.k += 1
             burst1, self.wd_next, self.tg_next = self.burst, self.wd, self.tg
+            self.op_next = self.op if self.op is not None else self.op_next
         if self.cur is not None:
             t = self.tau
             L = self.dyn_level(t)
@@ -729,11 +736,12 @@ class Live:
                 if self.seed_now is not None:  # the push at the note the modes play
                     self.lib.rt_seed(self.state, self.seed_now, self.note_table["f"] * ratio, spec.S["seed_s"], float(SR))
                     self.seed_now = None
+                self.lib.rt_lip(self.state, self.op if self.op is not None else self.op_next, self.op_next)
                 self.lib.rt_process(self.state, CTRL, self.pm, pm1, self.lip, lip1, self.burst, burst1, self.wd, self.wd_next, self.tg, self.tg_next,
                                     0.0, self.mu, n, ptr(self.E_r), ptr(self.E_i), ptr(self.r_r), ptr(self.r_i), 1, ptr(self.lr), ptr(self.lq), ptr(self.ls),
                                     ptr(self.lc), spec.S["y0"], spec.S["soft"], sim.RHO, float(SR), ptr(self.noise), len(self.noise), self.nl,
                                     ptr(self.dec), len(self.dec), ptr(self.out))
-                self.wd, self.tg = self.wd_next, self.tg_next
+                self.wd, self.tg, self.op = self.wd_next, self.tg_next, self.op_next
             else:
                 self.lib.rt_process(self.state, CTRL, self.pm, pm1, self.lip * self.prev_ratio if hasattr(self, "prev_ratio") else self.lip, lip1 * ratio, self.burst, burst1,
                                     spec.S["width"], spec.S["width"], 0.0, 0.0, self.kick, self.mu, n,

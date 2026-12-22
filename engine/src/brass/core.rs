@@ -35,6 +35,8 @@ pub struct Ramp {
     pub width: (f64, f64),
     /// the tongue on the reed: 0 off, 1 holding it shut (the lips: 0)
     pub tongue: (f64, f64),
+    /// the lip on the reed: the rest opening's share it leaves open (1: the instrument's `y0`; the lips: 1)
+    pub open: (f64, f64),
 }
 
 /// The bore's modes per oversampled step: each its pole's step `E` and its residue `r` (`rc T / 2`).
@@ -546,8 +548,15 @@ impl Core {
                 } else {
                     (ctl.width.0, 0.0)
                 };
+                // the rest opening, the lip's share (rt.c's shut0 / shut1: 1 is the instrument's y0 exactly)
+                let yr = if REED {
+                    let (s0, s1) = (1.0 - ctl.open.0, 1.0 - ctl.open.1);
+                    p.y0 * (1.0 - (s0 + (s1 - s0) * w))
+                } else {
+                    p.y0
+                };
                 let dp = pm - self.pprev;
-                let mut y = p.y0;
+                let mut y = yr;
                 for l in 0..nlip {
                     let wl = 2.0 * std::f64::consts::PI * lf * lips.ratio[l];
                     self.lv[l] += t_step * (lips.sign[l] * lips.comp[l] * dp / mu - wl / lips.q[l] * self.lv[l] - wl * wl * self.ly[l]);
@@ -564,7 +573,7 @@ impl Core {
                     self.ly[l] += t_step * self.lv[l];
                     if REED && tg >= 1.0 {
                         // the tongue holds the reed shut
-                        self.ly[l] = if l == 0 { -p.y0 } else { 0.0 };
+                        self.ly[l] = if l == 0 { -yr } else { 0.0 };
                         self.lv[l] = 0.0;
                     }
                     y += self.ly[l];

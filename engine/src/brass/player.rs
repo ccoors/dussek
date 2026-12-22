@@ -97,11 +97,14 @@ struct ReedState {
     env_now: f64,
     /// the tongue's push where it lets go, m/s (started before the step's block)
     seed_now: Option<f64>,
+    /// the lip at the step's start (none: from rest, where the key's air puts it) and end: the rest opening's share
+    op: Option<f64>,
+    op_next: f64,
 }
 
 impl ReedState {
     fn new(r: Reed, width: f64) -> ReedState {
-        ReedState { r, k: 0, tk0: None, ck0: 0, was: None, e0: 0.0, lp_from: None, lp_now: None, wd: width, tg: 0.0, wd_next: width, tg_next: 0.0, env_now: 0.0, seed_now: None }
+        ReedState { r, k: 0, tk0: None, ck0: 0, was: None, e0: 0.0, lp_from: None, lp_now: None, wd: width, tg: 0.0, wd_next: width, tg_next: 0.0, env_now: 0.0, seed_now: None, op: None, op_next: 1.0 }
     }
 }
 /// The glide's mode (`Live.glide_mode`).
@@ -620,6 +623,7 @@ impl Live {
         r.was = was;
         if was.is_none() {
             r.wd = width;
+            r.op = None;
         }
         if slur {
             r.lp_from = r.lp_now;
@@ -686,6 +690,11 @@ impl Live {
         }
         let mut burst = between(&n.breath, x);
         r.wd_next = n.width;
+        r.op_next = between(&n.lip, x);
+        if r.op.is_none() {
+            // from rest the lip is where the key's air puts it
+            r.op = Some(r.op_next);
+        }
         if let Some((wm, wp)) = r.was {
             let g = (r.k - r.ck0) as f64 / (FADE_S / DT);
             if g >= 1.0 {
@@ -695,6 +704,8 @@ impl Live {
                 let b0 = between(&w.breath, x);
                 burst = b0 + (burst - b0) * g;
                 r.wd_next = w.width + (n.width - w.width) * g;
+                let o0 = between(&w.lip, x);
+                r.op_next = o0 + (r.op_next - o0) * g;
             }
         }
         (env, r.r.hz, burst)
@@ -831,6 +842,7 @@ impl Live {
             burst1 = self.burst;
             r.wd_next = r.wd;
             r.tg_next = r.tg;
+            r.op_next = r.op.unwrap_or(r.op_next);
         }
         if self.cur.is_some() {
             let t = self.tau;
@@ -1042,15 +1054,16 @@ impl Live {
                     // the push at the note the modes play
                     self.core.start_seed(a, tables.note_at(self.note_at.0, self.note_at.1).f * ratio, r.r.seed_s);
                 }
-                Ramp { pm: (self.pm, pm1), lip: (self.lip, lip1), burst: (self.burst, burst1), width: (r.wd, r.wd_next), tongue: (r.tg, r.tg_next) }
+                Ramp { pm: (self.pm, pm1), lip: (self.lip, lip1), burst: (self.burst, burst1), width: (r.wd, r.wd_next), tongue: (r.tg, r.tg_next), open: (r.op.unwrap_or(r.op_next), r.op_next) }
             }
-            None => Ramp { pm: (self.pm, pm1), lip: (self.prev_ratio.map_or(self.lip, |r| self.lip * r), lip1 * ratio), burst: (self.burst, burst1), width: (self.params.width, self.params.width), tongue: (0.0, 0.0) },
+            None => Ramp { pm: (self.pm, pm1), lip: (self.prev_ratio.map_or(self.lip, |r| self.lip * r), lip1 * ratio), burst: (self.burst, burst1), width: (self.params.width, self.params.width), tongue: (0.0, 0.0), open: (1.0, 1.0) },
         };
         self.lip_hz = ramp.lip.1;
         self.core.process(&ramp, self.kick, self.mu, &self.bank, &tables.lips, &self.params, &self.streams.noise, &tables.dec, out);
         if let Some(r) = self.reed.as_mut() {
             r.wd = r.wd_next;
             r.tg = r.tg_next;
+            r.op = Some(r.op_next);
         }
         self.kick = 0.0;
         self.pm = pm1;

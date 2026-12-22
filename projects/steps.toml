@@ -248,20 +248,20 @@ reads = ["project.roll", "project.menu", "project.project", "project.uses", "use
 # pp and ff against mf) chosen as one path over the keys of a register
 scope = "project"
 run = ["python3", "proto/brass/steps.py", "reed_pressures", "{project}"]
-version = 3  # 2: a note is judged by what sounds, the DC left out (the reed's flow alone put the clarion's thresholds at 0.30); 3: the grid from the first point that holds
+version = 6  # 2: a note is judged by what sounds, the DC left out (the reed's flow alone put the clarion's thresholds at 0.30); 3: the grid from the first point that holds; 4: the lip (a grid per `lips` candidate) and a note out of its period out of the grid; 5-6: with lips, a margin over the edge (where a lip keeps any point) and the air between the dynamics checked
 # the live player's module reads the later fits when it loads: none of them reaches the grid
 reads = ["project.brass", "project.sources", "project.uses", "project.project", "fit.tuning", "fit.breath", "fit.cells", "fit.cells_mutes", "fit.gain_db", "fit.level", "fit.leveled", "fit.mute_residual",
     "fit.mute_shapes", "fit.radiation", "fit.residual", "fit.seeds", "fit.speak", "fit.table", "fit.tuning_mutes",
     "uses.mutes:fit.mute_residual", "uses.mutes:fit.mute_shapes"]
-owns = ["cache.reed_grid", "cache.reed_recording", "fit.pressures"]
+owns = ["cache.reed_grid", "cache.reed_recording", "fit.pressures", "fit.lips"]
 
 [step.reed_tune]
 # the barrel per key: the bore's extra length moves until the mf note plays in tune; a pressure the tuned barrel
 # silences (its threshold moved) moves up its grid to the first point that sounds
 scope = "project"
 run = ["python3", "proto/brass/steps.py", "reed_tune", "{project}"]
-version = 3  # 2: a pressure the barrel silenced moves up its grid (the grid's cache read, the pressures amended); 3: silence without the DC
-reads = ["project.brass", "project.sources", "project.uses", "project.project", "cache.reed_grid", "fit.pressures", "fit.breath", "fit.cells", "fit.cells_mutes", "fit.gain_db", "fit.level", "fit.leveled", "fit.mute_residual",
+version = 4  # 2: a pressure the barrel silenced moves up its grid (the grid's cache read, the pressures amended); 3: silence without the DC; 4: each point at its lip
+reads = ["project.brass", "project.sources", "project.uses", "project.project", "cache.reed_grid", "fit.pressures", "fit.lips", "fit.breath", "fit.cells", "fit.cells_mutes", "fit.gain_db", "fit.level", "fit.leveled", "fit.mute_residual",
     "fit.mute_shapes", "fit.radiation", "fit.residual", "fit.seeds", "fit.speak", "fit.table", "fit.tuning_mutes",
     "uses.mutes:fit.mute_residual", "uses.mutes:fit.mute_shapes"]
 owns = ["fit.tuning"]
@@ -272,9 +272,9 @@ amends = ["fit.pressures"]
 # under its level as fast as its recording; judged without the breath, with the radiation's correction
 scope = "project"
 run = ["python3", "proto/brass/steps.py", "reed_starts", "{project}"]
-version = 3  # 2: a push its note does not hold at is too small (a pp just over its threshold went to the bracket's floor); 3: after the radiation, its correction on
+version = 6  # 2: a push its note does not hold at is too small (a pp just over its threshold went to the bracket's floor); 3: after the radiation, its correction on; 4: where a push starts a note off its period, the push from a grid of those that keep it; 5: the period read on to 1.2 s; 6: with the tables' default breath
 # the live player's modules read the later fits when they load: the step replaces what reaches its renders
-reads = ["project.brass", "project.sources", "project.uses", "project.project", "fit.pressures", "fit.tuning", "fit.radiation", "fit.breath", "fit.cells",
+reads = ["project.brass", "project.sources", "project.uses", "project.project", "fit.pressures", "fit.lips", "fit.tuning", "fit.radiation", "fit.breath", "fit.cells",
     "fit.cells_mutes", "fit.gain_db", "fit.level", "fit.leveled", "fit.mute_residual", "fit.mute_shapes", "fit.residual",
     "fit.speak", "fit.table", "fit.tuning_mutes", "uses.mutes:fit.mute_residual", "uses.mutes:fit.mute_shapes"]
 memos = ["cache.tables"]
@@ -286,7 +286,7 @@ owns = ["fit.seeds"]
 scope = "project"
 run = ["python3", "proto/brass/steps.py", "reed_radiation", "{project}"]
 version = 3  # 2: capped at 20 dB (15 held the clarion's 4-8 kHz 3 dB under the spike's); 3: before the starts, the default push
-reads = ["project.brass", "project.sources", "project.uses", "project.project", "fit.pressures", "fit.tuning", "fit.seeds", "fit.breath", "fit.cells",
+reads = ["project.brass", "project.sources", "project.uses", "project.project", "fit.pressures", "fit.lips", "fit.tuning", "fit.seeds", "fit.breath", "fit.cells",
     "fit.cells_mutes", "fit.gain_db", "fit.level", "fit.leveled", "fit.mute_residual", "fit.mute_shapes", "fit.residual",
     "fit.speak", "fit.table", "fit.tuning_mutes", "uses.mutes:fit.mute_residual", "uses.mutes:fit.mute_shapes"]
 memos = ["cache.tables"]
@@ -298,7 +298,7 @@ owns = ["fit.radiation"]
 scope = "project"
 run = ["python3", "proto/brass/steps.py", "reed_breath", "{project}"]
 version = 1
-reads = ["project.brass", "project.sources", "project.uses", "project.project", "fit.pressures", "fit.tuning", "fit.seeds", "fit.radiation", "fit.cells",
+reads = ["project.brass", "project.sources", "project.uses", "project.project", "fit.pressures", "fit.lips", "fit.tuning", "fit.seeds", "fit.radiation", "fit.cells",
     "fit.cells_mutes", "fit.gain_db", "fit.level", "fit.leveled", "fit.mute_residual", "fit.mute_shapes", "fit.residual",
     "fit.speak", "fit.table", "fit.tuning_mutes", "uses.mutes:fit.mute_residual", "uses.mutes:fit.mute_shapes"]
 memos = ["cache.tables"]
@@ -310,7 +310,7 @@ owns = ["fit.breath"]
 scope = "project"
 run = ["python3", "proto/brass/steps.py", "reed_levels", "{project}"]
 version = 1
-reads = ["project.brass", "project.sources", "project.uses", "project.project", "fit.pressures", "fit.tuning", "fit.seeds", "fit.radiation", "fit.breath", "fit.cells",
+reads = ["project.brass", "project.sources", "project.uses", "project.project", "fit.pressures", "fit.lips", "fit.tuning", "fit.seeds", "fit.radiation", "fit.breath", "fit.cells",
     "fit.cells_mutes", "fit.gain_db", "fit.leveled", "fit.mute_residual", "fit.mute_shapes", "fit.residual",
     "fit.speak", "fit.table", "fit.tuning_mutes", "uses.mutes:fit.mute_residual", "uses.mutes:fit.mute_shapes"]
 memos = ["cache.tables"]
@@ -322,7 +322,7 @@ owns = ["fit.level"]
 scope = "project"
 run = ["python3", "proto/brass/steps.py", "reed_report", "{project}"]
 version = 2  # 2: the notes' level and breath end 40 ms before the next, as their pitch; a note without a pitch fails it
-reads = ["project.brass", "project.sources", "project.uses", "project.project", "fit.pressures", "fit.tuning", "fit.seeds", "fit.radiation", "fit.breath",
+reads = ["project.brass", "project.sources", "project.uses", "project.project", "fit.pressures", "fit.lips", "fit.tuning", "fit.seeds", "fit.radiation", "fit.breath",
     "fit.level", "fit.cells", "fit.cells_mutes", "fit.gain_db", "fit.leveled", "fit.mute_residual", "fit.mute_shapes", "fit.residual",
     "fit.speak", "fit.table", "fit.tuning_mutes", "uses.mutes:fit.mute_residual", "uses.mutes:fit.mute_shapes"]
 memos = ["cache.tables"]
@@ -487,7 +487,7 @@ reads = ["project.brass", "project.sources", "project.uses", "project.project", 
     "uses.mutes:fit.mute_shapes"]
 # a reed's tables are its fits (reed_tables.py): in the reed chain the steps before write them, so they are inputs;
 # the brass have none and no step of theirs writes them, so they stay out of the brass's fingerprints
-seeds = ["fit.breath", "fit.pressures", "fit.radiation", "fit.seeds"]
+seeds = ["fit.breath", "fit.lips", "fit.pressures", "fit.radiation", "fit.seeds"]
 memos = ["cache.tables"]
 owns = ["cache.tables_manifest"]
 
@@ -500,7 +500,7 @@ reads = ["project.brass", "project.export", "project.menu", "project.pose", "pro
     "fit.cells_mutes", "fit.gain_db", "fit.level", "fit.leveled", "fit.mute_residual", "fit.mute_shapes", "fit.residual", "fit.speak",
     "fit.table", "fit.tuning", "fit.tuning_mutes", "uses.mutes:fit.mute_residual", "uses.mutes:fit.mute_shapes"]
 # a reed's fits, as the tables' (brass_tables)
-seeds = ["fit.breath", "fit.pressures", "fit.radiation", "fit.seeds"]
+seeds = ["fit.breath", "fit.lips", "fit.pressures", "fit.radiation", "fit.seeds"]
 memos = ["cache.tables"]
 
 [step.brass_report]

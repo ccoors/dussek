@@ -330,6 +330,29 @@ getattr(reed_fit, sys.argv[1])()
 """
 
 
+def test_select_picks_a_lip_that_opens_as_the_dynamics_rise():
+    """A key's grid at two lips: the tighter one dark and soft, the looser bright and loud. pp takes the tight lip for
+    its dark, soft recording; ff the loose one; a pp recording brighter than mf's still never opens past mf's lip."""
+    sys.path.insert(0, BRASS)
+    import reed_fit
+    harm = lambda b: [0.0, b, b, -70.0, b, -70.0, b] + [-70.0] * 9
+    pt = lambda g, lv, b, lip: [g, {"level_db": lv, "cents": 0.0, "harm_db": harm(b)}, lip]
+    grid = {"threshold": 0.45, "thresholds": {"0.6": 0.50, "1.0": 0.45},
+            "grid": [pt(0.50, -20.0, -30.0, 0.6), pt(0.60, -16.0, -24.0, 0.6),
+                     pt(0.45, -8.0, -16.0, 1.0), pt(0.55, -4.0, -10.0, 1.0)]}
+    rec = {"60_mf": recording(-30.0, -16.0), "60_pp": recording(-42.0, -30.0), "60_ff": recording(-26.0, -10.0)}
+    lips = {}
+    picks = reed_fit.select({"60": grid}, rec, first=69, lips=lips)
+    assert (picks["60"]["pp"], lips["60"]["pp"]) == (0.50, 0.6)
+    assert (picks["60"]["mf"], lips["60"]["mf"]) == (0.45, 1.0)
+    assert (picks["60"]["ff"], lips["60"]["ff"]) == (0.55, 1.0)
+    # mf now wants the tight lip; a pp as bright as the loose lip's still stays at mf's lip or tighter
+    rec = {"60_mf": recording(-30.0, -24.0), "60_pp": recording(-31.0, -10.0)}
+    lips = {}
+    reed_fit.select({"60": grid}, rec, first=69, lips=lips)
+    assert lips["60"] == {"mf": 0.6, "pp": 0.6}
+
+
 def test_the_reed_steps_own_their_keys(tmp_path):
     """Each of the starts', the radiation's, the breath's and the levels' steps, run under the driver's checks in a copy
     of the project (the renders and the recordings stand-ins), writes what its entry owns: no more (a write it does not
@@ -449,14 +472,14 @@ def test_the_tuning_lifts_a_pressure_the_barrel_silenced():
     grids = {"76": grid([0.30, 0.33, 0.38, 0.40, 0.42, 0.46]), "60": grid([0.43, 0.45, 0.65, 0.73])}
     pressures = {"76": {"threshold": 0.30, "pp": 0.33, "mf": 0.42, "ff": 0.46},
                  "60": {"threshold": 0.43, "pp": 0.45, "mf": 0.65, "ff": 0.73}}
-    plays = {(76, 0.33): False, (76, 0.38): False, (76, 0.40): True, (76, 0.42): True, (76, 0.46): True,
-             (60, 0.45): True, (60, 0.65): True, (60, 0.73): True}
+    plays = {(76, 0.33, 1.0): False, (76, 0.38, 1.0): False, (76, 0.40, 1.0): True, (76, 0.42, 1.0): True,
+             (76, 0.46, 1.0): True, (60, 0.45, 1.0): True, (60, 0.65, 1.0): True, (60, 0.73, 1.0): True}
     got, moves = reed_fit.lift(pressures, grids, plays)
     assert got["76"] == {"threshold": 0.30, "pp": 0.40, "mf": 0.42, "ff": 0.46}
     assert got["60"] == pressures["60"]
     assert moves == [(76, "pp", 0.33, 0.40)]
     with pytest.raises(RuntimeError, match="key 76 at pp"):
-        reed_fit.lift(pressures, grids, {**plays, (76, 0.40): False, (76, 0.42): False, (76, 0.46): False})
+        reed_fit.lift(pressures, grids, {**plays, (76, 0.40, 1.0): False, (76, 0.42, 1.0): False, (76, 0.46, 1.0): False})
 
 
 def test_the_reed_chain_ends_at_the_tables_the_report_and_the_export():

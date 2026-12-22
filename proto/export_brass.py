@@ -61,6 +61,8 @@ def note_doc(n, blob):
         doc["width"] = float(n["width"])
         doc["breath"] = {d: float(n["breath"][d]) for d in DYNS}
         doc["seed"] = {d: float(n["seed"][d]) for d in DYNS}
+        if "lip" in n:  # the rest opening's share the lip leaves open, per dynamics (none: all of it)
+            doc["lip"] = {d: float(n["lip"][d]) for d in DYNS}
     return doc
 
 

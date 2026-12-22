@@ -3,7 +3,8 @@ fingering's modes, the same at every dynamics; its flow-to-air filter (`zh`, Z H
 place of the lips' bell and residual filters); the reed's
 setting (none: the pressure is the key's own); and what the lips' tables have not: the reed's opening (`width`), the
 breath's noise (`breath`, the burst against the noise table) and the tongue's push (`seed`, m/s), per dynamics.
-`at[key]`'s pressures are log(gamma x reed_k x y0), gamma the mouth pressure re the reed's closing pressure.
+`at[key]`'s pressures are log(gamma x reed_k x y0 x lip), gamma the mouth pressure re the reed's closing pressure at
+the key's lip (`lip`: the rest opening's share the lip leaves open, per dynamics, from the lips' fit; none: 1).
 
 The fits fill it (pressures, tuning, seeds, radiation, breath); a key or a fit not there takes the defaults below."""
 import math
@@ -50,6 +51,17 @@ def between(v, x):
     return v[2]
 
 
+def lip(m, d):
+    """The lip at key m's dynamics d: the reed's rest opening's share left open (1: the project's y0; the lips' fit's
+    where it has one)."""
+    return spec.load("lips", {}).get(str(m), {}).get(d, 1.0)
+
+
+def lip_at(n, x):
+    """A note table's lip at the air x, between its dynamics' (1 where the table has none)."""
+    return between([n["lip"][d] for d in DYNS], x) if "lip" in n else 1.0
+
+
 def gamma(m, d):
     return spec.load("pressures", {}).get(str(m), GAMMA).get(d, GAMMA[d])
 
@@ -85,16 +97,19 @@ def build_note(m):
     import rt_tables
     n = reed.note(m, spec.load("tuning", {}).get(str(m)))
     modes = rt_tables.modes_of(n.modes)
-    return m, {"f": n.f, "modes": {d: modes for d in DYNS}, "settings": {d: (0.0, 1.0) for d in DYNS},
-               "zh": reed.filters(n, radiation(m)), "width": width(n),
-               "breath": {d: breath(m, d) / reed.NOISE_STD for d in DYNS}, "seed": {d: seed(m, d) for d in DYNS}}
+    out = {"f": n.f, "modes": {d: modes for d in DYNS}, "settings": {d: (0.0, 1.0) for d in DYNS},
+           "zh": reed.filters(n, radiation(m)), "width": width(n),
+           "breath": {d: breath(m, d) / reed.NOISE_STD for d in DYNS}, "seed": {d: seed(m, d) for d in DYNS}}
+    if spec.load("lips", None) is not None:  # a reed without a lips' fit plays at its own opening, its table as it was
+        out["lip"] = {d: lip(m, d) for d in DYNS}
+    return m, out
 
 
 def at(m):
     """The key's pressures as live.py reads a table's `at`: (log pressure per dynamics, the lips' centers, the top over ff);
     a reed has no lips' center and nothing over ff."""
     kp = S["reed_k"] * S["y0"]
-    return [math.log(gamma(m, d) * kp) for d in DYNS], [1.0, 1.0, 1.0], 1.0
+    return [math.log(gamma(m, d) * kp * lip(m, d)) for d in DYNS], [1.0, 1.0, 1.0], 1.0
 
 
 def build():
@@ -109,4 +124,5 @@ def build():
 def memo_key():
     """What a reed's tables are made of: its project table, its fits, and the code that builds them."""
     values = [{k: v for k, v in S.items() if k != "gain_db"}] + [spec.load(k) for k in ("pressures", "tuning", "seeds", "radiation", "breath")]
+    values += [spec.load("lips")] if spec.load("lips", None) is not None else []  # a reed without one: its hash as it was
     return spec.value_hash(values) + spec.code_hash(["rt_tables.py", "reed_tables.py", "reed.py", "lattice.py", "bore.py"])

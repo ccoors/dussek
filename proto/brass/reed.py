@@ -227,11 +227,12 @@ def noise_table(eq=None, n=1 << 19, seed=1):
     return np.ascontiguousarray(nz, dtype=np.float64)
 
 
-def steady(m, gamma, dur=2.5, breath=0.0, eq=None, extra=None, fitted=True, seed=SEED):
+def steady(m, gamma, dur=2.5, breath=0.0, eq=None, extra=None, fitted=True, seed=SEED, lip=1.0):
     """Key m held for dur s at mouth pressure gamma (re the reed's closing pressure), the controls constant after the
     breath's rise, radiated by the note's filters: the tongue's seed starts it. `breath`: the noise's share of the flow
     (0: the tone alone, as the fits judge it); `eq`: dB per NOISE_HZ band over the noise. Judge it over 1.8-2.3 s.
-    `extra`, `fitted`: the barrel as `note` takes them; `seed`: the tongue's push, m/s."""
+    `extra`, `fitted`: the barrel as `note` takes them; `seed`: the tongue's push, m/s; `lip`: the rest opening's share
+    the lip leaves open (gamma is re the closing pressure at that opening)."""
     import live
     import reed_tables
     import sim
@@ -249,7 +250,9 @@ def steady(m, gamma, dur=2.5, breath=0.0, eq=None, extra=None, fitted=True, seed
     burst = breath / NOISE_STD if breath > 0 else 0.0
     s = lib.rt_new()
     live.flow_filters(lib, s, zh)
-    pm_top = gamma * S["reed_k"] * y0
+    pm_top = gamma * S["reed_k"] * y0 * lip
+    if lip != 1.0:
+        lib.rt_lip(s, lip, lip)
     ramp = round(RAMP_S * SR / CTRL)
     pm, out = 0.0, []
     for b in range(int(dur * SR / CTRL)):

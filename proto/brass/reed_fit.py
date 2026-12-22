@@ -39,6 +39,10 @@ DUR = 2.5
 ABOVE = (0.002, 0.005, 0.01, 0.015, 0.02, 0.03, 0.04, 0.06, 0.08, 0.11, 0.16, 0.22, 0.3, 0.38, 0.46, 0.55)
 WEIGHT = {1: 0.7, 2: 1.0, 4: 1.0, 6: 0.6}  # harmonic index (0 the fundamental) -> weight
 OUT_OF_REGISTER = 60.0  # c
+OUT_OF_PERIOD = 0.03  # the period's frequency re the key's at most this far off: three periods of a note a twelfth up
+# are one of the key's, so the pitch near the key reads in tune where the note left it (the alto's low keys)
+MID_ROUNDS = 4  # rounds of the check between the dynamics
+LIP_STEP = 0.11  # the path's offset per octave of lip: a candidate's step on the alto's (about 0.45 octave) costs one STEP
 STEP = 3.0  # dB of cost per 0.05 of pressure change between neighbors
 LEVEL_WEIGHT = 0.7  # dB of cost per dB the level re mf is off (pp and ff)
 CAP = 15.0  # dB: what a level costs at most
@@ -46,6 +50,7 @@ PASSES = 3  # the barrel's rounds
 RISE = (25.0, 250.0)  # ms: what the starts match of the recordings' rise
 SEEDS = (0.05, 60.0)  # m/s: the push's bracket, bisected in log
 SEED_ROUNDS = 8
+SEED_GRID = tuple(float(a) for a in np.geomspace(0.3, 60.0, 14))  # m/s: the pushes tried where some start a note off its period
 HOLDS_DB = 10.0  # dB: a push whose note stays this far under what the bracket's top push holds is too small
 RAD_CAP = 20.0  # dB: the radiation's correction at most (the spike's 15 held the clarion's 4-8 kHz 3 dB under: its
 # thresholds read about 0.011 high, so its pressures played brighter there)
@@ -53,6 +58,7 @@ BREATH_ROUNDS = 2
 BREATH_CAP = 12.0  # dB: the breath's shape per band at most
 START_S = 0.7  # s: a start's render (its rise judged against 250-600 ms)
 HELD_S = 1.4  # s: a held note's render
+PERIOD_AT = (0.25, 0.6, 1.0)  # s: where a start's period is read (8192 samples from each), the furthest off counts
 JUDGE = {"bands": (0.4, 1.3), "floor": (0.4, 1.3), "level": (0.4, 1.0)}  # s after the key: what each measure reads
 # the mf breath per key over the level's window: the spike's trims judged both on one render (pp and ff its breath_dyn)
 MF_FLOOR = (0.4, 1.0)
@@ -77,10 +83,11 @@ def register(m, first=69):
 
 def path(costs, offsets, step=STEP):
     """The cheapest choice of one candidate per key: the keys' costs (arrays) plus `step` per 0.05 of change in offset
-    between neighbors; the picks' indices (Viterbi)."""
+    between neighbors (an offset of several parts: their changes summed); the picks' indices (Viterbi)."""
     acc, back = np.asarray(costs[0], float), []
     for i in range(1, len(costs)):
-        jump = step * np.abs(np.asarray(offsets[i], float)[:, None] - np.asarray(offsets[i - 1], float)[None, :]) / 0.05
+        a, b = (np.asarray(offsets[j], float).reshape(len(offsets[j]), -1) for j in (i, i - 1))
+        jump = step * np.abs(a[:, None, :] - b[None, :, :]).sum(axis=2) / 0.05
         tot = acc[None, :] + jump
         back.append(tot.argmin(axis=1))
         acc = np.asarray(costs[i], float) + tot.min(axis=1)
@@ -90,11 +97,28 @@ def path(costs, offsets, step=STEP):
     return pick[::-1]
 
 
-def select(grids, rec, first=69, step=STEP, level_weight=LEVEL_WEIGHT, cap=CAP):
+def lip_of(q):
+    """A grid point's lip (a grid without lips: 1)."""
+    return q[2] if len(q) > 2 else 1.0
+
+
+def threshold_at(g, lip):
+    """A key's grid's threshold at a lip (a grid without lips: its one threshold)."""
+    return g.get("thresholds", {}).get(repr(float(lip)), g["threshold"])
+
+
+def select(grids, rec, first=69, step=STEP, level_weight=LEVEL_WEIGHT, cap=CAP, lips=None, forbid=()):
     """{"<midi>": {"threshold", "pp", "mf", "ff"}} from the grids ({"<midi>": {"threshold", "grid": [[g, {level_db,
-    cents, harm_db}], ...]}}) and the recordings' measures ({"<midi>_<dyn>": {level_db, harm_db}}). Per register and
-    dynamics one path over the keys; mf first, pp and ff against the level of the mf point chosen."""
+    cents, harm_db}, lip], ...], "thresholds": {lip: threshold}}}) and the recordings' measures ({"<midi>_<dyn>":
+    {level_db, harm_db}}). Per register and dynamics one path over the keys; mf first, pp and ff against the level of
+    the mf point chosen. With lips (a grid at several), the path also counts the lip's change between neighbors, and a
+    key's lip never closes as its dynamics rise: pp at mf's or tighter, ff at mf's or looser. `lips`: a dict the picks'
+    lips go in ({"<midi>": {dyn: lip}}); `forbid`: (key, dyn, grid index) a pick may not be (the air between it and
+    mf's left the note)."""
     out = {m: {"threshold": g["threshold"]} for m, g in grids.items()}
+    lips = {} if lips is None else lips
+    for m in grids:
+        lips.setdefault(m, {})
     for reg in (0, 1):
         for d in ("mf", "pp", "ff"):
             ks = sorted((int(m) for m in grids if register(int(m), first) == reg and f"{m}_{d}" in rec
@@ -105,16 +129,21 @@ def select(grids, rec, first=69, step=STEP, level_weight=LEVEL_WEIGHT, cap=CAP):
             for k in ks:
                 g = grids[str(k)]
                 r = rec[f"{k}_{d}"]
-                c = [brightness_error(q["harm_db"], r["harm_db"]) for _, q in g["grid"]]
+                c = [brightness_error(p[1]["harm_db"], r["harm_db"]) for p in g["grid"]]
                 if d != "mf":
-                    mf = next(q for x, q in g["grid"] if abs(x - out[str(k)]["mf"]) < 1e-9)
+                    lm = lips[str(k)]["mf"]
+                    mf = next(p[1] for p in g["grid"] if abs(p[0] - out[str(k)]["mf"]) < 1e-9 and lip_of(p) == lm)
                     want = r["level_db"] - rec[f"{k}_mf"]["level_db"]
-                    c = [ci + level_weight * min(cap, abs(q["level_db"] - mf["level_db"] - want))
-                         for ci, (_, q) in zip(c, g["grid"])]
+                    c = [ci + level_weight * min(cap, abs(p[1]["level_db"] - mf["level_db"] - want))
+                         + (1e9 if (lip_of(p) > lm if d == "pp" else lip_of(p) < lm) else 0.0)
+                         + (1e9 if (str(k), d, j) in forbid else 0.0)
+                         for j, (ci, p) in enumerate(zip(c, g["grid"]))]
                 costs.append(c)
-                offs.append([x - g["threshold"] for x, _ in g["grid"]])
+                offs.append([(p[0] - threshold_at(g, lip_of(p)), LIP_STEP * np.log2(lip_of(p))) for p in g["grid"]])
             for k, j in zip(ks, path(costs, offs, step)):
-                out[str(k)][d] = float(grids[str(k)]["grid"][j][0])
+                p = grids[str(k)]["grid"][j]
+                out[str(k)][d] = float(p[0])
+                lips[str(k)][d] = float(lip_of(p))
     return out
 
 
@@ -174,18 +203,23 @@ def ac_db(s):
 
 
 def held(job):
-    """(key, gamma) -> the held note's level, pitch and harmonics (None: silent or no pitch). Rendered on the default
-    barrel unless a barrel is given: the fit places the pressures before the tuning."""
+    """(key, gamma[, barrel[, lip]]) -> the held note's level, pitch, its period's frequency re the key's and its
+    harmonics (None: silent or no pitch). Rendered on the default barrel unless a barrel is given (the fit places the
+    pressures before the tuning), at the instrument's opening unless a lip is given."""
     m, g, *rest = job
-    x = reed.steady(m, g, dur=DUR, breath=0.0, extra=rest[0] if rest else None, fitted=False)
+    extra, lip = (rest + [None, 1.0][len(rest):])[:2]
+    x = reed.steady(m, g, dur=DUR, breath=0.0, extra=extra, fitted=False, lip=lip)
     s = x[int(1.8 * reed.SR):int(2.3 * reed.SR)]
     lv = ac_db(s)
     if lv < SILENT_DB:
         return job, None
-    f0 = reed.pitch(s, reed.SR, reed.f_of(m))
+    f = reed.f_of(m)
+    f0 = reed.pitch(s, reed.SR, f)
     if not np.isfinite(f0):
         return job, None
-    return job, {"level_db": float(lv), "cents": float(1200 * np.log2(f0 / reed.f_of(m))), "harm_db": reed.harmonics(s, reed.SR, m)}
+    period = reed.period_f0(s[:8192], reed.SR, lo=0.7 * f, hi=4.5 * f) / f
+    return job, {"level_db": float(lv), "cents": float(1200 * np.log2(f0 / f)), "period": float(period),
+                 "harm_db": reed.harmonics(s, reed.SR, m)}
 
 
 MARGIN_MAX = 0.06  # over the threshold: the points checked for holding (far over it a note holds)
@@ -197,8 +231,8 @@ def holds(job):
     """(key, gamma) -> whether the held note keeps its level: over 1.8-2.05 and 2.05-2.3 s, and over LATER in a longer
     render (the same render, run on), within HOLD_DB. Just over its threshold a note still dies slowly (2-3 dB across
     the window at +0.002: E5's pp, a level anchor of 13 dB to make up for it)."""
-    m, g = job
-    x = reed.steady(m, g, dur=LATER[1], breath=0.0, fitted=False)
+    m, g, *rest = job
+    x = reed.steady(m, g, dur=LATER[1], breath=0.0, fitted=False, lip=rest[0] if rest else 1.0)
     a, b, c = (ac_db(x[int(t0 * reed.SR):int(t1 * reed.SR)]) for t0, t1 in ((1.8, 2.05), (2.05, 2.3), LATER))
     return job, bool(abs(b - a) <= HOLD_DB and abs(c - (a + b) / 2) <= HOLD_DB)
 
@@ -206,22 +240,25 @@ def holds(job):
 def margin(grid, holding):
     """A key's grid ([[gamma, measure], ...], rising) from its first point that holds (`holding`: gamma -> bool): pp
     takes the smallest point over the threshold that keeps its level, never one the level's anchor has to make up for."""
-    first = next((i for i, (g, _) in enumerate(grid) if holding[g]), len(grid))
+    first = next((i for i, p in enumerate(grid) if holding[p[0]]), len(grid))
     return grid[first:]
 
 
 def sounds(r):
-    return r is not None and abs(r["cents"]) < OUT_OF_REGISTER
+    """A held note plays its key: in its register, and its period the key's (not a twelfth up, read in tune)."""
+    return (r is not None and abs(r["cents"]) < OUT_OF_REGISTER
+            and not abs(r.get("period", 1.0) - 1.0) > OUT_OF_PERIOD)
 
 
-def thresholds(ex, keys, lo=0.30, hi=0.75, levels=3, per=8):
+def thresholds(ex, keys, lo=0.30, hi=0.75, levels=3, per=8, lip=1.0):
     """The lowest held pressure that sounds in its register, per key: each level splits the bracket into per + 1."""
     br = {m: (lo, hi) for m in keys}
+    job = (lambda m, g: (m, g)) if lip == 1.0 else (lambda m, g: (m, g, None, lip))
     for _ in range(levels):
         gs = {m: np.linspace(*br[m], per + 2) for m in keys}
-        res = dict(ex.map(held, [(m, float(g)) for m in keys for g in gs[m][1:-1]]))
+        res = dict(ex.map(held, [job(m, float(g)) for m in keys for g in gs[m][1:-1]]))
         for m in keys:
-            up = [i for i in range(1, per + 1) if sounds(res[(m, float(gs[m][i]))])]
+            up = [i for i in range(1, per + 1) if sounds(res[job(m, float(gs[m][i]))])]
             i = up[0] if up else per + 1
             br[m] = (gs[m][i - 1], gs[m][min(i, per + 1)])
     return {m: float(br[m][1]) for m in keys}
@@ -263,26 +300,71 @@ def pressures(keys=None):
     spec.save_cache("reed_recording", rec)
     kept = spec.load_cache("reed_grid", {}) if keys != list(range(S["low"], S["high"] + 1)) else {}
     grids = {m: g for m, g in kept.items() if int(m) not in keys}
+    lips = [float(v) for v in S.get("lips", [1.0])]  # the lip's candidates: the rest opening's share left open
+    per_lip = {}
     with pool() as ex:
-        thr = thresholds(ex, keys)
-        print("thresholds:", " ".join(f"{m}:{thr[m]:.3f}" for m in keys), flush=True)
-        res = dict(ex.map(held, [(m, thr[m] + d) for m in keys for d in ABOVE]))
-        low = [(m, thr[m] + d) for m in keys for d in ABOVE if d <= MARGIN_MAX and sounds(res[(m, thr[m] + d)])]
-        holding = dict(ex.map(holds, low))
+        for lip in lips:
+            job = (lambda m, g: (m, g)) if lip == 1.0 else (lambda m, g: (m, g, None, lip))
+            thr = thresholds(ex, keys, lip=lip)
+            print(f"thresholds at lip {lip}:", " ".join(f"{m}:{thr[m]:.3f}" for m in keys), flush=True)
+            res = dict(ex.map(held, [job(m, thr[m] + d) for m in keys for d in ABOVE]))
+            low = [(m, thr[m] + d) for m in keys for d in ABOVE if d <= MARGIN_MAX and sounds(res[job(m, thr[m] + d)])]
+            holding = {jb[:2]: v for jb, v in ex.map(holds, [(m, g) if lip == 1.0 else (m, g, lip) for m, g in low])}
+            per_lip[lip] = (thr, res, holding, job)
     for m in keys:
-        ok = [[thr[m] + d, res[(m, thr[m] + d)]] for d in ABOVE if sounds(res[(m, thr[m] + d)])]
-        held_grid = margin(ok, {g: holding.get((m, g), True) for g, _ in ok})
-        if len(held_grid) < len(ok):
-            print(f"{m}: from +{held_grid[0][0] - thr[m]:.3f} (under it the note does not hold)" if held_grid else f"{m}: nothing holds", flush=True)
-        if held_grid:
-            grids[str(m)] = {"threshold": thr[m], "grid": held_grid}
+        grid, thr_of = [], {}
+        for lip, (thr, res, holding, job) in per_lip.items():
+            plays = [sounds(res[job(m, thr[m] + d)]) for d in ABOVE]
+            # with the lip's candidates a point keeps a margin: the next one up plays its note too (a point at the
+            # edge, where the note leaves for its octave, went there in the engine on a difference in the last bits)
+            ok = [[thr[m] + d, res[job(m, thr[m] + d)], lip] for i, d in enumerate(ABOVE)
+                  if plays[i] and (len(lips) == 1 or i + 1 == len(ABOVE) or plays[i + 1])]
+            if not ok and any(plays):  # a key whose every point is at an edge (E3, F3) keeps them all
+                print(f"{m} lip {lip}: every point at an edge, kept without the margin", flush=True)
+                ok = [[thr[m] + d, res[job(m, thr[m] + d)], lip] for i, d in enumerate(ABOVE) if plays[i]]
+            held_grid = margin(ok, {p[0]: holding.get((m, p[0]), True) for p in ok})
+            if len(held_grid) < len(ok):
+                print(f"{m} lip {lip}: from +{held_grid[0][0] - thr[m]:.3f} (under it the note does not hold)" if held_grid else f"{m} lip {lip}: nothing holds", flush=True)
+            if held_grid:
+                grid += held_grid
+                thr_of[repr(lip)] = thr[m]
+        if grid:
+            first_lip = 1.0 if repr(1.0) in thr_of else float(next(iter(thr_of)))
+            grids[str(m)] = {"threshold": thr_of[repr(first_lip)], "grid": grid}
+            if len(lips) > 1:
+                grids[str(m)]["thresholds"] = thr_of
         else:
             print(m, "nothing plays")
     spec.save_cache("reed_grid", grids)
-    chosen = select(grids, rec, first)
+    picked = {}
+    chosen = select(grids, rec, first, lips=picked)
+    if len(lips) > 1:  # the air between two dynamics plays its note: else the pp or the ff is picked again
+        forbid = set()
+        for rnd in range(MID_ROUNDS):
+            mids = {}
+            for m, row in chosen.items():
+                for d in ("pp", "ff"):
+                    if d in row and "mf" in row:
+                        la, lb = picked[m][d], picked[m]["mf"]
+                        lm = (la + lb) / 2
+                        pm = np.sqrt(row[d] * la * row["mf"] * lb)  # the pressures' log midpoint, re y0's closing
+                        mids[m, d] = (int(m), float(pm / lm), None, lm)
+            with pool() as ex:
+                bad = [md for md, (_, r) in zip(mids, ex.map(held, list(mids.values()))) if not sounds(r)]
+            print(f"between the dynamics, round {rnd}:", " ".join(f"{m}_{d}" for m, d in bad) or "all play", flush=True)
+            if not bad:
+                break
+            for m, d in bad:
+                g = grids[m]["grid"]
+                forbid.add((m, d, next(j for j, p in enumerate(g) if p[0] == chosen[m][d] and lip_of(p) == picked[m][d])))
+            picked = {}
+            chosen = select(grids, rec, first, lips=picked, forbid=forbid)
     for m, row in chosen.items():
-        print(m, f"thr {row['threshold']:.3f}", " ".join(f"{d} +{row[d] - row['threshold']:.3f}" for d in DYNS if d in row), flush=True)
+        print(m, f"thr {row['threshold']:.3f}", " ".join(f"{d} +{row[d] - threshold_at(grids[m], picked[m].get(d, 1.0)):.3f}"
+                                                         f" lip {picked[m].get(d, 1.0):.2f}" for d in DYNS if d in row), flush=True)
     spec.save("pressures", {k: chosen[k] for k in sorted(chosen, key=int)})
+    if len(lips) > 1:
+        spec.save("lips", {k: picked[k] for k in sorted(picked, key=int) if picked[k]})
 
 
 def retune(extra, cents, m, clarion):
@@ -299,10 +381,11 @@ def tune(keys=None):
     keys = [int(k) for k in (keys or fit) if str(k) in fit and "mf" in fit[str(k)]]
     clar = lambda m: reed.note(m, fitted=False).register
     barrel = {m: reed.note(m, fitted=False).extra for m in keys}
+    lip = lambda m, d: spec.load("lips", {}).get(str(m), {}).get(d, 1.0)
     for rnd in range(PASSES):
         with pool() as ex:
-            res = dict(ex.map(held, [(m, fit[str(m)]["mf"], barrel[m]) for m in keys]))
-        cents = {m: (res[(m, fit[str(m)]["mf"], barrel[m])] or {}).get("cents", np.nan) for m in keys}
+            res = dict(ex.map(held, [(m, fit[str(m)]["mf"], barrel[m], lip(m, "mf")) for m in keys]))
+        cents = {m: (res[(m, fit[str(m)]["mf"], barrel[m], lip(m, "mf"))] or {}).get("cents", np.nan) for m in keys}
         print(f"round {rnd}:", " ".join(f"{m}:{cents[m]:+.0f}" for m in keys), flush=True)
         for m in keys:
             if np.isfinite(cents[m]):
@@ -312,32 +395,36 @@ def tune(keys=None):
     spec.save("tuning", {k: kept[k] for k in sorted(kept, key=int)})
     # the barrel moves a key's threshold: a pressure placed just over it on the untuned barrel fell silent (a pp died)
     grids = spec.load_cache("reed_grid", {})
-    points = sorted({(m, fit[str(m)][d]) for m in keys for d in DYNS if d in fit[str(m)]})
+    points = sorted({(m, fit[str(m)][d], lip(m, d)) for m in keys for d in DYNS if d in fit[str(m)]})
     with pool() as ex:
-        plays = {(m, g): sounds(r) for (m, g, _), r in ex.map(held, [(m, g, barrel[m]) for m, g in points])}
-    above = sorted({(m, float(g)) for m, g0 in points if not plays[m, g0]
-                    for g, _ in grids.get(str(m), {}).get("grid", []) if g > g0 and (m, float(g)) not in plays})
+        plays = {(m, g, l): sounds(r) for (m, g, _, l), r in ex.map(held, [(m, g, barrel[m], l) for m, g, l in points])}
+    above = sorted({(m, float(p[0]), l) for m, g0, l in points if not plays[m, g0, l]
+                    for p in grids.get(str(m), {}).get("grid", [])
+                    if p[0] > g0 and lip_of(p) == l and (m, float(p[0]), l) not in plays})
     with pool() as ex:
-        plays.update({(m, g): sounds(r) for (m, g, _), r in ex.map(held, [(m, g, barrel[m]) for m, g in above])})
-    lifted, moves = lift({str(m): fit[str(m)] for m in keys}, grids, plays)
+        plays.update({(m, g, l): sounds(r) for (m, g, _, l), r in ex.map(held, [(m, g, barrel[m], l) for m, g, l in above])})
+    lifted, moves = lift({str(m): fit[str(m)] for m in keys}, grids, plays, {str(m): {d: lip(m, d) for d in DYNS} for m in keys})
     for m, d, a, b in moves:
         print(f"lifted {m} {d}: {a:.3f} -> {b:.3f} (silent on the tuned barrel)", flush=True)
     if moves:
         spec.save("pressures", {**fit, **lifted})
 
 
-def lift(pressures, grids, plays):
+def lift(pressures, grids, plays, lips=None):
     """The pressures with each (key, dynamics) whose point does not sound on the tuned barrel moved up its key's grid
-    to the first point that does: (pressures, [(key, dyn, old, new)]). `plays`: {(key, gamma): sounds} on the tuned
-    barrel, for the points and the grid's points above the silent ones."""
+    (at its lip) to the first point that does: (pressures, [(key, dyn, old, new)]). `plays`: {(key, gamma, lip):
+    sounds} on the tuned barrel, for the points and the grid's points above the silent ones; `lips`: {"<midi>": {dyn:
+    lip}} (none: 1)."""
     out, moves = {}, []
     for k, row in pressures.items():
         row = dict(row)
         for d in DYNS:
             g0 = row.get(d)
-            if g0 is None or plays[int(k), g0]:
+            l = (lips or {}).get(k, {}).get(d, 1.0)
+            if g0 is None or plays[int(k), g0, l]:
                 continue
-            up = [g for g, _ in grids.get(k, {}).get("grid", []) if g > g0 and plays.get((int(k), float(g)))]
+            up = [p[0] for p in grids.get(k, {}).get("grid", [])
+                  if p[0] > g0 and lip_of(p) == l and plays.get((int(k), float(p[0]), l))]
             if not up:
                 raise RuntimeError(f"key {k} at {d}: nothing on its grid sounds on the tuned barrel")
             row[d] = float(up[0])
@@ -402,8 +489,8 @@ def sounding(x, m, d):
 
 def judged(job):
     """(key, dynamics, {what: value}, measure) -> the measure of play's note: "rise" (ms from the key), "held" (its
-    start's render: raises if silent over the rise's 250-600 ms), "start" (the rise and the level over 250-600 ms, dB
-    without the DC), "bands", "floor" or "level" (of its steady part,
+    start's render: raises if silent over the rise's 250-600 ms), "start" (the rise, the level over 250-600 ms, dB
+    without the DC, and the period's frequency re the key's, furthest off at PERIOD_AT in a HELD_S render), "bands", "floor" or "level" (of its steady part,
     JUDGE, mf's floor MF_FLOOR; the level raises if silent)."""
     m, d, over, what = job
     if what in ("rise", "held", "start"):
@@ -412,7 +499,13 @@ def judged(job):
         if what == "held":
             return sounding(held_part, m, d)
         if what == "start":
-            return reed.rise(x, reed.SR, 0.0), ac_db(held_part)
+            # the period over the held part of a longer render: a low key pushed too hard can leave its note late
+            f = reed.f_of(m)
+            y = play((m, d, {**over, "breath": reed_tables_breath(d)}, HELD_S))
+            pers = [reed.period_f0(y[int(t * reed.SR):int(t * reed.SR) + 8192], reed.SR, lo=0.7 * f, hi=4.5 * f) / f
+                    for t in PERIOD_AT]
+            per = max(pers, key=lambda p: abs(p - 1.0) if np.isfinite(p) else 0.0)
+            return reed.rise(x, reed.SR, 0.0), ac_db(held_part), per
         return reed.rise(x, reed.SR, 0.0)
     x = play((m, d, over, HELD_S))
     a, b = MF_FLOOR if (what, d) == ("floor", "mf") else JUDGE[what]
@@ -420,6 +513,13 @@ def judged(job):
     if what == "level":
         sounding(s, m, d)
     return judge(what, s, reed.SR, m)
+
+
+def reed_tables_breath(d):
+    """The breath a start's period is judged with: the tables' default share (not a later fit's): a note the breath's
+    noise tips into its octave at the softest air (D4 at pp) starts there in the engine too."""
+    import reed_tables
+    return reed_tables.BREATH[d]
 
 
 def first_clarion():
@@ -435,26 +535,46 @@ def starts(keys=None):
     correction on (fitted before: through the note's own Z H it lifts a start's bright first milliseconds by up to
     20 dB on the clarion, which read as a start 80-110 ms early).
     A push whose note stays HOLDS_DB under what the bracket's top push holds is too small: a note just over its
-    threshold holds only when started near its level, and pushed less it fades, fast to its weak level."""
+    threshold holds only when started near its level, and pushed less it fades, fast to its weak level.
+    Where some push starts the note off its period (the alto's low keys: pushed too hard they start an octave up, too
+    softly the tongue's release starts them there), the push is chosen on SEED_GRID instead: of the pushes the note
+    keeps its period and its level at, the one whose rise is nearest the recording's."""
     import spec
     fit = spec.load("pressures", {})
     rec = takes()
     jobs = [(m, d) for m in fitted_keys(keys, ()) for d in DYNS if d in fit[str(m)] and (m, d) in rec]
     want = {k: heard("rise", *rec[k], k[0]) for k in jobs}
     tables()
+    off = lambda per: abs(per - 1.0) > OUT_OF_PERIOD  # nan (no period found) is not off
     with pool() as ex:  # what each note holds when pushed hardest: a push it stays far under did not start it
-        top = {k: lv for k, (_, lv) in zip(jobs, ex.map(judged, [(m, d, {"seed": SEEDS[1], "breath": 0.0}, "start") for m, d in jobs]))}
-    br = {k: (np.log(SEEDS[0]), np.log(SEEDS[1])) for k in jobs}
-    for rnd in range(SEED_ROUNDS):
-        amp = {k: float(np.exp(sum(br[k]) / 2)) for k in jobs}
+        top = {k: lv for k, (_, lv, _) in zip(jobs, ex.map(judged, [(m, d, {"seed": SEEDS[1], "breath": 0.0}, "start") for m, d in jobs]))}
+        grid = list(ex.map(judged, [(m, d, {"seed": float(a), "breath": 0.0}, "start") for m, d in jobs for a in SEED_GRID]))
+    n = len(SEED_GRID)
+    on_grid = {}
+    for i, k in enumerate(jobs):
+        pts = grid[i * n:(i + 1) * n]
+        if not any(off(per) for _, _, per in pts):
+            continue  # the bisection's, as ever
+        ok = [(a, ms) for a, (ms, lv, per) in zip(SEED_GRID, pts) if not off(per) and np.isfinite(ms) and lv >= top[k] - HOLDS_DB]
+        if not ok:
+            print(f"{k[0]}_{k[1]}: off its period at every push", flush=True)
+            ok = [(a, ms) for a, (ms, lv, per) in zip(SEED_GRID, pts) if np.isfinite(ms)] or [(SEED_GRID[0], 0.0)]
+        a, ms = min(ok, key=lambda q: (abs(np.log(max(q[1], 1.0) / want[k])), q[0]))
+        on_grid[k] = float(a)
+        print(f"{k[0]}_{k[1]}: on the grid, push {a:.2f} ({ms:.0f}/{want[k]:.0f} ms;",
+              " ".join(f"{a:.2g}:{'off' if off(per) else f'{ms:.0f}'}" for a, (ms, lv, per) in zip(SEED_GRID, pts)) + ")", flush=True)
+    rest = [k for k in jobs if k not in on_grid]
+    br = {k: (np.log(SEEDS[0]), np.log(SEEDS[1])) for k in rest}
+    for rnd in range(SEED_ROUNDS if rest else 0):
+        amp = {k: float(np.exp(sum(br[k]) / 2)) for k in rest}
         with pool() as ex:
-            got = list(ex.map(judged, [(m, d, {"seed": amp[m, d], "breath": 0.0}, "start") for m, d in jobs]))
-        for k, (ms, lv) in zip(jobs, got):
+            got = list(ex.map(judged, [(m, d, {"seed": amp[m, d], "breath": 0.0}, "start") for m, d in rest]))
+        for k, (ms, lv, per) in zip(rest, got):
             slow = not np.isfinite(ms) or ms > want[k] or lv < top[k] - HOLDS_DB
             br[k] = (np.log(amp[k]), br[k][1]) if slow else (br[k][0], np.log(amp[k]))
         print(f"round {rnd}:", " ".join(f"{m}_{d}:{ms:.0f}/{want[m, d]:.0f}" + ("(weak)" if lv < top[m, d] - HOLDS_DB else "")
-                                        for (m, d), (ms, lv) in zip(jobs, got)), flush=True)
-    final = {k: float(np.exp(sum(br[k]) / 2)) for k in jobs}
+                                        for (m, d), (ms, lv, per) in zip(rest, got)), flush=True)
+    final = {**{k: float(np.exp(sum(br[k]) / 2)) for k in rest}, **on_grid}
     with pool() as ex:  # a note that does not sound at its push takes no seed
         list(ex.map(judged, [(m, d, {"seed": final[m, d], "breath": 0.0}, "held") for m, d in jobs]))
     seeds = last_build("seeds", keys)

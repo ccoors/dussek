@@ -44,6 +44,9 @@ struct RawNote {
     breath: Option<HashMap<String, f64>>,
     #[serde(default)]
     seed: Option<HashMap<String, f64>>,
+    /// a reed note's lip per dynamics: the rest opening's share it leaves open (none: 1)
+    #[serde(default)]
+    lip: Option<HashMap<String, f64>>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -253,6 +256,9 @@ pub struct Note {
     pub breath: [f64; 3],
     /// a reed's tongue's push per dynamics, m/s at its peak (`Core::start_seed`; a lip note's: 0)
     pub seed: [f64; 3],
+    /// a reed's lip per dynamics: the rest opening's share it leaves open (`Ramp::open`; none in the export, and a lip
+    /// note's: 1)
+    pub lip: [f64; 3],
 }
 
 /// What sets the air column going.
@@ -417,7 +423,7 @@ fn read_note(n: &RawNote, data: &Data, key: &str, reed: bool, width: f64) -> Res
             fits("h", x)?;
         }
         fits("r", &r)?;
-        return Ok(Note { f: n.f, settings, modes, h, r, open, zh: None, width, breath: [0.0; 3], seed: [0.0; 3] });
+        return Ok(Note { f: n.f, settings, modes, h, r, open, zh: None, width, breath: [0.0; 3], seed: [0.0; 3], lip: [1.0; 3] });
     }
     let zh = filter(data, n.zh.as_ref().ok_or_else(|| need("zh"))?)?;
     if zh.is_empty() || zh.len() > HMAX {
@@ -439,6 +445,7 @@ fn read_note(n: &RawNote, data: &Data, key: &str, reed: bool, width: f64) -> Res
         width: n.width.ok_or_else(|| need("width"))?,
         breath: per_dyn(&n.breath, "breath")?,
         seed: per_dyn(&n.seed, "seed")?,
+        lip: if n.lip.is_some() { per_dyn(&n.lip, "lip")? } else { [1.0; 3] },
     })
 }
 

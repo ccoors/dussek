@@ -47,6 +47,9 @@ typedef struct {
     /* the seed (rt_seed): a push on the reed mode at the note's frequency under a Hann, seed_n oversampled steps */
     double seed_amp, seed_w;  /* m/s at its peak; the phase per oversampled step, rad */
     long seed_k, seed_n;      /* steps done, steps in all (0: none) */
+    /* the lip (rt_lip): the share of the reed's rest opening it shuts, at the next block's start and end (0: the
+       instrument's own opening, below 0 looser); a block ramps it as it ramps the width */
+    double shut0, shut1;
     /* the glide (rt_glide): the old bank and the state of its unpaired modes, kept for FADE base samples */
     double complex Eo[MAXM], ro[MAXM], xo[MAXM], LEo[MAXM];  /* poles, residues, states, log of the poles */
     double Go, fo, fn, pair_max, pair_tol;  /* the old bank's sum of 2 Re r; the old and new notes' Hz; the pairing's */
@@ -160,6 +163,15 @@ void rt_seed(RT *s, double amp, double f, double seed_s, double sr)
     s->seed_k = 0;
 }
 
+/* The lip on the reed for the next rt_process: the rest opening's share left open at the block's start and its end
+   (1: the instrument's y0, as a reed that never calls this plays). A player plays softer with the reed nearer its lay:
+   the closing pressure falls with the opening, and so does the flow the reed lets through. */
+void rt_lip(RT *s, double open0, double open1)
+{
+    s->shut0 = 1.0 - open0;
+    s->shut1 = 1.0 - open1;
+}
+
 /* A fingering change: called before the first rt_process with the new bank, with the old bank (E and r per
    oversampled step, as rt_process takes them) and both notes' frequencies. The old bank and the state are kept; the
    first rt_process pairs each new mode with the old one at its harmonic number (fm = log(arg(E) / (2 pi T) / f), only
@@ -232,7 +244,8 @@ static void reed_loop(RT *s, int n, double pm0, double pm1, double lip0, double 
             double w = (double)k / total;
             double pm = pm0 + (pm1 - pm0) * w, lf = lip0 + (lip1 - lip0) * w, bu = burst0 + (burst1 - burst0) * w;
             double wd = width0 + (width1 - width0) * w, tg = tongue0 + (tongue1 - tongue0) * w;
-            double dp = pm - s->pprev, y = y0;
+            double yr = y0 * (1.0 - (s->shut0 + (s->shut1 - s->shut0) * w));  /* the rest opening, the lip's share */
+            double dp = pm - s->pprev, y = yr;
             for (int l = 0; l < nlip; l++) {
                 double wl = 2.0 * M_PI * lf * lratio[l];
                 s->lv[l] += T * (lsign[l] * lcomp[l] * dp / mu - wl / lq[l] * s->lv[l] - wl * wl * s->ly[l]);
@@ -243,7 +256,7 @@ static void reed_loop(RT *s, int n, double pm0, double pm1, double lip0, double 
                     s->seed_k++;
                 }
                 s->ly[l] += T * s->lv[l];
-                if (tg >= 1.0) { s->ly[l] = l == 0 ? -y0 : 0.0; s->lv[l] = 0.0; }  /* the tongue holds the reed shut */
+                if (tg >= 1.0) { s->ly[l] = l == 0 ? -yr : 0.0; s->lv[l] = 0.0; }  /* the tongue holds the reed shut */
                 y += s->ly[l];
             }
             double S = wd * 0.5 * (y + sqrt(y * y + soft * soft));

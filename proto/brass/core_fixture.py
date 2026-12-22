@@ -63,8 +63,10 @@ def reed_cases(lib, sr, noise, dec):
     width's ramp over the change. "register": the same into the register, a minor third up from G4 (the new mode on
     the note is the old one's index plus one: a pairing by index fails it). "flow": the output the flow's (rt_filters_flow)
     from the start, a seeded note, a fingering change (a glide and a new Z H), then two more within 10 ms (3 blocks
-    apart): the third finds every slot sounding and takes the one nearest its end. Each case lists its blocks' controls,
-    its events and the output."""
+    apart): the third finds every slot sounding and takes the one nearest its end. "lip": the seed's note, the lip
+    closing the rest opening to 0.6 of it over blocks 20-27, then opening it to 1.4 over 34-41 (rt_lip, ramps inside
+    the blocks). Each case lists its blocks' controls (the lip's at the end, where it moves), its events and the
+    output."""
     R = REED
     T = 1 / (sr * OS)
     mu = R["reed_k"] / (2 * np.pi * R["reed_hz"]) ** 2
@@ -85,7 +87,9 @@ def reed_cases(lib, sr, noise, dec):
     zh = [ring(1201, 0.035, 300.0), ring(903, 0.045, 200.0), ring(1498, 0.03, 400.0)]  # not all in lanes of 4
     flow_at = {20: ("hi", 1), 34: ("lo", 2), 37: ("hi", 0)}
     cases = {}
-    for name in ("seed", "tongue", "glide", "register", "flow"):
+    def lip_at(b):
+        return 1.0 - 0.4 * min(1.0, max(0.0, (b - 19) / 8)) + 0.8 * min(1.0, max(0.0, (b - 33) / 8))
+    for name in ("seed", "tongue", "glide", "register", "flow", "lip"):
         old, new = ("chal", "clar") if name == "register" else ("lo", "hi")
         gliding = name in ("glide", "register")
         state = lib.rt_new()
@@ -118,10 +122,12 @@ def reed_cases(lib, sr, noise, dec):
                 lib.rt_glide(state, len(banks[old][0]), *(live.ptr(a) for a in banks[old]), f[old], f[new], R["pair_max"], R["pair_tol"])
                 events.append([b, "glide", old, f[old], f[new], R["pair_max"], R["pair_tol"]])
             o = np.zeros(CTRL)
+            if name == "lip":
+                lib.rt_lip(state, lip_at(b), lip_at(b + 1))
             lib.rt_process(state, CTRL, pm, pm1, R["reed_hz"], R["reed_hz"], 0.0, 0.0, width, width1, tongue, tongue1, 0.0, mu,
                            len(banks[key][0]), *(live.ptr(a) for a in banks[key]), 1, *(live.ptr(a) for a in lips), R["y0"],
                            R["soft"], R["rho"], sr, live.ptr(noise), len(noise), R["nl"], live.ptr(dec), len(dec), live.ptr(o))
-            ctl.append([pm, pm1, width, width1, tongue, tongue1, key])
+            ctl.append([pm, pm1, width, width1, tongue, tongue1, key] + ([lip_at(b), lip_at(b + 1)] if name == "lip" else []))
             pm, width, tongue = pm1, width1, tongue1
             y.append(o)
         cases[name] = {"ctl": ctl, "events": events, "out": np.concatenate(y).tolist()}

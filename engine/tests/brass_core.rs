@@ -63,7 +63,7 @@ fn run(f: &Fixture, scalar: bool) -> Vec<f64> {
             core.set_filters(&filters[i].0, std::sync::Arc::from(filters[i].1.clone()));
         }
         let c = list(c);
-        let ramp = Ramp { pm: (c[0], c[1]), lip: (c[2], c[3]), burst: (c[4], c[5]), width: (params.width, params.width), tongue: (0.0, 0.0) };
+        let ramp = Ramp { pm: (c[0], c[1]), lip: (c[2], c[3]), burst: (c[4], c[5]), width: (params.width, params.width), tongue: (0.0, 0.0), open: (1.0, 1.0) };
         core.process(&ramp, c[6], mu, &bank, &lips, &params, &nz, &dec, &mut block);
         out.extend_from_slice(&block);
     }
@@ -115,14 +115,15 @@ fn run_reed(f: &Fixture, name: &str, scalar: bool) -> Vec<f64> {
         let a = c.as_array().unwrap();
         let x = |i: usize| a[i].as_f64().unwrap();
         let bank = bank_of(&d["banks"][a[6].as_str().unwrap()]);
-        let ramp = Ramp { pm: (x(0), x(1)), lip: (fr, fr), burst: (0.0, 0.0), width: (x(2), x(3)), tongue: (x(4), x(5)) };
+        let ramp = Ramp { pm: (x(0), x(1)), lip: (fr, fr), burst: (0.0, 0.0), width: (x(2), x(3)), tongue: (x(4), x(5)),
+            open: if a.len() > 8 { (x(7), x(8)) } else { (1.0, 1.0) } };
         core.process(&ramp, 0.0, mu, &bank, &lips, &params, &nz, &dec, &mut block);
         out.extend_from_slice(&block);
     }
     out
 }
 
-const REED_CASES: [&str; 5] = ["seed", "tongue", "glide", "register", "flow"];
+const REED_CASES: [&str; 6] = ["seed", "tongue", "glide", "register", "flow", "lip"];
 
 /// The largest difference re the peak of `want`.
 fn off(got: &[f64], want: &[f64]) -> (f64, usize, f64) {
