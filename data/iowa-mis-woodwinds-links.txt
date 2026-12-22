@@ -12,3 +12,12 @@ sound files/MIS/Woodwinds/Bbclarinet/BbClar.ff.C5B5.aiff
 sound files/MIS/Woodwinds/Bbclarinet/BbClar.ff.C6B6.aiff
 sound files/MIS/Woodwinds/Bbclarinet/BbClar.mf.C7.aiff
 sound files/MIS/Woodwinds/Bbclarinet/BbClar.ambient.silence.aiff
+sound files/MIS/Woodwinds/altosaxophone/AltoSax.NoVib.pp.Db3B3.aiff
+sound files/MIS/Woodwinds/altosaxophone/AltoSax.NoVib.pp.C4B4.aiff
+sound files/MIS/Woodwinds/altosaxophone/AltoSax.NoVib.pp.C5Ab5.aiff
+sound files/MIS/Woodwinds/altosaxophone/AltoSax.NoVib.mf.Db3B3.aiff
+sound files/MIS/Woodwinds/altosaxophone/AltoSax.NoVib.mf.C4B4.aiff
+sound files/MIS/Woodwinds/altosaxophone/AltoSax.NoVib.mf.C5Ab5.aiff
+sound files/MIS/Woodwinds/altosaxophone/AltoSax.NoVib.ff.Db3B3.aiff
+sound files/MIS/Woodwinds/altosaxophone/AltoSax.NoVib.ff.C4B4.aiff
+sound files/MIS/Woodwinds/altosaxophone/AltoSax.NoVib.ff.C5Ab5.aiff

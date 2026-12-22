@@ -1,13 +1,13 @@
-# Weidinger: the brass and the clarinet
+# Weidinger: the brass and the reeds
 
-Weidinger is Dussek's second plugin, for breath-driven lines: brass first, and one woodwind, the clarinet, the first of the reeds. It is built from the same
+Weidinger is Dussek's second plugin, for breath-driven lines: brass first, and two woodwinds, the reeds: the clarinet and the alto saxophone. It is built from the same
 sources as Dussek (the engine, the microphones and the room, MIDI learn, presets, the window), in the same four forms: LV2, CLAP,
 VST3 and a JACK standalone. **It is a preview**, in the same release files as Dussek: the Linux archive installs both, the
 Windows installer and the macOS package offer it as a component that can be left out (its standalone, the plugin formats chosen
 for Dussek, and the brass instruments). From source, `just plugin` builds both, `just install` links both, and
 `just standalone --weidinger` runs its standalone under PipeWire. Its parameters, presets
 (`~/.local/share/dussek/weidinger-presets/`, `.weidinger-preset` files) and MIDI map are its own; it lists the brass instruments
-only (the clarinet among them), and Dussek none of them. A fresh instance and the Default preset play the trumpet. The rest of the window works as
+only (the reeds among them), and Dussek none of them. A fresh instance and the Default preset play the trumpet. The rest of the window works as
 [Dussek's](plugin.md), except the bottom panels: the Analysis panel shows the Spectrogram alone (the players are no voices
 of strings: no voice count, no Partials), and there is no Visualization.
 
@@ -123,3 +123,29 @@ microphone heard it. Audience is the default, and a phrase in the middle registe
 - The low keys' ff has mf's timbre, as in the recordings.
 - The chalumeau at pp lacks the reed-colored breath at 2 to 4 kHz.
 - The Vibrato knob at full swings the level 12 to 18 dB within each cycle, at pp and mf alike.
+
+## The alto saxophone
+
+An E-flat alto saxophone in the Woodwinds group, E3 to A-flat 5 (MIDI 52 to 79), fitted from the Iowa MIS recordings without
+vibrato. It is the clarinet's loop on a **conical bore** (the lattice's `slope`): every partial sounds and the upper register,
+from F4 (key 65, its octave vent open), is the octave, not the twelfth. The bore is laid out down to D-flat 3 (`[brass.lattice]
+low`), the horn's lowest note, but the lowest three keys are not played: at every lip, push and pressure tried they left their
+note for its octave somewhere between pp and ff (design log step 270).
+
+**The lip.** A saxophonist plays softly with the reed nearer its lay and loud with it open, and drops the jaw for the low notes.
+Each key's dynamics carry a lip (the rest opening's share left open, 0.4 to 1.8 of the reed's `y0`), fitted with the pressure:
+pp takes the tight lips from A3 up, the bottom the loosest, and no key's lip closes as its dynamics rise. Velocity (and the Air)
+moves the lip with the breath, so a soft note is quieter and darker than a loud one, as in the recordings; on the reed's own
+pressure alone the alto's every dynamics had one timbre.
+
+**Playing.** As the clarinet: the reed starts at the key, slurs glide, no growl, flutter or mute, and the virtual player makes no
+vibrato. Measured in `midi2wav` (the room and the virtual player off; velocity 1, 64 and 110) on 12 keys against the recordings:
+pp to ff 17.0 dB (the recordings' 15.1); the share over 2 kHz 2.9 dB brighter than the recordings at pp, 0.8 at mf and 2.6 dB
+darker at ff, so it brightens 12.7 dB from pp to ff where the recordings' 20.3.
+
+**Known gaps.**
+- No D-flat 3, D3 or E-flat 3 (above).
+- With the virtual player off, C4 and D4 at velocity 1 sound their octave (every other key and velocity holds its note, and
+  with the virtual player on all do).
+- G4's 1 to 2 kHz is 14 dB over the recordings'.
+- No saxophonist has judged it.

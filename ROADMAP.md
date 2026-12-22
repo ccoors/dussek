@@ -45,6 +45,11 @@ Nothing in progress; the next item comes from below.
   - The altissimo, over B-flat 5 (cross fingerings).
   - Brass to winds: the `brass` block, the export, the code and the docs say brass where a reed shares them.
   - Free reeds: a chord organ from the maintainer's own recordings, a Dussek family of its own, not Weidinger.
+- **The alto saxophone, the follow-ups.**
+  - Its lowest three notes, D-flat 3 to E-flat 3: the bell's notes leave for their octave in the modal reed (their bore's
+    first mode is its weakest); what holds them on a real horn is not in the model yet.
+  - The brightening from pp to ff, 12.7 dB against the recordings' 20.3.
+  - A tenor and a baritone, as scaled cones.
 - **Signing the releases.** The installers and bundles are unsigned: Windows warns of an unknown publisher,
   macOS asks before opening the package. Windows first: SignPath Foundation's free signing for open source
   (from the release workflow) looks like the way; macOS needs Apple's Developer Program (Developer ID,

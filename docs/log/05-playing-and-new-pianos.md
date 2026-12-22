@@ -5000,3 +5000,53 @@ Without Solo the section gives a key left down under a slur to a second player a
 (70 ms), so a slow trill becomes harmony there; that is left as it is. Listened to by the
 maintainer (the first version: the trill works, the loud slurs did not); this version not yet. Not
 compared with a recording of a lip trill.
+
+<a id="step-270"></a>
+## 270. An alto saxophone, and the player's lip
+
+The second reed. The clarinet's loop (step 254: the reed, its tongue, its starts) on a conical bore: the
+lattice takes a `slope` (the cone's widening per metre), a `hole_ratio` and an `overblow` (the octave
+key's register, the octave and not the twelfth), and the clarinet's bore, with none of them, lays out
+as before. The alto is fitted from the Iowa MIS AltoSax runs without vibrato (nine runs, D-flat 3 to
+A-flat 5 at pp, mf and ff) by the clarinet's chain, with two additions to the chain and one to the
+loop.
+
+**The lip.** On the first fit every key's pp, mf and ff had one timbre: the reed's pressure alone sets
+the loudness, and the share over 2 kHz moved about 9 dB over all the alto's dynamics, the recordings'
+20. A saxophonist plays soft with the reed nearer its lay and loud with it open. The loop now takes a
+lip, the share of the reed's rest opening `y0` left open (`rt_lip`, `Ramp::open` in the engine), with
+the pressures still absolute (`at = log(γ k y0 lip)`), and each key's dynamics carry one, fitted with
+the pressure from a project's candidates (`lips`, 0.4 to 1.8 for the alto). The selection keeps pp's
+lip no wider than mf's and mf's no wider than ff's, so a crescendo never closes the reed. The tables
+carry it as each note's `lip` ([pp, mf, ff]); between them it follows the breath as the width does.
+An instrument without `lips` has none: the clarinet and the brass render bit for bit as before
+(their samples hashed before and after), and the engine's fixture gains a `lip` case only.
+
+**Two checks in the fit.** A reed on a cone overblows readily, and the chain's checks heard only the
+first 0.2 s:
+
+- *The period.* A held note now counts as played only if its period, read at a quarter, at 0.6 and at
+  the end of a held render with the default breath, is within 3 % of the key's. Late octave jumps
+  were the alto's commonest fault and the start's window missed all of them.
+- *The edges.* With more than one lip, a pressure's pick needs the next one above it to play too, and
+  the point halfway (in log pressure and in lip) between pp and mf, and between mf and ff, must play:
+  a pick whose midpoint fails is forbidden and the selection reruns, up to four rounds. Without this
+  the engine's in-between velocities fell off the picked points into the octave. Where every point is
+  at an edge, the points are kept without the margin.
+- *The starts.* The bisection on the tongue's push drove the alto's seeds to the grid's ends, and
+  either end kicked some keys into the octave (a hard push, or the tongue's release). When a key's
+  push is off its period anywhere, the push is chosen from a fixed grid among those that hold their
+  period, by the nearest rise; otherwise the bisection as before.
+
+**The bottom.** D-flat 3, D3 and E-flat 3 left their note for the octave between pp and ff at every
+lip, push and pressure tried, so the fitted range starts at E3; the bore is still laid out from
+D-flat 3 (`[brass.lattice] low`), else E3 became the bell note and did not sound.
+
+Measured in `midi2wav` against the recordings (the room and the virtual player off; velocity 1, 64
+and 110 for pp, mf, ff; 12 keys): pp to ff 17.0 dB, the recordings' 15.1; the share over 2 kHz 2.9 dB
+brighter at pp, 0.8 at mf and 2.6 dB darker at ff, so 12.7 dB from pp to ff against 20.3; G4's 1 to
+2 kHz 14 dB high. Held notes of 2.5 s at seven velocities on every key, and slurred runs: with the
+virtual player on, all 196 and 84 on their note; off, C4 and D4 at velocity 1 sound the octave.
+Not listened to: measured only, and no saxophonist has judged it. The clarinet's steps go stale with the
+chain's versions; rerun, its pressures and pushes came out the same, the rest within rounding (the breath
+within 2 % from recordings cut on another machine), so its committed fit and export are kept.

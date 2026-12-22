@@ -1,0 +1,136 @@
+# Iowa MIS E-flat alto saxophone (anechoic, without vibrato): a reed on a conical bore, the clarinet's loop
+# with the lattice's cone (`slope`): the octave, not the twelfth, is the upper register's
+[project]
+# recorded anechoic (Iowa MIS), as the Compare page renders it
+recorded_dry = true
+# the family names its chain in projects/steps.toml
+family = "reed"
+
+[menu]
+name = "Alto Saxophone"
+group = "Woodwinds"
+experimental = true
+
+[pose]
+# the bell as played: forward and down, a guess; the ear decides (the azimuth clockwise from the
+# player's front and the elevation up, degrees; the ears from the bell's mouth (right, front, up), m)
+azimuth = 0
+elevation = -45
+ears = [0.0, -0.45, 0.35]
+
+[brass]
+# a reed, not lips, drives the tube
+exciter = "reed"
+# Iowa's runs are named AltoSax.NoVib.<dyn>.<range>.aiff
+stem = "AltoSax.NoVib"
+# the high-pass the cutting looks through: under the lowest note (D-flat 3, 139 Hz sounding)
+hp = 70.0
+# the fitted range, MIDI keys (sounding E3 to A-flat 5); the note the fits center on. The horn's lowest three
+# (D-flat 3 to E-flat 3, 49-51, the lattice's `low`) are not played: at every lip, push and pressure tried they left
+# their note for its octave somewhere between pp and ff, in the engine or the live player (design log step 270)
+low = 52
+high = 79
+center = 65
+# velocity to air: the fit's anchors (x 0.2 / 0.55 / 0.9, the reed's pp, mf and ff) at velocity 1 / 64 / 110, so the
+# keys reach the fitted pp (the brass's 45 + 75 v / 127 gave air 33.6 and over at velocity 1); the ear adjusts it
+vel_air = [[1, 64, 110, 127], [25.4, 69.85, 114.3, 127]]
+# no notes borrowed beyond the recordings
+below = 0
+above = 0
+
+# the reed: its own resonance (Hz), Q, stiffness (N/m per m), the rest opening (m), the channel's width at
+# the low and the high keys (m) and the softness of its closing (m)
+reed_hz = 2500.0
+reed_q = 1.5
+reed_k = 1.2e7
+y0 = 4.5e-4
+width_low = 0.006
+width_high = 0.014
+soft = 4.5e-5
+# the lip's candidates: the rest opening's share it leaves open (1: y0). The pressures' fit picks one per key and
+# dynamics, never closing as they rise: a player closes the reed to play softly and darker, and loosens it for the
+# low notes, which hold their note under more breath with the reed further open
+lips = [0.4, 0.55, 0.75, 1.0, 1.35, 1.8]
+
+# the articulation, s: the tongue's hold and its letting go, the seed's length, the glide between
+# slurred notes, the release
+tongue_hold = 0.010
+tongue_let = 0.004
+seed_s = 0.020
+glide_s = 0.1
+# the release: 160 ms, not the spike's 80. At 80 ms the bore's oscillation outlasts the falling breath, the
+# pressure across the reed swings negative and the flow reverses: the low chalumeau brightened 13-21 dB over 6 kHz
+# (the spike's model too), where the recordings darken as they fade. 120 ms still 11 dB at B-flat 3, 160 ms under 2
+release_s = 0.16
+
+# the modes the fits track (up to this Hz), and the pairing of a mode with a partial: at most this
+# many partials away, within this relative tolerance
+fmax = 4500.0
+pair_max = 6.0
+pair_tol = 0.12
+
+# the breath: its level against the recordings' (dB), its band and the low-pass it falls under (Hz: radiated, it lies
+# as flat as the recordings' floor between the harmonics; the spike's)
+breath_trim_db = -8.0
+noise_band = [300.0, 18000.0]
+noise_lp = 500.0
+
+[brass.lattice]
+# the bore's lowest key: the horn's D-flat 3, under the fitted range (a bore laid out from E3 made E3 its bell note,
+# and the bell's notes are the ones that leave for their octave)
+low = 49
+# the bore's radius at the mouthpiece's end (m) and a cone's slope (the radius' growth per metre): a cone sounds every
+# partial and overblows the octave
+radius = 0.0062
+slope = 0.030
+# the mouthpiece (m of the bore, as a cylinder): the volume of the cone's missing tip, a third of its length
+mouth = 0.069
+# (length, radius at the mouth, flare) of the bell
+bell = [0.12, 0.060, 0.7]
+# (distance from the reed, radius, chimney length) of the octave vent, m
+register = [0.170, 0.002, 0.006]
+# the lattice's notes (the low register and the palm keys, D-flat 3 to A-flat 4) and what the upper register fingers
+# below its note, semitones
+holes = 20
+overblow = 12
+# a tone hole's radius against the bore's where it sits: the lowest, the highest (hole_radius is the cylinder's)
+hole_ratio = [0.80, 0.55]
+hole_radius = [0.02, 0.006]
+# the tone holes' chimney, m
+chimney = 0.004
+# where the layout looks for the bore's length (m), and the farthest a hole lies from the one below it
+length_range = [0.70, 1.40]
+hole_gap = 0.12
+# the upper register's keys (first, last): the octave vent opens there
+clarion = [65, 79]
+
+[[part]]
+id = "alto_sax"
+
+# Iowa's runs cut into notes by analysis/split_brass.py
+[[part.source]]
+id = "alto_sax_iowa"
+role = "main"
+root = "iowa-mis-woodwinds"
+dynamics = { pp = "pp", mf = "mf", ff = "ff" }
+levels = "recorded"
+
+[part.source.map]
+kind = "pattern"
+glob = "notes/AltoSax.NoVib/*/*.wav"
+match = "relpath"
+regex = 'notes/AltoSax.NoVib/(?P<dynamic>pp|mf|ff)/(?P<midi>\d+)\.wav'
+note = { group = "midi", style = "midi" }
+layers = ["pp", "mf", "ff"]
+order = "layer"
+
+[export]
+# not leveled yet
+output_gain_db = -7.5
+
+[license]
+set = "University of Iowa Musical Instrument Samples: E-flat alto saxophone"
+author = "University of Iowa Electronic Music Studios"
+url = "https://theremin.music.uiowa.edu/MIS.html"
+terms = "\"Since 1997, these recordings have been freely available on this website and may be downloaded and used for any projects, without restrictions.\""
+source_license = "free-use"

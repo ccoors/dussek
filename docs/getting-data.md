@@ -48,13 +48,14 @@ once. The trumpet's mutes are compared with VSCO 2 CE's muted notes (CC0, `data/
 
 ### Woodwinds
 
-The University of Iowa MIS B-flat clarinet, the same free use as the brass. `just fetch-iowa woodwinds`
-fetches the runs into `data/iowa-mis-woodwinds/` and `python3 analysis/split_brass.py clarinet` cuts them into
+The University of Iowa MIS B-flat clarinet and E-flat alto saxophone, the same free use as the brass. `just fetch-iowa woodwinds`
+fetches the runs into `data/iowa-mis-woodwinds/` and `python3 analysis/split_brass.py clarinet` (and `alto_sax`) cuts them into
 one file per note under its `notes/` once.
 
 | Dataset | Files | Projects |
 |---|---|---|
 | University of Iowa MIS B-flat clarinet, anechoic | the runs `BbClar.<pp\|mf\|ff>.<range>.aiff` and the silence `BbClar.ambient.silence.aiff` | `clarinet` |
+| University of Iowa MIS E-flat alto saxophone, anechoic | the runs `AltoSax.NoVib.<pp\|mf\|ff>.<range>.aiff` | `alto_sax` |
 
 ## Percussion
 

@@ -664,7 +664,8 @@ TEST(instruments_in_menu_order)
     for (const InstrumentEntry* e : committed().menu(PluginKind::Winds))
         winds.push_back(e->name);
     CHECK(winds == std::vector<std::string>({ "Bass Trombone (experimental)", "Horn (experimental)", "Tenor Trombone (experimental)",
-                                              "Trumpet (experimental)", "Tuba (experimental)", "Clarinet (experimental)" }));
+                                              "Trumpet (experimental)", "Tuba (experimental)", "Alto Saxophone (experimental)",
+                                              "Clarinet (experimental)" }));
     CHECK(profileByDir("nonesuch") == kProfileCount);
 }
 
@@ -5351,7 +5352,7 @@ TEST(catalog_orders_the_menu)
 TEST(catalog_of_the_committed_instruments)
 {
     const Catalog& c = committed();
-    CHECK(c.menu(PluginKind::Keys).size() == 41 && c.menu(PluginKind::Winds).size() == 6 && c.messages().empty());
+    CHECK(c.menu(PluginKind::Keys).size() == 41 && c.menu(PluginKind::Winds).size() == 7 && c.messages().empty());
     CHECK(c.find("registers_fixture", PluginKind::Keys) != nullptr && c.find("registers_fixture", PluginKind::Keys)->hidden);
     CHECK(c.first(PluginKind::Keys) != nullptr && c.first(PluginKind::Keys)->name == "Grand A");
     const InstrumentEntry* k = c.find("kalimba", PluginKind::Keys);
@@ -7493,7 +7494,7 @@ TEST(each_plugin_lists_its_kind)
     std::set<std::string> k, w;
     for (const InstrumentEntry* e : keys) k.insert(e->id);
     for (const InstrumentEntry* e : winds) w.insert(e->id);
-    CHECK(w == std::set<std::string>({ "bass_trombone", "clarinet", "horn", "tenor_trombone", "trumpet", "tuba" }));
+    CHECK(w == std::set<std::string>({ "alto_sax", "bass_trombone", "clarinet", "horn", "tenor_trombone", "trumpet", "tuba" }));
     for (const std::string& id : w)
         CHECK(k.count(id) == 0);
     for (const std::string& id : trackedInstruments()) // each instrument is one plugin's
