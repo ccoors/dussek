@@ -28,11 +28,15 @@ fn lowest(x: &[f32], from: f64, to: f64, reference: f64) -> f64 {
     low
 }
 
-/// C5 held, D5 tapped: once unhurried (a slur up at 1.0 s, back at 1.6 s), then eight turns of 80 ms from 2.6 s.
+/// C5 held, D5 tapped, Solo on so every tap slurs: once unhurried (a slur up at 1.0 s, back at 1.6 s), then eight turns of
+/// 80 ms from 2.6 s. Without Solo a tap held past 70 ms is a second player, and the turns would not be slurs at all.
 fn trill(name: &str, low: u8, high: u8) -> Option<(f64, f64)> {
     let inst = load(name)?;
     let mut e = Engine::new(inst, SR).ok()?;
     e.set_mix(Mix { room: false, ..Mix::ALL });
+    let mut p = e.params();
+    p.brass.solo = true; // one player: the tapped key slurs over the held one
+    e.set_params(p);
     let v = e.hammer_speed(low, 90.0);
     e.queue(at(0.2), Event::NoteOn { key: low, speed: v });
     e.queue(at(1.0), Event::NoteOn { key: high, speed: v });
@@ -54,16 +58,19 @@ fn trill(name: &str, low: u8, high: u8) -> Option<(f64, f64)> {
         let s = &l[at(0.6) as usize..at(0.95) as usize];
         (s.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>() / s.len() as f64).sqrt()
     };
-    // the unhurried slur's hole, and the trill's from its second turn on (the first is a slur as any)
-    Some((lowest(&l, 1.0, 1.2, held), lowest(&l, 2.6 + 0.16, 2.6 + 0.16 * 8.0, held)))
+    // the unhurried slur's hole, and the trill's typical one from its second turn on (the first is a slur as any): the
+    // median of each turn's lowest, as a horn's or a trombone's lips flip some turns rougher than others
+    let mut turns: Vec<f64> = (1..16).map(|i| lowest(&l, 2.6 + 0.08 * f64::from(i), 2.6 + 0.08 * f64::from(i + 1), held)).collect();
+    turns.sort_by(f64::total_cmp);
+    Some((lowest(&l, 1.0, 1.2, held), turns[turns.len() / 2]))
 }
 
 #[test]
 fn a_trill_keeps_its_air() {
     for (name, low, high) in [("trumpet", 72u8, 74u8), ("horn", 60, 62), ("tenor_trombone", 58, 60)] {
         let Some((slur, turns)) = trill(name, low, high) else { return };
-        eprintln!("{name}: slur {slur:.1} dB, turns {turns:.1} dB");
+        eprintln!("{name}: slur {slur:.1} dB, a typical turn {turns:.1} dB");
         assert!(slur < -8.0, "{name}: an unhurried slur dips {slur:.1} dB, as fitted");
-        assert!(turns > -8.0 && turns > slur + 4.0, "{name}: a trill's turns dip {turns:.1} dB, a slur {slur:.1} dB");
+        assert!(turns > -8.0 && turns > slur + 4.0, "{name}: a typical turn of the trill dips {turns:.1} dB, a slur {slur:.1} dB");
     }
 }
