@@ -1,6 +1,6 @@
 {
  "project:clarinet:brass_tables": {
-  "commit": "111c158+dirty adopted",
+  "commit": "51e50fcf",
   "inputs": {
    "cache.grids": "5df6e0e2761359d3",
    "cache.recording": "5df6e0e2761359d3",
@@ -10,6 +10,7 @@
    "fit.gain_db": "59145b317d2c2d52",
    "fit.level": "e98ce7a81ef41904",
    "fit.leveled": "59145b317d2c2d52",
+   "fit.lips": "59145b317d2c2d52",
    "fit.mute_residual": "59145b317d2c2d52",
    "fit.mute_shapes": "59145b317d2c2d52",
    "fit.pressures": "e09ae3313c55f80f",
@@ -27,11 +28,11 @@
    "uses.mutes:fit.mute_residual": "6e9c960fd025b2e5",
    "uses.mutes:fit.mute_shapes": "6e9c960fd025b2e5"
   },
-  "seq": 69,
+  "seq": 80,
   "version": 1
  },
  "project:clarinet:export_brass": {
-  "commit": "111c158+dirty",
+  "commit": "51e50fcf",
   "inputs": {
    "fit.breath": "197471cb73e66ba5",
    "fit.cells": "59145b317d2c2d52",
@@ -39,6 +40,7 @@
    "fit.gain_db": "59145b317d2c2d52",
    "fit.level": "e98ce7a81ef41904",
    "fit.leveled": "59145b317d2c2d52",
+   "fit.lips": "59145b317d2c2d52",
    "fit.mute_residual": "59145b317d2c2d52",
    "fit.mute_shapes": "59145b317d2c2d52",
    "fit.pressures": "e09ae3313c55f80f",
@@ -59,16 +61,17 @@
    "uses.mutes:fit.mute_residual": "6e9c960fd025b2e5",
    "uses.mutes:fit.mute_shapes": "6e9c960fd025b2e5"
   },
-  "seq": 73,
+  "seq": 82,
   "version": 4
  },
  "project:clarinet:reed_breath": {
-  "commit": "111c158+dirty adopted",
+  "commit": "51e50fcf",
   "inputs": {
    "fit.cells": "59145b317d2c2d52",
    "fit.cells_mutes": "59145b317d2c2d52",
    "fit.gain_db": "59145b317d2c2d52",
    "fit.leveled": "59145b317d2c2d52",
+   "fit.lips": "59145b317d2c2d52",
    "fit.mute_residual": "59145b317d2c2d52",
    "fit.mute_shapes": "59145b317d2c2d52",
    "fit.pressures": "e09ae3313c55f80f",
@@ -86,17 +89,18 @@
    "uses.mutes:fit.mute_residual": "6e9c960fd025b2e5",
    "uses.mutes:fit.mute_shapes": "6e9c960fd025b2e5"
   },
-  "seq": 67,
+  "seq": 78,
   "version": 1
  },
  "project:clarinet:reed_levels": {
-  "commit": "111c158+dirty adopted",
+  "commit": "51e50fcf",
   "inputs": {
    "fit.breath": "197471cb73e66ba5",
    "fit.cells": "59145b317d2c2d52",
    "fit.cells_mutes": "59145b317d2c2d52",
    "fit.gain_db": "59145b317d2c2d52",
    "fit.leveled": "59145b317d2c2d52",
+   "fit.lips": "59145b317d2c2d52",
    "fit.mute_residual": "59145b317d2c2d52",
    "fit.mute_shapes": "59145b317d2c2d52",
    "fit.pressures": "e09ae3313c55f80f",
@@ -114,11 +118,11 @@
    "uses.mutes:fit.mute_residual": "6e9c960fd025b2e5",
    "uses.mutes:fit.mute_shapes": "6e9c960fd025b2e5"
   },
-  "seq": 68,
+  "seq": 79,
   "version": 1
  },
  "project:clarinet:reed_pressures": {
-  "commit": "111c158+dirty adopted",
+  "commit": "51e50fcf",
   "inputs": {
    "fit.cells": "59145b317d2c2d52",
    "fit.cells_mutes": "59145b317d2c2d52",
@@ -137,16 +141,17 @@
    "uses.mutes:fit.mute_residual": "6e9c960fd025b2e5",
    "uses.mutes:fit.mute_shapes": "6e9c960fd025b2e5"
   },
-  "seq": 63,
-  "version": 3
+  "seq": 74,
+  "version": 7
  },
  "project:clarinet:reed_radiation": {
-  "commit": "111c158+dirty adopted",
+  "commit": "51e50fcf",
   "inputs": {
    "fit.cells": "59145b317d2c2d52",
    "fit.cells_mutes": "59145b317d2c2d52",
    "fit.gain_db": "59145b317d2c2d52",
    "fit.leveled": "59145b317d2c2d52",
+   "fit.lips": "59145b317d2c2d52",
    "fit.mute_residual": "59145b317d2c2d52",
    "fit.mute_shapes": "59145b317d2c2d52",
    "fit.pressures": "e09ae3313c55f80f",
@@ -162,11 +167,11 @@
    "uses.mutes:fit.mute_residual": "6e9c960fd025b2e5",
    "uses.mutes:fit.mute_shapes": "6e9c960fd025b2e5"
   },
-  "seq": 65,
+  "seq": 76,
   "version": 3
  },
  "project:clarinet:reed_report": {
-  "commit": "111c158+dirty",
+  "commit": "51e50fcf",
   "inputs": {
    "fit.breath": "197471cb73e66ba5",
    "fit.cells": "59145b317d2c2d52",
@@ -174,6 +179,7 @@
    "fit.gain_db": "59145b317d2c2d52",
    "fit.level": "e98ce7a81ef41904",
    "fit.leveled": "59145b317d2c2d52",
+   "fit.lips": "59145b317d2c2d52",
    "fit.mute_residual": "59145b317d2c2d52",
    "fit.mute_shapes": "59145b317d2c2d52",
    "fit.pressures": "e09ae3313c55f80f",
@@ -191,16 +197,17 @@
    "uses.mutes:fit.mute_residual": "6e9c960fd025b2e5",
    "uses.mutes:fit.mute_shapes": "6e9c960fd025b2e5"
   },
-  "seq": 72,
+  "seq": 81,
   "version": 2
  },
  "project:clarinet:reed_starts": {
-  "commit": "111c158+dirty adopted",
+  "commit": "51e50fcf",
   "inputs": {
    "fit.cells": "59145b317d2c2d52",
    "fit.cells_mutes": "59145b317d2c2d52",
    "fit.gain_db": "59145b317d2c2d52",
    "fit.leveled": "59145b317d2c2d52",
+   "fit.lips": "59145b317d2c2d52",
    "fit.mute_residual": "59145b317d2c2d52",
    "fit.mute_shapes": "59145b317d2c2d52",
    "fit.pressures": "e09ae3313c55f80f",
@@ -217,17 +224,18 @@
    "uses.mutes:fit.mute_residual": "6e9c960fd025b2e5",
    "uses.mutes:fit.mute_shapes": "6e9c960fd025b2e5"
   },
-  "seq": 66,
-  "version": 3
+  "seq": 77,
+  "version": 7
  },
  "project:clarinet:reed_tune": {
-  "commit": "111c158+dirty adopted",
+  "commit": "51e50fcf",
   "inputs": {
-   "cache.reed_grid": "163f77a88f4774b6",
+   "cache.reed_grid": "bfda7a79462962c4",
    "fit.cells": "59145b317d2c2d52",
    "fit.cells_mutes": "59145b317d2c2d52",
    "fit.gain_db": "59145b317d2c2d52",
    "fit.leveled": "59145b317d2c2d52",
+   "fit.lips": "59145b317d2c2d52",
    "fit.mute_residual": "59145b317d2c2d52",
    "fit.mute_shapes": "59145b317d2c2d52",
    "fit.residual": "59145b317d2c2d52",
@@ -241,7 +249,7 @@
    "uses.mutes:fit.mute_residual": "6e9c960fd025b2e5",
    "uses.mutes:fit.mute_shapes": "6e9c960fd025b2e5"
   },
-  "seq": 64,
-  "version": 3
+  "seq": 75,
+  "version": 4
  }
 }
