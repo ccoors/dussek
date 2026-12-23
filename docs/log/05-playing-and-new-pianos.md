@@ -4956,24 +4956,47 @@ notes for most of each.
 
 Tried first with the constants themselves: `DIP` 0.25 and the slack at a fifth lands every slur
 tested (C5–D5, G4–C5, G5–C6, both ways) within 30 to 40 ms with a dip under 5 dB. So the notes do not
-need the seam to change mode; the seam is the player's manner. A slur now carries how light it is:
-1 within `LIGHT_S` (0.2 s) of the last note's start, 0 from `LIGHT_OFF_S` (0.4 s) on, a line between;
-a light slur drops `LIGHT_DIP` (0.7) of the air's dip and `LIGHT_SLACK` (0.8) of the lips' slack. The
-first turn of a trill is a slur as any, the rest are light; a run of fast slurs is lighter too, a
-slur after a held note as fitted. Reeds have their own slur (`reed_start`) and are untouched.
+need the seam to change mode; the seam is the player's manner. A turn of a trill (a slur back to the
+key the last slur left) now carries how light it is: 1 within `LIGHT_S` (0.2 s) of the last note's
+start, 0 from `LIGHT_OFF_S` (0.4 s) on, a line between. A light turn drops `LIGHT_DIP` (0.7) of the
+air's dip, and on a turn up `LIGHT_SLACK` (0.8) of the lips' slack; a turn down keeps its slack
+(`LIGHT_SLACK_DOWN` 0). The first turn of a trill is a slur as any, the rest are light; every slur
+that is not a turn is as fitted, however soon it comes. Reeds have their own slur (`reed_start`) and
+are untouched.
+
+The first version of this step lightened every slur by how soon it came, turn or not, and dropped the
+slack both ways. The maintainer found loud slurs landing on the wrong note with it: at velocity 127
+and 0.25 s per note, trumpet C5→B♭4 about 200 c sharp and horn E♭4→D♭4 about 165 c, where `main`
+lands both within 20 c. A slur 0.25 s after a tongued note was taken as three quarters of a trill's
+turn, and without the slack the lips stayed on the old note's mode. Turns down a step in a real
+trill did the same at every turn (trumpet B♭4 with C5, either held; horn D♭4 with E♭4; tenor
+trombone B♭3 with C4: 160 to 210 c sharp, at 127 and at 90). Measured over those pairs and C5–D5,
+C4–D4, G5–A5 at velocities 90 and 127, the pitch of each turn 20 to 75 ms after it: without the
+light turns at all (as `main`), most pairs read 50 to 300 c off within that time, the seam being
+longer than a turn; dropping the slack only on turns up and none on turns down leaves no turn stuck
+on the other note. A slack kept at full depth but shortened (half or a third of `SLACK_T`) on turns
+down brought the horn's stuck turns back (160 to 180 c), so the slack's length is what catches the
+lower note.
 
 Measured, velocity 90, dry, 10 ms windows against the held note's level: an unhurried slur's lowest
-point and the lowest over the trill's second to eighth turn. Trumpet C5–D5: −24.6 dB and −2.7 dB;
-horn C4–D4: −9.5 dB and −4.8 dB; tenor trombone B♭3–C4: −10.4 dB and −5.7 dB. On the trumpet the
-pitch read every 40 ms alternates 523 and 585–593 Hz through the trill where it hovered at 540–550 Hz
-before. `brass_trill.rs` holds both. The rest of the suite is unchanged by it (`brass_drag.rs`'s
-`a_dragged_note_starts_from_rest` fails here with and without the change, on its temporary directory).
+point and the median of the lowest over the trill's second to sixteenth half-turn. Trumpet C5–D5:
+−24.6 dB and −2.5 dB; horn C4–D4: −9.5 dB and −7.7 dB (the first version: −4.8, its turns down
+lighter than they can land); tenor trombone B♭3–C4: −10.4 dB and −6.5 dB. So the horn gains least.
+At 127: the two slurs above sit −14 c and −1 c; trumpet B♭4–C5, either held, has its turns down at
+−30 c typical (the 40 ms frames reach into the turn's start), none worse than −14 c sharp.
+`brass_trill.rs` holds the dips, the two slurs and the loud trill; the last two fail on the first
+version (+200 c). The rest of the engine suite passes (691 tests, run one at a time).
 
-`proto/brass/live.py`, the player the fits render through, carries the same four constants and the same two lines,
-so the engine stays its port; `port_check.py` was not run for this (no built tables here), and the ledger will
-call the brass projects' steps that read `live.py` stale. A fit's slurs come after held notes, 0.4 s or more
-apart, so their results should not move, which a rebuild or `adopt` at the maintainer's has to confirm.
+`proto/brass/live.py`, the player the fits render through, carries the same constants and the same
+lines, so the engine stays its port; `port_check.py` was not run for this (no built tables here).
+The fits' slurs (`slur_fix.py`: a tongued note, then slurs 0.25 s apart, never back to a key just
+left) contain no turn, so they render as before: 564 renders of those lines through `midi2wav`
+(trumpet, horn, tenor and bass trombone, clarinet; every third key; the four single slurs and two
+falling lines; velocities 60 and 127) are identical sample for sample with `main`'s. So
+`brass_slurs` needs no refit; the ledger will still call the steps that read `live.py` stale, and an
+`adopt` there confirms it.
 
 Without Solo the section gives a key left down under a slur to a second player after `TAKE_S`
-(70 ms), so a slow trill becomes harmony there; that is left as it is. Not listened to by the
-maintainer or the contributor yet; not compared with a recording of a lip trill.
+(70 ms), so a slow trill becomes harmony there; that is left as it is. Listened to by the
+maintainer (the first version: the trill works, the loud slurs did not); this version not yet. Not
+compared with a recording of a lip trill.

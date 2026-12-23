@@ -22,7 +22,8 @@ break is allowed but listed under "Breaking" (`docs/compatibility.md`).
   `--mid-hardness DB`.
 - Lip trills on the brass (Weidinger): hold a key and tap another over it, and from the second turn
   on the notes flip on the lips alone, the air barely dipping, where every turn was a slur with its
-  hole before. A slur 0.4 s or more after the last note change is as it was. Best with Solo on: without
+  hole before. A turn 0.4 s or more after the last note change, and any slur that is not a turn back,
+  are as they were. Best with Solo on: without
   it a tapped key held longer than a moment becomes a second player. Contributed by
   [@dguedry](https://github.com/dguedry).
 

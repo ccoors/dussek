@@ -31,12 +31,17 @@ const SLACK_UP: f64 = 100.0;
 const SLACK_T: f64 = 0.04;
 const DIP: f64 = 0.8;
 const DIP_T: f64 = 0.04;
-// a lip trill: slurs in quick turns flip on the lips alone, the air and the lips' slack barely moving. A slur within
-// `LIGHT_S` of the last note change is all light, one `LIGHT_OFF_S` or more after it a slur as fitted, a line between
+// a lip trill: slurs in quick turns flip on the lips alone, the air and the lips' slack barely moving. A turn (a slur back to
+// the key the last slur left) within `LIGHT_S` of the last note change is all light, one `LIGHT_OFF_S` or more after it a
+// slur as fitted, a line between. Any other slur is as fitted, however soon it comes: with the slack dropped, a loud slur
+// down a step 0.25 s after a tongued note stayed on the old note's mode (trumpet C5 to B-flat 4, 200 c sharp)
 const LIGHT_S: f64 = 0.2;
 const LIGHT_OFF_S: f64 = 0.4;
 const LIGHT_DIP: f64 = 0.7; // how much of the air's dip a light slur drops
-const LIGHT_SLACK: f64 = 0.8; // and of the lips' slack
+const LIGHT_SLACK: f64 = 0.8; // and of the lips' slack on a turn up
+// none on a turn down: the slack is what drops the lips into the lower note; without it a loud turn down a step stayed on
+// the upper one (trumpet C5 to B-flat 4, horn E-flat 4 to D-flat 4: 160 to 200 c sharp at every turn)
+const LIGHT_SLACK_DOWN: f64 = 0.0;
 // the attack by dynamics (compare5.attack_for)
 const KICK: f64 = 0.5;
 const BURST: f64 = 5.0;
@@ -261,9 +266,11 @@ pub struct Live {
     key: u8,
     v: f64,
     slur: bool,
-    /// how light this slur is (0 as fitted … 1 a trill's turn) and when the last note began
+    /// how light this slur is (0 as fitted … 1 a trill's turn), when the last note began and, if it began with a slur, the
+    /// key that slur left (a slur back to it is a turn)
     light: f64,
     last_start: f64,
+    slurred_from: Option<u8>,
     base: u8,
     place: usize,
     warp: f64,
@@ -375,6 +382,7 @@ impl Live {
             slur: false,
             light: 0.0,
             last_start: -9.0,
+            slurred_from: None,
             base: 0,
             place: 0,
             warp: 0.0,
@@ -469,6 +477,7 @@ impl Live {
         self.gl_g = 0.0;
         self.cur = Some(m);
         self.key = m;
+        self.slurred_from = None;
     }
 
     /// A tongued note on a release still sounding, with `attack_from_rest`: the last note's state would ring into this attack,
@@ -507,11 +516,13 @@ impl Live {
         self.level = Some(self.shape.level);
         self.count += 1;
         let prev_lip = self.lip;
+        let turn = slur && self.slurred_from == Some(m);
+        self.light = if turn { ((LIGHT_OFF_S - (self.now - self.last_start)) / (LIGHT_OFF_S - LIGHT_S)).clamp(0.0, 1.0) } else { 0.0 };
+        self.slurred_from = if slur { Some(self.key) } else { None };
+        self.last_start = self.now;
         self.key = m;
         self.v = v;
         self.slur = slur;
-        self.light = if slur { ((LIGHT_OFF_S - (self.now - self.last_start)) / (LIGHT_OFF_S - LIGHT_S)).clamp(0.0, 1.0) } else { 0.0 };
-        self.last_start = self.now;
         self.base = base;
         self.place = self.tables.place(base);
         self.warp = warp;
@@ -927,7 +938,7 @@ impl Live {
             } else if self.slur {
                 let g = (t / 0.025).min(1.0);
                 lip = self.lip_from + (target_lip - self.lip_from) * g;
-                let slack = (if self.down { SLACK_DOWN } else { SLACK_UP }) * (1.0 - LIGHT_SLACK * self.light);
+                let slack = (if self.down { SLACK_DOWN } else { SLACK_UP }) * (1.0 - (if self.down { LIGHT_SLACK_DOWN } else { LIGHT_SLACK }) * self.light);
                 lip *= 2f64.powf(-slack * (-t / SLACK_T).exp() / 1200.0);
                 let dip = DIP * (1.0 - LIGHT_DIP * self.light);
                 env = if t < DIP_T { 1.0 - dip * (0.5 - 0.5 * (2.0 * PI * t / DIP_T).cos()) } else { 1.0 };

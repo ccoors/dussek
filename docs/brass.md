@@ -23,9 +23,9 @@ player, the last key wins). Keys outside the range stay quiet and are gray on th
 under what was fitted, where a player's lips loosen. None play over the highest fitted note: there the lips are at their limit. The sustain, soft and sostenuto pedals do nothing and have no levers here.
 
 **Lip trills.** Hold a key and tap another over it (Solo on, else a tapped key held longer than about 70 ms becomes a second
-player): the first turn is a slur as any, the turns after it flip on the lips alone, the air and the lips' slack barely moving. A
-slur within 0.2 s of the last note change is all that light, one 0.4 s or more after it a slur as fitted, a line between; so fast
-slurred runs are lighter too.
+player): the first turn is a slur as any, the turns after it flip on the lips alone, the air barely moving (and on a turn up the
+lips' slack; a turn down keeps it, or the lips stay on the upper note). A turn within 0.2 s of the last note change is all that
+light, one 0.4 s or more after it a slur as fitted, a line between. Any other slur is as fitted, however fast the line.
 
 **Slurs.** A slur lands on its note, soft or loud, within 20 c on most keys. A few keys still miss on a loud slur from above and
 pull in after it:

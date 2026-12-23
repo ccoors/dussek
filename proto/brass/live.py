@@ -47,9 +47,10 @@ GAIN = 0.25
 TUNE_FOLLOW = 0.6  # how much of the slides' difference the note needs as the air moves (measured on swells)
 # a slur: the lips ease past the note (cents, s) and the air dips, all after the key: nothing can come before
 SLACK_DOWN, SLACK_UP, SLACK_T, DIP, DIP_T = 200.0, 100.0, 0.04, 0.8, 0.04
-# a lip trill: a slur within LIGHT_S of the last note's start is all light (most of the air's dip and of the lips'
-# slack dropped), one LIGHT_OFF_S or more after it a slur as fitted, a line between
-LIGHT_S, LIGHT_OFF_S, LIGHT_DIP, LIGHT_SLACK = 0.2, 0.4, 0.7, 0.8
+# a lip trill: a turn (a slur back to the key the last slur left) within LIGHT_S of the last note's start is all light (most
+# of the air's dip and of the lips' slack dropped), one LIGHT_OFF_S or more after it a slur as fitted, a line between; any
+# other slur as fitted however soon (a loud slur down a step 0.25 s after a tongued note stayed on the old note's mode)
+LIGHT_S, LIGHT_OFF_S, LIGHT_DIP, LIGHT_SLACK, LIGHT_SLACK_DOWN = 0.2, 0.4, 0.7, 0.8, 0.0
 # Auto: keys this close are a chord (s); a later key this near one held is a slur (semitones), further is more harmony.
 # On one session's 39 overlaps: legato stayed within 2 semitones and lifted within 151 ms, harmony was 4 or wider and
 # stayed down at least 1.57 s. A key still down under a slur: a silent trumpet starts on it (s after the slur), speaks
@@ -221,7 +222,7 @@ class Live:
         self.level_to, self.level_now, self.level_g = 0.0, 0.0, 1.0
         self.plunger_cc, self.opened, self.h_now = None, 0.0, None
         self.last_off = -9.0
-        self.light, self.last_start = 0.0, -9.0
+        self.light, self.last_start, self.slurred_from = 0.0, -9.0, None
         self.now = 0.0
         self.out = np.zeros(CTRL)
         self.E_r, self.E_i, self.r_r, self.r_i = (np.zeros(64) for _ in range(4))
@@ -310,6 +311,7 @@ class Live:
         self.at_now = self.at_a
         self.level_from, self.gl_g = self.level_now, 0.0
         self.cur = self.key = m
+        self.slurred_from = None
 
     def at_of(self, key, settings):
         lp, ce, top = self.table["at"][key]
@@ -340,9 +342,11 @@ class Live:
         self.level = self.shape.level
         self.count += 1
         prev_lip = self.lip
-        self.key, self.v, self.slur, self.base, self.warp = m, v, slur, base, warp
-        self.light = min(max((LIGHT_OFF_S - (self.now - self.last_start)) / (LIGHT_OFF_S - LIGHT_S), 0.0), 1.0) if slur else 0.0
+        turn = slur and self.slurred_from == m
+        self.light = min(max((LIGHT_OFF_S - (self.now - self.last_start)) / (LIGHT_OFF_S - LIGHT_S), 0.0), 1.0) if turn else 0.0
+        self.slurred_from = self.key if slur else None
         self.last_start = self.now
+        self.key, self.v, self.slur, self.base, self.warp = m, v, slur, base, warp
         self.tau = 0.0
         self.releasing = None
         d = self.dyn_level(0.0) / 127
@@ -650,7 +654,7 @@ class Live:
             elif self.slur:
                 g = min(1.0, t / 0.025)
                 lip = self.lip_from + (target_lip - self.lip_from) * g
-                slack = (SLACK_DOWN if self.down else SLACK_UP) * (1.0 - LIGHT_SLACK * self.light)
+                slack = (SLACK_DOWN if self.down else SLACK_UP) * (1.0 - (LIGHT_SLACK_DOWN if self.down else LIGHT_SLACK) * self.light)
                 lip *= 2 ** (-slack * math.exp(-t / SLACK_T) / 1200)
                 dip = DIP * (1.0 - LIGHT_DIP * self.light)
                 env = 1.0 - (dip * (0.5 - 0.5 * math.cos(2 * math.pi * t / DIP_T))) if t < DIP_T else 1.0
