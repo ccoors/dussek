@@ -23,6 +23,8 @@ ears = [0.0, -0.45, 0.35]
 exciter = "reed"
 # Iowa's runs are named AltoSax.NoVib.<dyn>.<range>.aiff
 stem = "AltoSax.NoVib"
+# each cut note starts this long (s) before its rise: Iowa's alto runs have breath and keys before the notes
+lead = 0.03
 # the high-pass the cutting looks through: under the lowest note (D-flat 3, 139 Hz sounding)
 hp = 70.0
 # the fitted range, MIDI keys (sounding E3 to A-flat 5); the note the fits center on. The horn's lowest three
@@ -51,6 +53,8 @@ soft = 4.5e-5
 # dynamics, never closing as they rise: a player closes the reed to play softly and darker, and loosens it for the
 # low notes, which hold their note under more breath with the reed further open
 lips = [0.4, 0.55, 0.75, 1.0, 1.35, 1.8]
+# the period checks: a low key's twelfth up reads in tune by its pitch alone, and some pushes start it there
+period_check = true
 
 # the articulation, s: the tongue's hold and its letting go, the seed's length, the glide between
 # slurred notes, the release

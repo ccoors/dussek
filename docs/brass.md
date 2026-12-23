@@ -139,13 +139,13 @@ moves the lip with the breath, so a soft note is quieter and darker than a loud 
 pressure alone the alto's every dynamics had one timbre.
 
 **Playing.** As the clarinet: the reed starts at the key, slurs glide, no growl, flutter or mute, and the virtual player makes no
-vibrato. Measured in `midi2wav` (the room and the virtual player off; velocity 1, 64 and 110) on 12 keys against the recordings:
-pp to ff 17.0 dB (the recordings' 15.1); the share over 2 kHz 2.9 dB brighter than the recordings at pp, 0.8 at mf and 2.6 dB
-darker at ff, so it brightens 12.7 dB from pp to ff where the recordings' 20.3.
+vibrato. Measured in `midi2wav` (the room off; velocity 1, 64 and 110 for pp, mf and ff) on all 28 keys against the
+recordings, the share of the sound over 2 kHz (medians): 0.4 dB over the recordings at mf, 3.6 brighter at pp and 3.3 darker
+at ff, so it brightens 12.7 dB from pp to ff where the recordings do 19.8. Across the register break (B4 to C5) it brightens 3.9 dB
+at mf and 6.6 at ff, the recordings 4.3 and 3.2; from C5 up ff is 1.8 dB brighter than mf (the median). Held 2.5 s at seven
+velocities, every key sounds its note, with the virtual player on and off.
 
 **Known gaps.**
 - No D-flat 3, D3 or E-flat 3 (above).
-- With the virtual player off, C4 and D4 at velocity 1 sound their octave (every other key and velocity holds its note, and
-  with the virtual player on all do).
-- G4's 1 to 2 kHz is 14 dB over the recordings'.
+- G4's 1 to 2 kHz is too strong: its share 8 to 10 dB over the recordings' at mf and ff, 22 at pp.
 - No saxophonist has judged it.

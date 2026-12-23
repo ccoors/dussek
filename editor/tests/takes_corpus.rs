@@ -19,6 +19,8 @@ const CEILINGS: &[(&str, f32)] = &[
     ("tuba_iowa", 0.0),
     // the clarinet on Iowa's runs, one decay flag in 138 takes (0.7 per 100, rounded up)
     ("clarinet_iowa", 1.0),
+    // the alto saxophone on Iowa's AltoSax.NoVib runs (projects/alto_sax), as the maintainer measured it
+    ("alto_sax_iowa", 3.0),
     ("harpsichord_e_lower", 5.0),
     ("harpsichord_e_upper", 0.0),
     ("balafon_hard", 0.0),

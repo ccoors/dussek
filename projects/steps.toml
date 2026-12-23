@@ -248,7 +248,7 @@ reads = ["project.roll", "project.menu", "project.project", "project.uses", "use
 # pp and ff against mf) chosen as one path over the keys of a register
 scope = "project"
 run = ["python3", "proto/brass/steps.py", "reed_pressures", "{project}"]
-version = 6  # 2: a note is judged by what sounds, the DC left out (the reed's flow alone put the clarion's thresholds at 0.30); 3: the grid from the first point that holds; 4: the lip (a grid per `lips` candidate) and a note out of its period out of the grid; 5-6: with lips, a margin over the edge (where a lip keeps any point) and the air between the dynamics checked
+version = 7  # 2: a note is judged by what sounds, the DC left out (the reed's flow alone put the clarion's thresholds at 0.30); 3: the grid from the first point that holds; 4: the lip (a grid per `lips` candidate) and a note out of its period out of the grid; 5-6: with lips, a margin over the edge (where a lip keeps any point) and the air between the dynamics checked; 7: the period checks only where the project asks (period_check), and with lips an mf leaves its ff and pp their room
 # the live player's module reads the later fits when it loads: none of them reaches the grid
 reads = ["project.brass", "project.sources", "project.uses", "project.project", "fit.tuning", "fit.breath", "fit.cells", "fit.cells_mutes", "fit.gain_db", "fit.level", "fit.leveled", "fit.mute_residual",
     "fit.mute_shapes", "fit.radiation", "fit.residual", "fit.seeds", "fit.speak", "fit.table", "fit.tuning_mutes",
@@ -272,7 +272,7 @@ amends = ["fit.pressures"]
 # under its level as fast as its recording; judged without the breath, with the radiation's correction
 scope = "project"
 run = ["python3", "proto/brass/steps.py", "reed_starts", "{project}"]
-version = 6  # 2: a push its note does not hold at is too small (a pp just over its threshold went to the bracket's floor); 3: after the radiation, its correction on; 4: where a push starts a note off its period, the push from a grid of those that keep it; 5: the period read on to 1.2 s; 6: with the tables' default breath
+version = 7  # 2: a push its note does not hold at is too small (a pp just over its threshold went to the bracket's floor); 3: after the radiation, its correction on; 4: where a push starts a note off its period, the push from a grid of those that keep it; 5: the period read on to 1.2 s; 6: with the tables' default breath; 7: the grid of pushes only where the project asks (period_check)
 # the live player's modules read the later fits when they load: the step replaces what reaches its renders
 reads = ["project.brass", "project.sources", "project.uses", "project.project", "fit.pressures", "fit.lips", "fit.tuning", "fit.radiation", "fit.breath", "fit.cells",
     "fit.cells_mutes", "fit.gain_db", "fit.level", "fit.leveled", "fit.mute_residual", "fit.mute_shapes", "fit.residual",

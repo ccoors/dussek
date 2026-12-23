@@ -42,6 +42,7 @@ OUT_OF_REGISTER = 60.0  # c
 OUT_OF_PERIOD = 0.03  # the period's frequency re the key's at most this far off: three periods of a note a twelfth up
 # are one of the key's, so the pitch near the key reads in tune where the note left it (the alto's low keys)
 MID_ROUNDS = 4  # rounds of the check between the dynamics
+HEADROOM = 1.0  # the share of the recordings' gaps between the dynamics an mf pick leaves its ff and pp (lips only)
 LIP_STEP = 0.11  # the path's offset per octave of lip: a candidate's step on the alto's (about 0.45 octave) costs one STEP
 STEP = 3.0  # dB of cost per 0.05 of pressure change between neighbors
 LEVEL_WEIGHT = 0.7  # dB of cost per dB the level re mf is off (pp and ff)
@@ -107,6 +108,24 @@ def threshold_at(g, lip):
     return g.get("thresholds", {}).get(repr(float(lip)), g["threshold"])
 
 
+def leaves_room(grid, q, rec, k, share=HEADROOM):
+    """Whether an mf point leaves its key's ff and pp their room: the grid holds a point `share` of the recordings'
+    ff-over-mf gap louder at mf's lip or looser, and one as much of the mf-over-pp gap softer at mf's lip or tighter.
+    On the alto the mf picked by brightness alone went to the loudest point (the model darker than the recordings
+    everywhere), so ff could only pick it again: the same timbre from C5 up, and the lip's jump at the break with it."""
+    lv, lip = q[1]["level_db"], lip_of(q)
+    mf = rec[f"{k}_mf"]["level_db"]
+    if f"{k}_ff" in rec:
+        up = max((p[1]["level_db"] for p in grid if lip_of(p) >= lip), default=lv)
+        if up - lv < share * max(rec[f"{k}_ff"]["level_db"] - mf, 0.0):
+            return False
+    if f"{k}_pp" in rec:
+        down = min((p[1]["level_db"] for p in grid if lip_of(p) <= lip), default=lv)
+        if lv - down < share * max(mf - rec[f"{k}_pp"]["level_db"], 0.0):
+            return False
+    return True
+
+
 def select(grids, rec, first=69, step=STEP, level_weight=LEVEL_WEIGHT, cap=CAP, lips=None, forbid=()):
     """{"<midi>": {"threshold", "pp", "mf", "ff"}} from the grids ({"<midi>": {"threshold", "grid": [[g, {level_db,
     cents, harm_db}, lip], ...], "thresholds": {lip: threshold}}}) and the recordings' measures ({"<midi>_<dyn>":
@@ -130,6 +149,8 @@ def select(grids, rec, first=69, step=STEP, level_weight=LEVEL_WEIGHT, cap=CAP, 
                 g = grids[str(k)]
                 r = rec[f"{k}_{d}"]
                 c = [brightness_error(p[1]["harm_db"], r["harm_db"]) for p in g["grid"]]
+                if d == "mf" and "thresholds" in g:
+                    c = [ci + (1e9 if not leaves_room(g["grid"], p, rec, k) else 0.0) for ci, p in zip(c, g["grid"])]
                 if d != "mf":
                     lm = lips[str(k)]["mf"]
                     mf = next(p[1] for p in g["grid"] if abs(p[0] - out[str(k)]["mf"]) < 1e-9 and lip_of(p) == lm)
@@ -244,10 +265,18 @@ def margin(grid, holding):
     return grid[first:]
 
 
+def period_checked():
+    """The project asks for the period checks ([brass] period_check: the alto's). Without it a fit searches as before
+    them, so the clarinet's picks and pushes stay its own: three periods of a note a twelfth up never fooled its pitch."""
+    import spec
+    return bool(spec.S.get("period_check", False))
+
+
 def sounds(r):
-    """A held note plays its key: in its register, and its period the key's (not a twelfth up, read in tune)."""
+    """A held note plays its key: in its register, and (with the period checks) its period the key's, not a twelfth up
+    read in tune."""
     return (r is not None and abs(r["cents"]) < OUT_OF_REGISTER
-            and not abs(r.get("period", 1.0) - 1.0) > OUT_OF_PERIOD)
+            and not (period_checked() and abs(r.get("period", 1.0) - 1.0) > OUT_OF_PERIOD))
 
 
 def thresholds(ex, keys, lo=0.30, hi=0.75, levels=3, per=8, lip=1.0):
@@ -340,7 +369,7 @@ def pressures(keys=None):
     chosen = select(grids, rec, first, lips=picked)
     if len(lips) > 1:  # the air between two dynamics plays its note: else the pp or the ff is picked again
         forbid = set()
-        for rnd in range(MID_ROUNDS):
+        for rnd in range(MID_ROUNDS + 1):  # the last round only checks what the last re-pick chose
             mids = {}
             for m, row in chosen.items():
                 for d in ("pp", "ff"):
@@ -353,6 +382,10 @@ def pressures(keys=None):
                 bad = [md for md, (_, r) in zip(mids, ex.map(held, list(mids.values()))) if not sounds(r)]
             print(f"between the dynamics, round {rnd}:", " ".join(f"{m}_{d}" for m, d in bad) or "all play", flush=True)
             if not bad:
+                break
+            if rnd == MID_ROUNDS:
+                print(f"between the dynamics: still silent after {MID_ROUNDS} re-picks, kept as they are:",
+                      " ".join(f"{m}_{d}" for m, d in bad), file=sys.stderr, flush=True)
                 break
             for m, d in bad:
                 g = grids[m]["grid"]
@@ -536,9 +569,10 @@ def starts(keys=None):
     20 dB on the clarion, which read as a start 80-110 ms early).
     A push whose note stays HOLDS_DB under what the bracket's top push holds is too small: a note just over its
     threshold holds only when started near its level, and pushed less it fades, fast to its weak level.
-    Where some push starts the note off its period (the alto's low keys: pushed too hard they start an octave up, too
-    softly the tongue's release starts them there), the push is chosen on SEED_GRID instead: of the pushes the note
-    keeps its period and its level at, the one whose rise is nearest the recording's."""
+    With the period checks (period_check), where some push starts the note off its period (the alto's low keys: pushed
+    too hard they start an octave up, too softly the tongue's release starts them there), the push is chosen on
+    SEED_GRID instead: of the pushes the note keeps its period and its level at, the one whose rise is nearest the
+    recording's."""
     import spec
     fit = spec.load("pressures", {})
     rec = takes()
@@ -548,10 +582,11 @@ def starts(keys=None):
     off = lambda per: abs(per - 1.0) > OUT_OF_PERIOD  # nan (no period found) is not off
     with pool() as ex:  # what each note holds when pushed hardest: a push it stays far under did not start it
         top = {k: lv for k, (_, lv, _) in zip(jobs, ex.map(judged, [(m, d, {"seed": SEEDS[1], "breath": 0.0}, "start") for m, d in jobs]))}
-        grid = list(ex.map(judged, [(m, d, {"seed": float(a), "breath": 0.0}, "start") for m, d in jobs for a in SEED_GRID]))
+        grid = list(ex.map(judged, [(m, d, {"seed": float(a), "breath": 0.0}, "start")
+                                    for m, d in (jobs if period_checked() else []) for a in SEED_GRID]))
     n = len(SEED_GRID)
     on_grid = {}
-    for i, k in enumerate(jobs):
+    for i, k in enumerate(jobs if period_checked() else []):
         pts = grid[i * n:(i + 1) * n]
         if not any(off(per) for _, _, per in pts):
             continue  # the bisection's, as ever

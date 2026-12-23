@@ -102,8 +102,19 @@ def align(y, sr, segs, lo, hi):
     return pairs
 
 
-def split(root, stem, hp, out):
-    """A stem's runs under `root` into `out`/<stem>/<dyn>/<midi>.wav; returns the (dynamics, key) kept."""
+def rise_at(x, sr):
+    """Where a cut stretch's note rises, s: its first 5 ms within 20 dB of the stretch's loud part (the 90th percentile
+    of its 5 ms levels; the maintainer's saxophone spike's recut.py)."""
+    h = int(0.005 * sr)
+    e = np.sqrt(np.mean(x[: len(x) // h * h].reshape(-1, h) ** 2, axis=1))
+    db = 20 * np.log10(e + 1e-12)
+    return int(np.argmax(db > np.percentile(db, 90) - 20)) * h / sr
+
+
+def split(root, stem, hp, out, lead=None):
+    """A stem's runs under `root` into `out`/<stem>/<dyn>/<midi>.wav; returns the (dynamics, key) kept. With `lead`
+    ([brass] lead, s) each note starts that long before its rise: the alto's stretches began 0.1 to 0.5 s before its
+    notes, on the player's breath and keys, so the fits' steady middle (from 0.25 s after the cut) took in the attack."""
     kept = []
     for path, dyn, lo, hi in runs(root, stem):
         x, sr = sf.read(path, always_2d=True)
@@ -114,6 +125,8 @@ def split(root, stem, hp, out):
         os.makedirs(folder, exist_ok=True)
         for k, midi in pairs:
             a, b = segs[k]
+            if lead is not None:
+                a = max(a, a + rise_at(y[int(a * sr):int(b * sr)], sr) - lead)
             sf.write(os.path.join(folder, f"{midi}.wav"), x[int(a * sr):int(b * sr)], sr, subtype="FLOAT")
             with open(os.path.join(folder, f"{midi}.json"), "w") as f:
                 json.dump({"run": os.path.basename(path), "start": a, "end": b}, f)
@@ -135,7 +148,7 @@ def main(names):
         # the project's main source names the folder under data/ its runs lie in
         mains = [s for part in P.config(name).get("part", []) for s in part.get("source", []) if s.get("role") == "main"]
         root = os.path.join(P.REPO, "data", mains[0].get("root", "iowa-mis-brass") if mains else "iowa-mis-brass")
-        kept = split(root, b["stem"], b["hp"], os.path.join(root, "notes"))
+        kept = split(root, b["stem"], b["hp"], os.path.join(root, "notes"), b.get("lead"))
         print(name, len(kept), "notes", {d: sum(1 for x, _ in kept if x == d) for d in ("pp", "mf", "ff")})
 
 

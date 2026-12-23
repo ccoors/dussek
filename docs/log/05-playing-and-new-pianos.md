@@ -5022,31 +5022,49 @@ carry it as each note's `lip` ([pp, mf, ff]); between them it follows the breath
 An instrument without `lips` has none: the clarinet and the brass render bit for bit as before
 (their samples hashed before and after), and the engine's fixture gains a `lip` case only.
 
-**Two checks in the fit.** A reed on a cone overblows readily, and the chain's checks heard only the
+**Checks in the fit.** A reed on a cone overblows readily, and the chain's checks heard only the
 first 0.2 s:
 
 - *The period.* A held note now counts as played only if its period, read at a quarter, at 0.6 and at
   the end of a held render with the default breath, is within 3 % of the key's. Late octave jumps
-  were the alto's commonest fault and the start's window missed all of them.
+  were the alto's commonest fault and the start's window missed all of them. A project asks for it
+  (`[brass] period_check`, the alto's); without it the search is the one before it, so the clarinet's
+  pushes and levels stay its own (in review, a rebuild with the check moved nine of its pp pushes and
+  E5's pp level correction by 1.9 dB).
 - *The edges.* With more than one lip, a pressure's pick needs the next one above it to play too, and
   the point halfway (in log pressure and in lip) between pp and mf, and between mf and ff, must play:
-  a pick whose midpoint fails is forbidden and the selection reruns, up to four rounds. Without this
-  the engine's in-between velocities fell off the picked points into the octave. Where every point is
+  a pick whose midpoint fails is forbidden and the selection reruns, up to four rounds, then says on
+  stderr which midpoints still fail. Without this the engine's in-between velocities fell off the
+  picked points into the octave.
+- *Room for the dynamics.* The mf was picked by brightness alone, and the model, darker than the
+  recordings, went to the loudest point a key had; ff could then only pick it again. From C5 up mf and
+  ff were one pressure and one lip, one timbre, and the lip jumped from 0.40 to 1.80 between B4 and
+  C5: the share over 2 kHz rose 10.5 dB there at mf, the recordings' 4.3. With lips, an mf now has to
+  leave its key's ff and pp their room: a point the recordings' ff-over-mf gap louder at its lip or
+  looser, and one their mf-over-pp gap softer at its lip or tighter (`leaves_room`). The mf's lip now rises
+  0.40, 0.55, 1.0 over B4, C5 and C-sharp 5, and from C5 up ff takes 1.8 to mf's 0.75 to 1.0. Where every point is
   at an edge, the points are kept without the margin.
 - *The starts.* The bisection on the tongue's push drove the alto's seeds to the grid's ends, and
-  either end kicked some keys into the octave (a hard push, or the tongue's release). When a key's
-  push is off its period anywhere, the push is chosen from a fixed grid among those that hold their
+  either end kicked some keys into the octave (a hard push, or the tongue's release). With
+  `period_check`, when a key's push is off its period anywhere, the push is chosen from a fixed grid among those that hold their
   period, by the nearest rise; otherwise the bisection as before.
+
+**The cuts.** `split_brass.py` cut each recorded note where its run's level rose over the floor, and
+the alto's runs carry the player's breath and keys before each note: the cuts started a median 0.14 s
+and up to 0.51 s before the note, so the sustained window the fit measures (0.25 s on from the cut)
+took in the attack. `[brass] lead` re-cuts a note that far before its rise (the first 5 ms frame within
+20 dB of its 90th percentile); the alto's `lead = 0.03` puts every rise 30 to 35 ms in.
 
 **The bottom.** D-flat 3, D3 and E-flat 3 left their note for the octave between pp and ff at every
 lip, push and pressure tried, so the fitted range starts at E3; the bore is still laid out from
 D-flat 3 (`[brass.lattice] low`), else E3 became the bell note and did not sound.
 
-Measured in `midi2wav` against the recordings (the room and the virtual player off; velocity 1, 64
-and 110 for pp, mf, ff; 12 keys): pp to ff 17.0 dB, the recordings' 15.1; the share over 2 kHz 2.9 dB
-brighter at pp, 0.8 at mf and 2.6 dB darker at ff, so 12.7 dB from pp to ff against 20.3; G4's 1 to
-2 kHz 14 dB high. Held notes of 2.5 s at seven velocities on every key, and slurred runs: with the
-virtual player on, all 196 and 84 on their note; off, C4 and D4 at velocity 1 sound the octave.
-Not listened to: measured only, and no saxophonist has judged it. The clarinet's steps go stale with the
-chain's versions; rerun, its pressures and pushes came out the same, the rest within rounding (the breath
-within 2 % from recordings cut on another machine), so its committed fit and export are kept.
+Measured in `midi2wav` against the recordings (the room off; velocity 1, 64 and 110 for pp, mf and ff;
+all 28 keys; the share over 2 kHz of 0.8 s held): 0.4 dB over the recordings at mf, 3.6 brighter at pp and
+3.3 darker at ff (medians), so 12.7 dB from pp to ff against 19.8 (the fit before the room for the
+dynamics: 12.0). From B4 to C5 the share rises 3.9 dB at mf and 6.6 at ff, the recordings' 4.3 and 3.2
+(before: 10.7 and 9.9); from C5 up ff is 1.8 dB brighter than mf (before: the same point). G4's 1 to 2 kHz
+is still 8 to 10 dB strong at mf and ff. Held notes of 2.5 s at seven velocities on every key: all 196 on
+their note with the virtual player on and off. Not listened to: measured only, and no saxophonist has
+judged it. The clarinet has neither `period_check` nor `lips`, so its picks and pushes are the search's
+from before this step, and its committed fit and export are kept.
