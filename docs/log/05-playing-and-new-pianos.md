@@ -5191,3 +5191,21 @@ the other way; its cutoff would sit wherever the smooth curve happens to cross, 
 It acts where a slow key throws nothing: the hammer pianos and the bars with dampers (`Instrument::silent_keys`). A
 harpsichord's jack plucks and a clavichord's tangent touches at any speed. Port 84; at 1 every key strikes as before
 (`engine/tests/silent_keys.rs`).
+
+<a id="step-276"></a>
+## 276. The alto's soft F4
+
+Measured for the website's demo, one key of the alto got louder the softer it was played: F4 at velocity 20 was 13.5 dB
+over velocity 64 (its neighbors: 6 to 9 dB under). F4 is the upper register's first key and at pp its reed sits at its
+threshold, barely speaking, so the level step lifted it 20.5 dB, 22 over its mf (no other key's pp is lifted more than
+4 dB over its mf). The lift holds up to the air at 0.315 and fades to mf's, but a little over pp the reed already speaks
+fully: the note's own growth and the lift added up.
+
+`[export.pp_over_mf]` in a project sets a key's pp level over its mf's in place of the fit's
+(`proto/export_brass.py`); the alto's F4 is at 0. The fit stays as it is: no refit. Level at velocities 1, 20, 44, 64, 84,
+110 (`midi2wav`, the room off, the virtual player on): before -22, -12, -15, -25, -23, -21 dB, now -44, -30, -27, -25, -23,
+-21. The price: at velocity 1 it is 7 to 12 dB under its neighbors (more with the virtual player off), where the reed
+barely speaks. A pp pressure farther from the threshold would mend both and takes a refit.
+
+The clarinet's E5 (key 76) has the same fault milder, 6 dB, and is left as accepted by ear. The alto's top note was
+written A-flat 5; the fitted range ends at MIDI 79, G5.

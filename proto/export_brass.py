@@ -87,6 +87,14 @@ REED_FIELDS = ("reed_hz", "reed_q", "reed_k", "tongue_hold", "tongue_let", "seed
                "pair_tol")
 
 
+def pp_levels(level, over_mf):
+    """The fit's levels with the pp of the keys in `over_mf` ({"<midi>": dB}) set that far over their mf's."""
+    unknown = sorted(set(over_mf) - set(level.get("open", {})))
+    if unknown:
+        raise ValueError(f"[export.pp_over_mf]: no level fitted for {', '.join(unknown)}")
+    return {mute: {k: [v[1] + float(over_mf[k]), *v[1:]] if k in over_mf else v for k, v in t.items()} for mute, t in level.items()}
+
+
 def brass_doc(name, blob):
     """What the players read: each value as live.py and rt_tables.py take it."""
     import live
@@ -108,7 +116,7 @@ def brass_doc(name, blob):
         "lips": v["lips"],
         "dec": firwin(96, 20000, fs=live.SR * live.OS).tolist(),
         "makeup_db": {m: live.MAKEUP[m] for m in every}, "order": every,
-        "speak": v["speak"], "level": spec.load("level", {}), "cells": v["cells"],
+        "speak": v["speak"], "level": pp_levels(spec.load("level", {}), P.section(name, "export").get("pp_over_mf", {})), "cells": v["cells"],
         "mutes": {},
     }
     doc.update(v.get("reed", {}))

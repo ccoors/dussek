@@ -161,3 +161,23 @@ def test_a_lip_export_has_no_reed_fields(horn):
         for mute in b["mutes"].values():
             for n in mute["notes"].values():
                 assert not set(REED_NOTE_FIELDS) & set(n), doc["profile"]
+
+
+def test_a_keys_pp_level_can_be_set_over_its_mfs():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("export_brass_pp", SCRIPT)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    fit = {"open": {"64": [4.5, 2.5, 2.5, 2.5], "65": [20.5, -1.5, -0.4, -0.4], "65_pp": 0.0}}
+    assert m.pp_levels(fit, {}) == fit
+    got = m.pp_levels(fit, {"65": 1.0})
+    assert got == {"open": {**fit["open"], "65": [-0.5, -1.5, -0.4, -0.4]}}
+    assert fit["open"]["65"][0] == 20.5  # the fit itself stays
+    with pytest.raises(ValueError, match="80"):
+        m.pp_levels(fit, {"80": 0.0})
+
+
+def test_the_altos_f4_grows_from_pp_up():
+    # at its reed's threshold the fit lifts F4's pp 20 dB, which the air just over it, speaking fully, kept
+    level = json.load(open(os.path.join(P.REPO, "instruments", "alto_sax", "instrument.json")))["brass"]["level"]["open"]
+    assert max(v[0] - v[1] for k, v in level.items() if k.isdigit()) < 6.0

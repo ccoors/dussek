@@ -27,7 +27,7 @@ stem = "AltoSax.NoVib"
 lead = 0.03
 # the high-pass the cutting looks through: under the lowest note (D-flat 3, 139 Hz sounding)
 hp = 70.0
-# the fitted range, MIDI keys (sounding E3 to A-flat 5); the note the fits center on. The horn's lowest three
+# the fitted range, MIDI keys (sounding E3 to G5); the note the fits center on. The horn's lowest three
 # (D-flat 3 to E-flat 3, 49-51, the lattice's `low`) are not played: at every lip, push and pressure tried they left
 # their note for its octave somewhere between pp and ff, in the engine or the live player (design log step 270)
 low = 52
@@ -131,6 +131,11 @@ order = "layer"
 [export]
 # not leveled yet
 output_gain_db = -7.5
+
+# a key's pp level over its mf's (dB), in place of the fit's. F4's reed barely speaks at pp, so the fit lifted it 22 dB
+# over its mf; a little more air and it speaks fully, still lifted: velocity 20 was 13 dB louder than 64
+[export.pp_over_mf]
+65 = 0.0
 
 [license]
 set = "University of Iowa Musical Instrument Samples: E-flat alto saxophone"

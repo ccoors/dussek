@@ -30,7 +30,7 @@ break is allowed but listed under "Breaking" (`docs/compatibility.md`).
   are as they were. Best with Solo on: without
   it a tapped key held longer than a moment becomes a second player. Contributed by
   [@dguedry](https://github.com/dguedry).
-- An alto saxophone in Weidinger's Woodwinds (experimental), E3 to A-flat 5, fitted from the University of
+- An alto saxophone in Weidinger's Woodwinds (experimental), E3 to G5, fitted from the University of
   Iowa recordings: a reed on a conical bore whose player's lip closes the reed for soft notes and opens it for
   loud ones, so pp is quieter and darker than ff, as a saxophonist plays. Contributed by
   [@dguedry](https://github.com/dguedry).

@@ -126,7 +126,7 @@ microphone heard it. Audience is the default, and a phrase in the middle registe
 
 ## The alto saxophone
 
-An E-flat alto saxophone in the Woodwinds group, E3 to A-flat 5 (MIDI 52 to 79), fitted from the Iowa MIS recordings without
+An E-flat alto saxophone in the Woodwinds group, E3 to G5 (MIDI 52 to 79), fitted from the Iowa MIS recordings without
 vibrato. It is the clarinet's loop on a **conical bore** (the lattice's `slope`): every partial sounds and the upper register,
 from F4 (key 65, its octave vent open), is the octave, not the twelfth. The bore is laid out down to D-flat 3 (`[brass.lattice]
 low`), the horn's lowest note, but the lowest three keys are not played: at every lip, push and pressure tried they left their
