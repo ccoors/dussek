@@ -5116,3 +5116,38 @@ Renders are bit for bit as before: every instrument, the preparations on Grand A
 on the harpsichords, and retunes under the hammer. The contributor's measurement (Grand A, 64 frames, a
 Ryzen 7 4800U): the largest buffer of 8-note mf chords 64 → 27 % of its time, of the densest pedalled
 passage 54 → 37 %; the mean load unchanged.
+
+<a id="step-273"></a>
+## 273. Struck strings ring along
+
+By ear: with Sympathetic resonance all the way up, C3 held until it had faded and C2 struck hard, C3 did not
+sound. The bank left a string alone while its own voice ran, since the summed bridge force holds that
+string's own force too, and a voice runs until its last mode is at 1e-5 of its reference (−100 dB). A
+held C3 stayed deaf for 40 to 60 s on Grand A, 60 to 80 s on Grand C and Upright A; pressed silently it always
+answered. Under the pedal every note already played was as deaf.
+
+Driving the sounding strings as they are makes them drive themselves: C3 alone up to 1 dB louder at 100 %, up
+to 6 dB at 300 %. So each is driven by every force but its own (`Bank::exclude`). The resonators are linear:
+the string's resonators run a second time from rest on minus its own force, that output joins the bank's and
+the end state is added after the bank's run, so the bank itself keeps its one input and its dense lanes. The
+feedback of the ringing strings on the sounding ones stays neglected, as before.
+
+C2 struck for 0.3 s, 1 to 2 s later, the room off:
+
+| C3 | Grand A, 100 / 300 % | Grand C | Upright A |
+|---|---|---|---|
+| pressed silently | −55.2 / −45.7 dB | −65.2 / −55.6 dB | −60.4 / −50.8 dB |
+| struck 20 s before, as it was | −96.5 / −87.9 dB | −83.2 / −75.0 dB | −85.1 / −84.7 dB |
+| struck 20 s before, now | −55.2 / −45.7 dB | −65.1 / −55.6 dB | −60.3 / −50.8 dB |
+
+A note alone sounds as before (the difference at least 45 dB below it); `engine/tests/struck_ring.rs` holds both.
+A pedalled passage (44 notes, the pedal changed every 2 s) gets 0.5 to 0.8 dB louder on the three pianos at
+100 %, 1.5 to 1.8 dB at 300 %, mostly below 3 kHz; the harpsichord 0.2 dB quieter, the harp and the guitar within
+0.1 dB, the clavichord 0.4 dB louder. The load (`bench`, 64 frames, a Ryzen 7 7840HS): Grand A's densest
+pedalled passage 13.7 → 17.7 % (at 256 frames 13.4 → 19.0 %), its 88-key glissando 12.7 → 18.2 %, Upright A's
+9.7 → 15.6 %; one held note 1.0 → 1.2 %.
+
+The pianos are exported again: only their level tables moved, by the rounding of a string's own force taken out
+(2e-5 dB at most). Two held notes (`presets_render_golden`) moved within 0.012 dB in energy.
+
+Tried as a switch first (off by default); judged by ear and made the way it always is, no control.

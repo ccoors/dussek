@@ -160,7 +160,8 @@ strike at the mallet's speed, as bright as one at u [171].
 
 **Sympathetic resonance**: one bank of resonators over every free string, driven by the summed
 bridge force. Its drive fades over 20 ms as dampers land or lift [75]. The plugin's audio input
-drives the same bank [94].
+drives the same bank [94]. A string sounding by its own voice is driven too, by every force but its
+own [273].
 
 **Radiation**: each note drives the board at its bridge point, mixed between eight zones [11].
 
@@ -253,8 +254,8 @@ to either, and the report's `lips` (from `exciter`) hides their rows [255]. The 
 voice against the brass's 113 M. The breath is noise in its own band (`noise_band`) behind a low-pass. The port holds to `live.py`
 at -126.0 dB on a phrase with slurs, a key in the fade, a chord, a steal, the air under pp's and the controls [254].
 
-**Cost**: about 12 % of one laptop core (Ryzen 7 7840HS) for a heavily pedaled ff passage of
-88 voices at the Recording position. The other positions cost more, about 16 % at a close one
+**Cost**: about 19 % of one laptop core (Ryzen 7 7840HS) for a heavily pedaled ff passage of
+88 voices at the Recording position. The other positions cost more, about 25 % at a close one
 [16]. Building an engine takes 0.1 s at a microphone position and ~20 ms for a tuning change.
 
 ## The plugin

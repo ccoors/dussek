@@ -1129,8 +1129,8 @@ pub struct Voice {
     pub engage: f64,
     /// the buff's pads rest on these strings (set at a pluck, `set_buff`)
     pub buff: bool,
-    /// sounding from a strike until its damper falls (the sympathetic bank leaves these
-    /// strings to the voice meanwhile)
+    /// sounding from a strike until the voice has died away (the sympathetic bank leaves its
+    /// force out of these strings' own drive meanwhile, `Bank::exclude`)
     pub own: bool,
     pub active: bool,
     dt: f64,

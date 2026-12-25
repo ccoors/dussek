@@ -627,7 +627,7 @@ string, Dampers without dampers, Action noise without an action's knock.
 | Action knock, Release noise, Pedal noise, Pedal ring | dB, −40 = off. On the pianos the Action knock is the hammer's thump through the soundboard, part of the note, from the next note. The Pedal noise is the pedal's thump going down and up, the Pedal ring the strings the lifted dampers set ringing (mostly the bass). The noise is −20 dB by default (as recorded, 0 dB, the thumps distract in quiet pieces), the release noise and the ring −10 dB (chosen by ear) |
 | Treble knock | −24 … +24 dB, the hammer pianos: the Action knock more or less towards the top. The whole amount at the highest key, less with every key down to C3 (a straight line over the keys), none below it, on top of Action knock. Up, the top's attack gets its wooden thump; down, the top is strings alone while the bass keeps its weight. From the next note; without an Action knock (off) it does nothing |
 | Knock tone | −2 … +2 octaves, the hammer pianos: the lowpass on the hammer's thump moved up or down from the instrument's own. Down a duller thud, up a harder, clickier knock; heard most in the top, where the short contact reaches past the lowpass. From the next note |
-| Sympathetic resonance | % of the free strings ringing along. On the kalimba, "Ringing tines"; on the balafon, "Gourd buzz" |
+| Sympathetic resonance | % of the free strings ringing along, those still sounding from a strike too: a held C3 that has faded answers a hard C2. On the kalimba, "Ringing tines"; on the balafon, "Gourd buzz" |
 | Audio input | dB, −40 = off (the default), up to +12 dB (below) |
 | Damper fall | % of the normal ~25 ms a damper takes to land when a key is released (below); 0 = instant |
 

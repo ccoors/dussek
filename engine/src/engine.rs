@@ -515,6 +515,8 @@ pub struct Engine {
     own_v: Vec<f64>,
     own_h: Vec<f64>,
     own_buzz: Vec<f64>,
+    /// minus its bridge force, for the bank (`Bank::exclude`)
+    own_less: Vec<f32>,
     rattle_th: f64,
     /// an ff E1's peak bridge force (scale of rattle and phantom partials)
     ff_force: f64,
@@ -1152,6 +1154,7 @@ impl Engine {
             own_v: vec![0.0; BASE],
             own_h: vec![0.0; BASE],
             own_buzz: vec![0.0; BASE],
+            own_less: vec![0.0; BASE],
             rattle_th: 0.0,
             ff_force: 1.0,
             rattle_hp: crate::noise::HighPass::new(RATTLE_HP, sr),
@@ -1659,11 +1662,8 @@ impl Engine {
             let j = r * 88 + i;
             let v = &mut self.voices[j];
             v.set_engage(eff);
-            // `own` (the string sounds by its own voice, so the bank leaves it alone) stays until
-            // the voice has died away (`end_block`), not just until the damper lands: a damper
-            // that lifts again finds the remnant still sounding
-            // also when e is unchanged: a strike changes `own`
-            self.bank.set_key(j, KeyState { driven: e < 1.0 && !v.own, engage: eff });
+            // a sounding string too, by the others' force (`own`: its own is left out, `Bank::exclude`)
+            self.bank.set_key(j, KeyState { driven: e < 1.0, engage: eff });
             if before > 0.5 && e <= 0.5 {
                 self.lift_kick(j);
             }
@@ -2057,8 +2057,10 @@ impl Engine {
                 continue;
             }
             let phantom = phantom_all * phantom_share(note.spec.note as f64);
-            if voice.buzzing() || phantom > 0.0 || zoned || membrane > 0.0 {
-                // on its own: damper buzz, phantom partials and a membrane need this string's bridge force
+            // ringing along with the others while it sounds: not with itself
+            let apart = voice.own && self.bank.listens(key);
+            if voice.buzzing() || phantom > 0.0 || zoned || membrane > 0.0 || apart {
+                // on its own: damper buzz, phantom partials, a membrane and the bank need this string's bridge force
                 let (av, ah, at, ot, ov, oh, ob) = (
                     &mut self.own_acc_v[..n],
                     &mut self.own_acc_h[..n],
@@ -2098,6 +2100,13 @@ impl Engine {
                 }
                 for (j, b) in self.blk_v[r.clone()].iter_mut().enumerate() {
                     *b += ov[j] + ob[j];
+                }
+                if apart {
+                    let less = &mut self.own_less[..n];
+                    for ((l, &v), &b) in less.iter_mut().zip(ov.iter()).zip(ob.iter()) {
+                        *l = -(v + b) as f32;
+                    }
+                    self.bank.exclude(key, less, &mut self.acc_b[..n]);
                 }
                 for (b, &x) in self.blk_h[r.clone()].iter_mut().zip(oh.iter()) {
                     *b += x;
@@ -2274,13 +2283,8 @@ impl Engine {
             }
             self.voices[j].end_block();
             if !self.voices[j].active && self.voices[j].own {
-                // the voice has died away: its string is the bank's again, if the damper is off it
+                // the voice has died away: no force of its own left in the bank's drive
                 self.voices[j].own = false;
-                let e = self.engage[j % 88];
-                if e >= 0.0 {
-                    let eff = e * (1.0 - DAMPER_WEAR * self.params.damper_wear as f64);
-                    self.bank.set_key(j, KeyState { driven: e < 1.0, engage: eff });
-                }
             }
         }
         self.bank.cull();

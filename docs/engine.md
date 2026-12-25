@@ -155,16 +155,18 @@ Harpsichord B, E or F), and the process keeps what it measured, so another mix o
 ## Accuracy and cost
 
 - **Against the prototype**: the engine reproduces the prototype's render to about −70 dB; string
-  modes below −80 dB are not started. It deliberately differs in two ways:
+  modes below −80 dB are not started. It deliberately differs in three ways:
   - one voice per key: a re-strike acts on the still-vibrating string, and the damper lifts for
     its remainder too (with `--param restrike=1`, Live re-strike, the felt meets the strings where
     they swing);
+  - a string still sounding from a strike rings along with the others (the prototype's only once
+    its own render has ended);
   - no fixed render length for undamped notes.
 - **Sample rates**: any rate works. The exported buffers are resampled at load, and the hammer
   contact keeps the reference rate's behavior.
 - **Latency**: 64 samples.
-- **Load**: about 12 % of one laptop core for a heavily pedaled ff passage (88 voices) at the
-  Recording position, about 17 % at Player (`bench`, 256-frame buffers).
+- **Load**: about 19 % of one laptop core for a heavily pedaled ff passage (88 voices) at the
+  Recording position, about 25 % at Player (`bench`, 256-frame buffers).
 - **Output**: calibrated to full scale (the median ff single note peaks at −15 dBFS), then each
   instrument's output gain (`output_gain_db`) puts a phrase in its middle register at the grands'
   loudness. The prototype's renders are in model units.

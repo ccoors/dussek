@@ -98,17 +98,18 @@ fn summary(v: &[f32]) -> [f64; 3] {
 /// pair's channels came to one level and the lid's reflection to its size (step 187: −1.0 … +1.6 dB by
 /// position, the two keys' draws), and when Grand A's stale release peaks were rendered again and its
 /// even levels measured with today's engine (step 200: −0.38 dB in energy, its peaks 4 % lower, the
-/// upright's rows unchanged): the presets render as they do now.
+/// upright's rows unchanged), and when the two sounding notes' strings came to ring along with each other
+/// (step 273: within 0.012 dB in energy, 0.6 % in the peaks): the presets render as they do now.
 /// Rows: grand then upright, each Player, Audience, Hammers, Tail.
 const RENDER_GOLDEN: &[[f64; 3]] = &[
-    [5.418168305755172e1, 4.379766853229107e2, 1.1241727322340012e-1], // grand_a Player
-    [5.976297900424162e1, -4.828918986111198e2, 1.2599042057991028e-1], // grand_a Audience
-    [3.24076837683137e1, -3.6976450917856766e2, 1.2230031192302704e-1], // grand_a Hammers
-    [3.369076465696632e1, -1.6737297949033018e2, 1.2926794588565826e-1], // grand_a Tail
-    [5.248380797308506e1, 1.6666879291878058e2, 1.2790453433990479e-1], // upright_a Player
-    [4.3348105931304296e1, 3.529928588200378e2, 1.0310045629739761e-1], // upright_a Audience
-    [3.7523428960212485e1, 3.968115175791229e2, 1.0811802744865417e-1], // upright_a Hammers
-    [4.397218478413388e1, 1.3358446563470966e2, 1.0362366586923599e-1], // upright_a Tail
+    [5.412080710095748e1, 4.3824584881518297e2, 1.1171575635671616e-1], // grand_a Player
+    [5.977950011350411e1, -4.834284887717107e2, 1.2616302073001862e-1], // grand_a Audience
+    [3.244376920973598e1, -3.70985307098922e2, 1.2231803685426712e-1], // grand_a Hammers
+    [3.368764018016249e1, -1.6746060351164226e2, 1.2934565544128418e-1], // grand_a Tail
+    [5.2494125158684184e1, 1.676736149973658e2, 1.2793488800525665e-1], // upright_a Player
+    [4.346539598040574e1, 3.5372590067802116e2, 1.0313734412193298e-1], // upright_a Audience
+    [3.754092324094019e1, 3.976167817935718e2, 1.0817939043045044e-1], // upright_a Hammers
+    [4.3936449638664705e1, 1.3432918424366193e2, 1.0348739475011826e-1], // upright_a Tail
 ];
 
 #[test]

@@ -1,18 +1,19 @@
 //! Sympathetic resonance (`proto/resonance.py`): one complex one-pole per partial of
 //! every key (unisons merged), `y[n] = b·x[n] + p·y[n−1]` with b = −2·TRANSFER·κ/sr and
-//! x the summed vertical bridge force; driven only while the key's strings are free and
-//! not sounding by their own voice, otherwise just decaying (with the damper's extra loss
-//! when it rests, and the buff's when its pads are on: `set_buff`, at once on every
-//! resonator of a buffed string).
+//! x the summed vertical bridge force; driven only while the key's strings are free,
+//! otherwise just decaying (with the damper's extra loss when it rests, and the buff's when its
+//! pads are on: `set_buff`, at once on every resonator of a buffed string). A string sounding by its
+//! own voice is driven by every force but its own (`exclude`: driven by its own as well, it rang up to
+//! 6 dB too loud).
 //!
 //! All resonators of all keys form one float32 bank; the ones that are driven or still
 //! ringing are kept densely at positions 0..n (`id`/`pos` map both ways), an undriven
 //! one has b = 0 and is dropped once it has decayed.
 //!
-//! A key's drive fades in and out over DRIVE_RAMP_S (its dampers landing or lifting, its own
-//! voice starting or dying away): switched in one sample, each resonator's forced response to
-//! the other strings stopped or started at once and it rang on at its own frequency, over the
-//! bank a broadband burst (half-pedalling: to 16 kHz, 35–50 dB over the bank's level before).
+//! A key's drive fades in and out over DRIVE_RAMP_S (its dampers landing or lifting): switched in
+//! one sample, each resonator's forced response to the other strings stopped or started at once
+//! and it rang on at its own frequency, over the bank a broadband burst (half-pedalling: to
+//! 16 kHz, 35–50 dB over the bank's level before).
 
 use realfft::num_complex::Complex64;
 
@@ -63,6 +64,13 @@ pub struct Bank {
     dbr: Vec<Lane>,
     dbi: Vec<Lane>,
     chunk_fades: Vec<bool>,
+    /// what `exclude` adds to the states at the end of the next `run`, per position (all zero
+    /// between runs), and whether anything waits there
+    late_r: Vec<Lane>,
+    late_i: Vec<Lane>,
+    late: bool,
+    /// `exclude`'s own resonators: one key's, packed (state, pole, drive, the drive's step)
+    pack: [Vec<Lane>; 8],
     /// calls of `cull` since it last looked
     cull_tick: u32,
     // per position
@@ -75,6 +83,11 @@ pub struct Bank {
     pi: Vec<Lane>,
     br: Vec<Lane>,
     bi: Vec<Lane>,
+}
+
+/// `g` moved by `step` towards `target`, not past it
+fn toward(g: f32, target: f32, step: f32) -> f32 {
+    if target > g { (g + step).min(target) } else { (g - step).max(target) }
 }
 
 impl Bank {
@@ -110,6 +123,8 @@ impl Bank {
         let total = b.len();
         let chunks = kernel::padded(total) / LANES;
         let z = || vec![[0.0f32; LANES]; chunks];
+        let widest = first.windows(2).map(|w| w[1] - w[0]).max().unwrap_or(0);
+        let pack = std::array::from_fn(|_| vec![[0.0f32; LANES]; kernel::padded(widest) / LANES]);
         Bank {
             first,
             b,
@@ -129,6 +144,10 @@ impl Bank {
             dbr: z(),
             dbi: z(),
             chunk_fades: vec![false; chunks],
+            late_r: z(),
+            late_i: z(),
+            late: false,
+            pack,
             cull_tick: 0,
             n: 0,
             id: vec![NONE; total],
@@ -273,8 +292,83 @@ impl Bank {
         }
     }
 
+    /// Whether the other strings drive the key's resonators now (or still, fading out).
+    pub fn listens(&self, key: usize) -> bool {
+        self.state[key].driven || self.fading[self.first[key]..self.first[key + 1]].contains(&true)
+    }
+
+    /// Leave a sounding string's own bridge force out of its drive: before `run` over the same
+    /// samples, with `less` = minus that force. The resonators are linear, so their response to it
+    /// from rest is added: its output to the lanes now, its end state after `run`.
+    pub fn exclude(&mut self, key: usize, less: &[f32], acc: &mut [Lane]) {
+        let ids = self.first[key]..self.first[key + 1];
+        let len = less.len() as f32;
+        let (mut m, mut fades) = (0, false);
+        let [sr, si, pr, pi, br, bi, dbr, dbi] = &mut self.pack;
+        for id in ids.clone() {
+            if self.pos[id] == NONE {
+                continue;
+            }
+            let p = self.pos[id] as usize;
+            let (c, l, tc, tl) = (p / LANES, p % LANES, m / LANES, m % LANES);
+            if tl == 0 {
+                for a in [&mut *sr, &mut *si, &mut *pr, &mut *pi, &mut *br, &mut *bi, &mut *dbr, &mut *dbi] {
+                    a[tc] = [0.0; LANES];
+                }
+            }
+            pr[tc][tl] = self.pr[c][l];
+            pi[tc][tl] = self.pi[c][l];
+            br[tc][tl] = self.br[c][l];
+            bi[tc][tl] = self.bi[c][l];
+            if self.fading[id] {
+                // the drive's step as `run` takes it
+                let target = if self.state[key].driven { 1.0 } else { 0.0 };
+                let step = (toward(self.share[p], target, self.ramp_step * len) - self.share[p]) / len;
+                dbr[tc][tl] = self.b[id].0 * self.coupling * step;
+                dbi[tc][tl] = self.b[id].1 * self.coupling * step;
+                fades = true;
+            }
+            m += 1;
+        }
+        if m == 0 || less.is_empty() {
+            return;
+        }
+        let c = m.div_ceil(LANES);
+        if fades {
+            kernel::driven_ramp(&mut sr[..c], &mut si[..c], &pr[..c], &pi[..c], &mut br[..c], &mut bi[..c], &dbr[..c], &dbi[..c], less, acc);
+        } else {
+            kernel::driven(&mut sr[..c], &mut si[..c], &pr[..c], &pi[..c], &br[..c], &bi[..c], less, acc);
+        }
+        let mut k = 0;
+        for id in ids {
+            if self.pos[id] == NONE {
+                continue;
+            }
+            let p = self.pos[id] as usize;
+            self.late_r[p / LANES][p % LANES] = sr[k / LANES][k % LANES];
+            self.late_i[p / LANES][p % LANES] = si[k / LANES][k % LANES];
+            k += 1;
+        }
+        self.late = true;
+    }
+
     /// Run acc.len() samples driven by x; the bank's bridge force goes into the lanes.
     pub fn run(&mut self, x: &[f32], acc: &mut [Lane]) {
+        self.drive(x, acc);
+        if self.late {
+            self.late = false;
+            let c = self.n.div_ceil(LANES);
+            for (s, late) in [(&mut self.sr, &mut self.late_r), (&mut self.si, &mut self.late_i)] {
+                for (s, late) in s[..c].iter_mut().zip(&mut late[..c]) {
+                    for (s, late) in s.iter_mut().zip(late) {
+                        *s += std::mem::take(late);
+                    }
+                }
+            }
+        }
+    }
+
+    fn drive(&mut self, x: &[f32], acc: &mut [Lane]) {
         if self.n == 0 || x.is_empty() {
             return;
         }
@@ -294,7 +388,7 @@ impl Bank {
             let (p, id) = (p as usize, id as usize);
             let target = if self.state[self.key_of[id] as usize].driven { 1.0 } else { 0.0 };
             let g = self.share[p];
-            let end = if target > g { (g + self.ramp_step * len).min(target) } else { (g - self.ramp_step * len).max(target) };
+            let end = toward(g, target, self.ramp_step * len);
             let (ch, l) = (p / LANES, p % LANES);
             self.dbr[ch][l] = self.b[id].0 * self.coupling * (end - g) / len;
             self.dbi[ch][l] = self.b[id].1 * self.coupling * (end - g) / len;
@@ -328,7 +422,7 @@ impl Bank {
             let done = p == NONE || {
                 let p = p as usize;
                 let g = &mut self.share[p];
-                *g = if target > *g { (*g + self.ramp_step * n).min(target) } else { (*g - self.ramp_step * n).max(target) };
+                *g = toward(*g, target, self.ramp_step * n);
                 let g = *g;
                 let (c, l) = (p / LANES, p % LANES);
                 self.br[c][l] = self.b[id].0 * self.coupling * g;
