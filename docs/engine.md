@@ -165,8 +165,8 @@ Harpsichord B, E or F), and the process keeps what it measured, so another mix o
 - **Sample rates**: any rate works. The exported buffers are resampled at load, and the hammer
   contact keeps the reference rate's behavior.
 - **Latency**: 64 samples.
-- **Load**: about 19 % of one laptop core for a heavily pedaled ff passage (88 voices) at the
-  Recording position, about 25 % at Player (`bench`, 256-frame buffers).
+- **Load**: about 15 % of one laptop core for a heavily pedaled ff passage (88 voices) at the
+  Recording position, about 20 % at Player (`bench`, 256-frame buffers).
 - **Output**: calibrated to full scale (the median ff single note peaks at −15 dBFS), then each
   instrument's output gain (`output_gain_db`) puts a phrase in its middle register at the grands'
   loudness. The prototype's renders are in model units.

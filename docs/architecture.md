@@ -254,8 +254,8 @@ to either, and the report's `lips` (from `exciter`) hides their rows [255]. The 
 voice against the brass's 113 M. The breath is noise in its own band (`noise_band`) behind a low-pass. The port holds to `live.py`
 at -126.0 dB on a phrase with slurs, a key in the fade, a chord, a steal, the air under pp's and the controls [254].
 
-**Cost**: about 19 % of one laptop core (Ryzen 7 7840HS) for a heavily pedaled ff passage of
-88 voices at the Recording position. The other positions cost more, about 25 % at a close one
+**Cost**: about 15 % of one laptop core (Ryzen 7 7840HS) for a heavily pedaled ff passage of
+88 voices at the Recording position. The other positions cost more, about 20 % at a close one
 [16]. Building an engine takes 0.1 s at a microphone position and ~20 ms for a tuning change.
 
 ## The plugin

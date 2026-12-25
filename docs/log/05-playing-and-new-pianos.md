@@ -5151,3 +5151,26 @@ The pianos are exported again: only their level tables moved, by the rounding of
 (2e-5 dB at most). Two held notes (`presets_render_golden`) moved within 0.012 dB in energy.
 
 Tried as a switch first (off by default); judged by ear and made the way it always is, no control.
+
+<a id="step-274"></a>
+## 274. Two chunks at a time
+
+Step 273 made the densest passages 4 to 6 % of a core dearer. Profiled (`perf`, Grand A's glissando), the time was
+in the resonators' loops (`kernel::driven`, `kernel::decay`: 31 %), not in the copying of a string's own resonators
+(3 %). The loops ran one chunk of 16 resonators over the block, then the next: a chunk's sample
+waits for its last (two or three multiply-adds in a row), and the CPU stood half idle. Now two chunks go through the
+block side by side, their sums in the chunks' order, so the result is the same to the bit (a unit test over
+1 to 5 chunks, AVX2 and portable; 49 instruments' renders of a pedalled phrase).
+
+Mean load in % of a core (`bench`, 64 frames, a Ryzen 7 7840HS):
+
+| | Grand A: before 273 | 273 | now | Upright A: before 273 | 273 | now |
+|---|---|---|---|---|---|---|
+| 32 ff notes/s, pedal | 12.5 | 16.6 | 13.6 | 9.9 | 13.8 | 11.4 |
+| glissando, 88 keys, pedal | 13.9 | 18.5 | 15.0 | 9.9 | 15.9 | 12.9 |
+| 8-note mf chords | 3.3 | 4.6 | 3.9 | 3.2 | 4.4 | 3.7 |
+| half-pedal sweeps | 8.0 | 9.9 | 8.7 | 6.4 | 8.5 | 7.4 |
+| one mf key held | 0.9 | 1.1 | 1.0 | 1.0 | 1.1 | 1.0 |
+
+Left: a string's resonators run twice (step 273). Laid out by key, they could run once on the others'
+force; the bank's lanes would then be padded per key.

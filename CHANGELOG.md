@@ -36,13 +36,13 @@ break is allowed but listed under "Breaking" (`docs/compatibility.md`).
 - Strings that were played ring along with the others while they still sound, on every instrument whose
   strings ring along. A held C3 that has faded answers a hard C2; before, it stayed silent until its own
   sound had died away completely, a minute or so. Pedalled playing on the pianos gets a little fuller (0.5 to
-  0.8 dB), more with Sympathetic resonance turned up. It costs up to 6 % of a processor core more in the
-  densest pedalled passages.
-- Less CPU load: with Room off (for an external reverb) the room is no longer computed, and hard
-  strikes and chords cost less at their worst moment. The sound is the same; Room turned up from Off under
-  ringing notes now builds up from there, where its reverberation was there at once. Suggested
-  and in part contributed by [@datyoma](https://github.com/datyoma), who plays Dussek on a
-  Raspberry Pi 3B.
+  0.8 dB), more with Sympathetic resonance turned up. It costs 1 to 3 % of a processor core more in
+  the densest pedalled passages.
+- Less CPU load: ringing strings are computed faster, with Room off (for an external reverb) the room is
+  no longer computed, and hard strikes and chords cost less at their worst moment. The sound is the
+  same; Room turned up from Off under ringing notes now builds up from there, where its reverberation
+  was there at once. Suggested and in part contributed by [@datyoma](https://github.com/datyoma), who
+  plays Dussek on a Raspberry Pi 3B.
 
 ## 0.5.1 — 2026-12-20
 

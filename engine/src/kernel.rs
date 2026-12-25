@@ -14,22 +14,59 @@ fn cmul<const FMA: bool>(ar: f32, ai: f32, br: f32, bi: f32) -> (f32, f32) {
     if FMA { (ar.mul_add(br, -(ai * bi)), ar.mul_add(bi, ai * br)) } else { (ar * br - ai * bi, ar * bi + ai * br) }
 }
 
-/// Free decay: per sample, acc[t] += Re s, then s ← p·s.
+/// One sample of a chunk's free decay: a += Re s, then s ← p·s.
 #[inline(always)]
-fn decay_body<const FMA: bool>(sr: &mut [Lane], si: &mut [Lane], pr: &[Lane], pi: &[Lane], acc: &mut [Lane]) {
-    for (((sr, si), pr), pi) in sr.iter_mut().zip(si.iter_mut()).zip(pr).zip(pi) {
-        let (mut r, mut i) = (*sr, *si);
-        for a in acc.iter_mut() {
-            for l in 0..LANES {
-                a[l] += r[l];
-                (r[l], i[l]) = cmul::<FMA>(r[l], i[l], pr[l], pi[l]);
-            }
-        }
-        (*sr, *si) = (r, i);
+fn decay_step<const FMA: bool>(r: &mut Lane, i: &mut Lane, pr: &Lane, pi: &Lane, a: &mut Lane) {
+    for l in 0..LANES {
+        a[l] += r[l];
+        (r[l], i[l]) = cmul::<FMA>(r[l], i[l], pr[l], pi[l]);
     }
 }
 
-/// Driven: per sample, s ← b·x[t] + p·s, then acc[t] += Re s.
+/// Free decay: per sample, acc[t] += Re s, then s ← p·s. Two chunks at a time: a chunk's next
+/// sample waits for its last, which left the CPU half idle; the sums keep the chunks' order, so the
+/// result is the same to the bit.
+#[inline(always)]
+fn decay_body<const FMA: bool>(sr: &mut [Lane], si: &mut [Lane], pr: &[Lane], pi: &[Lane], acc: &mut [Lane]) {
+    let n = sr.len().min(si.len()).min(pr.len()).min(pi.len());
+    let mut c = 0;
+    while c + 1 < n {
+        let (mut r0, mut i0, mut r1, mut i1) = (sr[c], si[c], sr[c + 1], si[c + 1]);
+        let (pr0, pi0, pr1, pi1) = (&pr[c], &pi[c], &pr[c + 1], &pi[c + 1]);
+        for a in acc.iter_mut() {
+            decay_step::<FMA>(&mut r0, &mut i0, pr0, pi0, a);
+            decay_step::<FMA>(&mut r1, &mut i1, pr1, pi1, a);
+        }
+        (sr[c], si[c], sr[c + 1], si[c + 1]) = (r0, i0, r1, i1);
+        c += 2;
+    }
+    if c < n {
+        let (mut r, mut i) = (sr[c], si[c]);
+        for a in acc.iter_mut() {
+            decay_step::<FMA>(&mut r, &mut i, &pr[c], &pi[c], a);
+        }
+        (sr[c], si[c]) = (r, i);
+    }
+}
+
+/// One sample of a driven chunk: s ← b·x + p·s, then a += Re s.
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn driven_step<const FMA: bool>(r: &mut Lane, i: &mut Lane, pr: &Lane, pi: &Lane, br: &Lane, bi: &Lane, x: f32, a: &mut Lane) {
+    for l in 0..LANES {
+        let (pr_, pi_) = cmul::<FMA>(r[l], i[l], pr[l], pi[l]);
+        if FMA {
+            r[l] = br[l].mul_add(x, pr_);
+            i[l] = bi[l].mul_add(x, pi_);
+        } else {
+            r[l] = br[l] * x + pr_;
+            i[l] = bi[l] * x + pi_;
+        }
+        a[l] += r[l];
+    }
+}
+
+/// Driven: per sample, s ← b·x[t] + p·s, then acc[t] += Re s. Two chunks at a time, as `decay_body`.
 #[inline(always)]
 #[allow(clippy::too_many_arguments)]
 fn driven_body<const FMA: bool>(
@@ -42,22 +79,25 @@ fn driven_body<const FMA: bool>(
     x: &[f32],
     acc: &mut [Lane],
 ) {
-    for (((((sr, si), pr), pi), br), bi) in sr.iter_mut().zip(si.iter_mut()).zip(pr).zip(pi).zip(br).zip(bi) {
-        let (mut r, mut i) = (*sr, *si);
+    let n = sr.len().min(si.len()).min(pr.len()).min(pi.len()).min(br.len()).min(bi.len());
+    let mut c = 0;
+    while c + 1 < n {
+        let (mut r0, mut i0, mut r1, mut i1) = (sr[c], si[c], sr[c + 1], si[c + 1]);
+        let (pr0, pi0, pr1, pi1) = (&pr[c], &pi[c], &pr[c + 1], &pi[c + 1]);
+        let (br0, bi0, br1, bi1) = (&br[c], &bi[c], &br[c + 1], &bi[c + 1]);
         for (a, &x) in acc.iter_mut().zip(x) {
-            for l in 0..LANES {
-                let (pr_, pi_) = cmul::<FMA>(r[l], i[l], pr[l], pi[l]);
-                if FMA {
-                    r[l] = br[l].mul_add(x, pr_);
-                    i[l] = bi[l].mul_add(x, pi_);
-                } else {
-                    r[l] = br[l] * x + pr_;
-                    i[l] = bi[l] * x + pi_;
-                }
-                a[l] += r[l];
-            }
+            driven_step::<FMA>(&mut r0, &mut i0, pr0, pi0, br0, bi0, x, a);
+            driven_step::<FMA>(&mut r1, &mut i1, pr1, pi1, br1, bi1, x, a);
         }
-        (*sr, *si) = (r, i);
+        (sr[c], si[c], sr[c + 1], si[c + 1]) = (r0, i0, r1, i1);
+        c += 2;
+    }
+    if c < n {
+        let (mut r, mut i) = (sr[c], si[c]);
+        for (a, &x) in acc.iter_mut().zip(x) {
+            driven_step::<FMA>(&mut r, &mut i, &pr[c], &pi[c], &br[c], &bi[c], x, a);
+        }
+        (sr[c], si[c]) = (r, i);
     }
 }
 
@@ -262,4 +302,47 @@ pub fn lane_sums(acc: &[Lane], out: &mut [f64]) {
 /// Lane-padded length.
 pub fn padded(n: usize) -> usize {
     n.div_ceil(LANES) * LANES
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// n lanes of numbers in −1 … 1
+    fn lanes(n: usize, seed: u32) -> Vec<Lane> {
+        let mut s = seed;
+        let mut next = || {
+            s = s.wrapping_mul(1664525).wrapping_add(1013904223);
+            (s >> 8) as f32 / (1 << 23) as f32 - 1.0
+        };
+        (0..n).map(|_| std::array::from_fn(|_| next())).collect()
+    }
+
+    #[test]
+    fn chunks_together_sound_as_one_after_another() {
+        // two chunks at a time (and the odd one left over) give the same bits as each by itself
+        let x: Vec<f32> = lanes(4, 7).concat();
+        for n in 1..=5 {
+            let (pr, pi, br, bi) = (lanes(n, 1), lanes(n, 2), lanes(n, 3), lanes(n, 4));
+            let pr: Vec<Lane> = pr.iter().map(|p| p.map(|v| 0.7 * v)).collect();
+            let pi: Vec<Lane> = pi.iter().map(|p| p.map(|v| 0.7 * v)).collect();
+            type Run<'a> = &'a dyn Fn(&mut [Lane], &mut [Lane], std::ops::Range<usize>, &mut [Lane]);
+            let runs: [Run; 4] = [
+                &|sr, si, c, acc| decay(sr, si, &pr[c.clone()], &pi[c], acc),
+                &|sr, si, c, acc| driven(sr, si, &pr[c.clone()], &pi[c.clone()], &br[c.clone()], &bi[c], &x, acc),
+                &|sr, si, c, acc| decay_body::<false>(sr, si, &pr[c.clone()], &pi[c], acc),
+                &|sr, si, c, acc| driven_body::<false>(sr, si, &pr[c.clone()], &pi[c.clone()], &br[c.clone()], &bi[c], &x, acc),
+            ];
+            for (k, run) in runs.iter().enumerate() {
+                let state = || (lanes(n, 5), lanes(n, 6), vec![[0.0f32; LANES]; x.len()]);
+                let (mut r, mut i, mut acc) = state();
+                run(&mut r, &mut i, 0..n, &mut acc);
+                let (mut r1, mut i1, mut acc1) = state();
+                for c in 0..n {
+                    run(&mut r1[c..c + 1], &mut i1[c..c + 1], c..c + 1, &mut acc1);
+                }
+                assert!(r == r1 && i == i1 && acc == acc1, "kernel {k}, {n} chunks");
+            }
+        }
+    }
 }
