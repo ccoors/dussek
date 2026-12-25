@@ -14,12 +14,12 @@ break is allowed but listed under "Breaking" (`docs/compatibility.md`).
   the hammer's thump more or less towards the top (the whole amount at the highest key, none from C3
   down), and Knock tone (−2 … +2 octaves): the thump duller or clickier. All from the next note; at
   0 the pianos sound as before. `midi2wav --param` takes them as `bass_level`, `treble_level`,
-  `treble_knock` and `knock_tone`.
+  `treble_knock` and `knock_tone`. Contributed by [@dguedry](https://github.com/dguedry).
 - Mid hardness (the Sound tab, the hammer pianos; −24 … +24 dB): the hammers harder or softer in the
   middle of the keyboard, the whole amount at C4 and less with every key either way, none from C2
   down and from C6 up, on top of Hammer hardness. Down, a rounder middle between a bass and a top
   left as they are. Every key keeps its loudness; a host can automate it. In `midi2wav` it is
-  `--mid-hardness DB`.
+  `--mid-hardness DB`. Contributed by [@dguedry](https://github.com/dguedry).
 - Silent keys (the Touch tab, "Silent keys below", off by default; the pianos, the vibraphone and the other
   bars with dampers): keys played more softly than the velocity set there lift their dampers without
   striking, so a chord held silently rings along with what is played over it. In `midi2wav` it is
