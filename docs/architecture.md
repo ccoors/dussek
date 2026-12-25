@@ -180,7 +180,8 @@ drives the same bank [94].
   responses, which carry the strike's thud as well (there it popped under the higher notes). It
   rebuilds no response [148].
 - Non-uniformly partitioned convolution in float32 plays the body and the room. The latency is
-  64 samples.
+  64 samples. With the room off its convolutions get silence, which they skip; switched on again
+  the room builds up from there [271].
 
 **Rebuilds**: tuning, temperament, stretch, wear, the felt, the board's bass and microphone setups
 are compiled into the strings and the responses. A change builds a new engine on the plugin's

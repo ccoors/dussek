@@ -784,15 +784,24 @@ impl Radiator {
     /// Convolve a block: the totals (v, h) or the zones, × the per-sample input gains
     /// (None: 1), added to the body and room outputs.
     #[allow(clippy::too_many_arguments)]
-    fn process(&mut self, v: &[f64], h: &[f64], gain: Option<&[f32]>, conv_in: &mut [f32], body: &mut [Vec<f32>], room: &mut [Vec<f32>]) {
+    fn process(&mut self, v: &[f64], h: &[f64], gain: Option<&[f32]>, conv_in: &mut [f32], body: &mut [Vec<f32>], room: &mut [Vec<f32>], room_on: bool) {
         let fill = |c: &mut [f32], x: &[f64]| match gain {
             Some(g) => c.iter_mut().zip(x).zip(g).for_each(|((c, &x), &g)| *c = g * x as f32),
             None => c.iter_mut().zip(x).for_each(|(c, &x)| *c = x as f32),
         };
         let zoned = self.zoned();
         for pol in 0..2 {
-            fill(conv_in, if pol == 0 { v } else { h });
+            // the room off: silence in its place (its transforms and products are skipped once its
+            // tail is through, its blocks' timing kept)
+            if room_on {
+                fill(conv_in, if pol == 0 { v } else { h });
+            } else {
+                conv_in.fill(0.0);
+            }
             self.room[pol].process(conv_in, room);
+            if !room_on {
+                fill(conv_in, if pol == 0 { v } else { h });
+            }
             if !zoned {
                 self.body[0][pol].process(conv_in, body);
             }
@@ -2195,6 +2204,7 @@ impl Engine {
             }
             self.blk_h.fill(0.0);
         }
+        let room_on = self.mix.room && self.params.room > 0.0;
         // after a handover: the input crossfades from the old setups to this one
         let start = self.now - BASE as u64;
         if self.fading.iter().any(Radiator::live) {
@@ -2202,7 +2212,7 @@ impl Engine {
             let (one_body, one_room) = (&mut self.one_body, &mut self.one_room);
             // a radiator weighted at its outputs: its own block, then added × the gains
             let mut weighted = |r: &mut Radiator, gains: &[f32], conv_in: &mut [f32], body: &mut [Vec<f32>], room: &mut [Vec<f32>]| {
-                r.process(&self.blk_v, &self.blk_h, None, conv_in, one_body, one_room);
+                r.process(&self.blk_v, &self.blk_h, None, conv_in, one_body, one_room, room_on);
                 for (acc, one) in body.iter_mut().zip(one_body.iter_mut()).chain(room.iter_mut().zip(one_room.iter_mut())) {
                     for ((a, o), &g) in acc.iter_mut().zip(one.iter_mut()).zip(gains) {
                         *a += g * *o;
@@ -2217,7 +2227,7 @@ impl Engine {
                 if f.out_fade {
                     weighted(f, &self.gain_buf, &mut self.conv_in, &mut self.rad_body, &mut self.rad_room);
                 } else {
-                    f.process(&self.blk_v, &self.blk_h, Some(&self.gain_buf), &mut self.conv_in, &mut self.rad_body, &mut self.rad_room);
+                    f.process(&self.blk_v, &self.blk_h, Some(&self.gain_buf), &mut self.conv_in, &mut self.rad_body, &mut self.rad_room, room_on);
                 }
                 f.left = f.left.saturating_sub(BASE);
             }
@@ -2227,10 +2237,10 @@ impl Engine {
             if self.fade_out {
                 weighted(&mut self.rad, &self.gain_buf, &mut self.conv_in, &mut self.rad_body, &mut self.rad_room);
             } else {
-                self.rad.process(&self.blk_v, &self.blk_h, Some(&self.gain_buf), &mut self.conv_in, &mut self.rad_body, &mut self.rad_room);
+                self.rad.process(&self.blk_v, &self.blk_h, Some(&self.gain_buf), &mut self.conv_in, &mut self.rad_body, &mut self.rad_room, room_on);
             }
         } else {
-            self.rad.process(&self.blk_v, &self.blk_h, None, &mut self.conv_in, &mut self.rad_body, &mut self.rad_room);
+            self.rad.process(&self.blk_v, &self.blk_h, None, &mut self.conv_in, &mut self.rad_body, &mut self.rad_room, room_on);
         }
         if self.params.input > 0.0 {
             self.in_drive[0].fill(0.0);

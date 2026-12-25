@@ -429,6 +429,22 @@ impl Contact {
         let mut out = 0.0;
         for i in 0..s {
             let gf = g * self.force[i];
+            if self.harm == 1 {
+                // every partial (no harmonic's node): slices the compiler vectorizes over
+                let r = i * k..i * k + kn;
+                let (x0, x1) = (&mut self.x0[r.clone()], &mut self.x1[r.clone()]);
+                let (a1, a2, gain) = (&a1[r.clone()], &a2[r.clone()], &gain[r]);
+                let phi = &self.phi[..kn];
+                for j in 0..kn {
+                    let x_new = a1[j] * x0[j] - a2[j] * x1[j] + gf * gain[j] * phi[j];
+                    x1[j] = x0[j];
+                    x0[j] = x_new;
+                }
+                for (x, b) in x0.iter().zip(&note.bridge[..kn]) {
+                    out += x * b;
+                }
+                continue;
+            }
             for j in (0..kn).filter(|j| (j + 1) % self.harm == 0) {
                 let idx = i * k + j;
                 let x_new = a1[idx] * self.x0[idx] - a2[idx] * self.x1[idx] + gf * gain[idx] * self.phi[j];

@@ -5068,3 +5068,28 @@ is still 8 to 10 dB strong at mf and ff. Held notes of 2.5 s at seven velocities
 their note with the virtual player on and off. Not listened to: measured only, and no saxophonist has
 judged it. The clarinet has neither `period_check` nor `lips`, so its picks and pushes are the search's
 from before this step, and its committed fit and export are kept.
+
+<a id="step-271"></a>
+## 271. The room off, and the strike's loop
+
+Two fast paths suggested from a Raspberry Pi 3B (issue 11), where the plugin plays at 20 ms.
+
+**The room off.** The room's two convolutions ran at any level, at Off too, for a player with an
+external reverb. Now they get silence there: the convolver skips silent blocks (their transforms and
+products) once the tail is through, and its blocks' timing goes on. Not calling it at all, as
+suggested, froze its history: the room switched on again played the tail of whatever sounded before
+it was switched off. What changes: Room turned up from Off under ringing notes builds up from that
+moment; before, the reverberation of what had already sounded was there at once. On a held Grand A
+chord it is bit for bit the room that was never off within 2.25 s, and the switch makes no click
+(`engine/tests/room_off.rs`; both tests fail with the call left out).
+
+**The strike's loop.** A hammer contact's sub-step ran its partials through a filter on their number
+(for the prepared harmonic), and the modulo kept the compiler from vectorizing it. Every
+strike but the prepared harmonic's takes all the partials, in a loop over slices of its own; the
+bridge force is summed after it in the same order, so the result is the same to the bit.
+
+Measured on Grand A (`bench`, 64 frames, a Ryzen 7 7840HS; not on a Pi): with the room off, both
+changes together, the mean load of one held note 0.9 → 0.6 %, of 8-note chords 3.6 → 3.0 %, of the
+densest pedalled passage 11.9 → 11.2 %. The worst ff strike (3 buffers with the contact) 288 → 246 µs.
+Renders of Grand A, the harpsichord, the vibraphone and the trumpet, the room on and off and with the
+prepared harmonic, are bit for bit as before.

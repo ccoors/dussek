@@ -31,6 +31,13 @@ break is allowed but listed under "Breaking" (`docs/compatibility.md`).
   loud ones, so pp is quieter and darker than ff, as a saxophonist plays. Contributed by
   [@dguedry](https://github.com/dguedry).
 
+### Changed
+
+- Less CPU load: with Room off (for an external reverb) the room is no longer computed, and hard
+  strikes cost less at their worst moment. The sound is the same; Room turned up from Off under
+  ringing notes now builds up from there, where its reverberation was there at once. Suggested by
+  [@datyoma](https://github.com/datyoma), who plays Dussek on a Raspberry Pi 3B.
+
 ## 0.5.1 — 2026-12-20
 
 ### New
