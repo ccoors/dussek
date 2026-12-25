@@ -170,6 +170,8 @@ struct ContactCoeffs {
     a2: Vec<f64>,
     sigma: Vec<f64>,
     wd: Vec<f64>,
+    /// The complex pole at one audio sample, `exp((-sigma + i*wd)*dt)` (amplitude recovery).
+    z: Vec<Complex64>,
     g: f64,
     max_steps: usize,
     sep_steps: usize,
@@ -188,6 +190,7 @@ impl ContactCoeffs {
             a2: vec![0.0; s * k],
             sigma: vec![0.0; s * k],
             wd: vec![0.0; s * k],
+            z: vec![Complex64::new(0.0, 0.0); s * k],
             g: dt * dt / note.modal_mass,
             max_steps: (max_s * sr) as usize,
             sep_steps: (sep_s * sr) as usize,
@@ -199,10 +202,12 @@ impl ContactCoeffs {
             let w = note.w[idx];
             let d = (w * w - sg * sg).max(1e-9).sqrt();
             let r = (-sg * dt).exp();
+            let (sin_dt, cos_dt) = (d * dt).sin_cos();
             c.sigma[idx] = sg;
             c.wd[idx] = d;
-            c.a1[idx] = 2.0 * r * (d * dt).cos();
+            c.a1[idx] = 2.0 * r * cos_dt;
             c.a2[idx] = r * r;
+            c.z[idx] = Complex64::new(r * cos_dt, r * sin_dt);
             c.gain[idx] = ratio(d / reference_sr) / ratio(d * dt);
         }
         c
@@ -256,6 +261,9 @@ struct Contact {
     x0: Vec<f64>,
     x1: Vec<f64>,
     force: Vec<f64>,
+    /// per string: the displacement at the strike point (`phi · x0`), carried from the previous
+    /// sub-step so the force loop does not repeat the dot product
+    y: Vec<f64>,
     /// per string: where the strings ringing from earlier strikes are at the strike point this
     /// sample (m; 0 at rest: a strike as from silence), the felt's compression measured against it
     ring: Vec<f64>,
@@ -277,6 +285,10 @@ struct Contact {
     a1: Vec<f64>,
     a2: Vec<f64>,
     gain: Vec<f64>,
+    /// The contact-step pole and the step back to the last audio sample; at `sub == 1` the
+    /// note's own pole and 1.
+    z: Vec<Complex64>,
+    back: Vec<Complex64>,
     g: f64,
 }
 
@@ -295,6 +307,7 @@ impl Contact {
             x0: vec![0.0; note.s * note.k],
             x1: vec![0.0; note.s * note.k],
             force: vec![0.0; note.s],
+            y: vec![0.0; note.s],
             ring: vec![0.0; note.s],
             touched: false,
             lead: false,
@@ -308,6 +321,8 @@ impl Contact {
             a1: vec![0.0; note.s * note.k],
             a2: vec![0.0; note.s * note.k],
             gain: vec![1.0; note.s * note.k],
+            z: vec![Complex64::new(0.0, 0.0); note.s * note.k],
+            back: vec![Complex64::new(0.0, 0.0); note.s * note.k],
             g: 0.0,
         }
     }
@@ -331,6 +346,11 @@ impl Contact {
         for i in 0..s {
             self.x0[i * k..i * k + m].copy_from_slice(&o.x0[i * ko..i * ko + m]);
             self.x1[i * k..i * k + m].copy_from_slice(&o.x1[i * ko..i * ko + m]);
+            let mut y = 0.0;
+            for j in 0..m {
+                y += self.x0[i * k + j] * self.phi[j];
+            }
+            self.y[i] = y;
         }
         self.force.copy_from_slice(&o.force);
         self.ring.copy_from_slice(&o.ring);
@@ -348,6 +368,8 @@ impl Contact {
             self.a1[i * k..i * k + m].copy_from_slice(&o.a1[i * ko..i * ko + m]);
             self.a2[i * k..i * k + m].copy_from_slice(&o.a2[i * ko..i * ko + m]);
             self.gain[i * k..i * k + m].copy_from_slice(&o.gain[i * ko..i * ko + m]);
+            self.z[i * k..i * k + m].copy_from_slice(&o.z[i * ko..i * ko + m]);
+            self.back[i * k..i * k + m].copy_from_slice(&o.back[i * ko..i * ko + m]);
         }
     }
 
@@ -366,14 +388,21 @@ impl Contact {
             let sub_ref = substeps(ratio * c.dt * c.reference_sr);
             let h_ref = 1.0 / (c.reference_sr * sub_ref as f64);
             let rf = |th: f64| if th > 1e-9 { th / th.sin() } else { 1.0 };
+            let back = (self.sub - 1) as f64;
             for idx in 0..note.s * note.k {
                 let (sg, d) = (c.sigma[idx], c.wd[idx]);
                 let r = (-sg * dt).exp();
-                self.a1[idx] = 2.0 * r * (d * dt).cos();
+                let (sin_dt, cos_dt) = (d * dt).sin_cos();
+                self.a1[idx] = 2.0 * r * cos_dt;
                 self.a2[idx] = r * r;
                 self.gain[idx] = rf(d * h_ref) / rf(d * dt);
+                self.z[idx] = Complex64::new(r * cos_dt, r * sin_dt);
+                self.back[idx] = (-Complex64::new(-sg * dt, d * dt) * back).exp();
             }
             self.g = dt * dt / note.modal_mass;
+        } else {
+            self.z.copy_from_slice(&c.z);
+            self.back.fill(Complex64::new(1.0, 0.0));
         }
         self.weight.fill(1.0);
         self.harm = 1;
@@ -381,6 +410,7 @@ impl Contact {
         self.offset.fill(0.0);
         self.x0.fill(0.0);
         self.x1.fill(0.0);
+        self.y.fill(0.0);
         self.ring.fill(0.0);
         self.touched = false;
         self.lead = false;
@@ -417,9 +447,7 @@ impl Contact {
             if self.sub == 1 { (&c.a1, &c.a2, &c.gain, c.g) } else { (&self.a1, &self.a2, &self.gain, self.g) };
         let mut f_sum = 0.0;
         for i in 0..s {
-            let row = &self.x0[i * k..i * k + kn];
-            let y_h: f64 = row.iter().zip(&self.phi).map(|(x, p)| x * p).sum();
-            let cmp = (self.eta - self.offset[i] - y_h - self.ring[i]).max(0.0);
+            let cmp = (self.eta - self.offset[i] - self.y[i] - self.ring[i]).max(0.0);
             // (hardness · weight) · K · δ^p in the order it always ran: the coreless strikes bit for bit
             let hw = self.hardness * self.weight[i];
             let f = felt_force(hw * note.felt_k[i], note.felt_p + self.dp, hw * note.core_k[i], note.core_depth, cmp);
@@ -427,9 +455,10 @@ impl Contact {
             f_sum += f;
         }
         let mut out = 0.0;
+        let harm = self.harm;
         for i in 0..s {
             let gf = g * self.force[i];
-            if self.harm == 1 {
+            if harm == 1 {
                 // every partial (no harmonic's node): slices the compiler vectorizes over
                 let r = i * k..i * k + kn;
                 let (x0, x1) = (&mut self.x0[r.clone()], &mut self.x1[r.clone()]);
@@ -440,18 +469,26 @@ impl Contact {
                     x1[j] = x0[j];
                     x0[j] = x_new;
                 }
-                for (x, b) in x0.iter().zip(&note.bridge[..kn]) {
+                let mut y = 0.0;
+                for ((x, b), p) in x0.iter().zip(&note.bridge[..kn]).zip(phi) {
                     out += x * b;
+                    y += x * p;
                 }
+                self.y[i] = y;
                 continue;
             }
-            for j in (0..kn).filter(|j| (j + 1) % self.harm == 0) {
+            let mut j = harm - 1;
+            let mut y = 0.0;
+            while j < kn {
                 let idx = i * k + j;
                 let x_new = a1[idx] * self.x0[idx] - a2[idx] * self.x1[idx] + gf * gain[idx] * self.phi[j];
                 self.x1[idx] = self.x0[idx];
                 self.x0[idx] = x_new;
                 out += x_new * note.bridge[j];
+                y += x_new * self.phi[j];
+                j += harm;
             }
+            self.y[i] = y;
         }
         let dt = self.h;
         let eta_new = 2.0 * self.eta - self.eta_prev - dt * dt * f_sum / note.hammer_mass;
@@ -462,12 +499,11 @@ impl Contact {
 
     /// Complex amplitude of string i, partial j at the last contact sample − 1: x[m] = Re(C·z^m)
     /// (from the last two sub-steps, then back by sub − 1 of them).
-    fn amplitude(&self, c: &ContactCoeffs, idx: usize) -> Complex64 {
-        let lam_h = Complex64::new(-c.sigma[idx] * self.h, c.wd[idx] * self.h);
-        let z = lam_h.exp();
+    fn amplitude(&self, idx: usize) -> Complex64 {
+        let z = self.z[idx];
         let x1 = self.x1[idx];
         let a = Complex64::new(x1, (x1 * z.re - self.x0[idx]) / z.im.max(1e-12));
-        if self.sub == 1 { a } else { a * (-lam_h * (self.sub - 1) as f64).exp() }
+        a * self.back[idx]
     }
 }
 
@@ -479,6 +515,8 @@ struct Modes {
     // per mode id
     lam: Vec<Complex64>,
     lam_d: Vec<Complex64>,
+    /// `exp(lam * 2 * dt)` per mode (the strike's starting phase).
+    launch: Vec<Complex64>,
     pole: [Vec<(f32, f32)>; 2],
     pole_block: [Vec<Complex64>; 2],
     pos: Vec<u32>,
@@ -498,12 +536,12 @@ struct Modes {
     engage: f64,
     /// the buff's pads rest on the string: λ and λ_d include −σ_buff of their partial
     buff: bool,
-    /// strings with a buff: λ, λ_d and their poles (f64; per sample, per block) without it,
-    /// so a switch scales them by the pads' real decay and switching off restores them exactly
-    /// (empty without a buff)
-    base: [Vec<Complex64>; 2],
-    base_pole: [Vec<Complex64>; 2],
-    base_block: [Vec<Complex64>; 2],
+    /// strings with a buff: the mode state with the pads precomputed; a switch swaps this with
+    /// the live state (empty without a buff)
+    buff_lam: [Vec<Complex64>; 2],
+    buff_launch: Vec<Complex64>,
+    buff_pole: [Vec<(f32, f32)>; 2],
+    buff_block: [Vec<Complex64>; 2],
     reference: f64,
     dt: f64,
     block: usize,
@@ -551,11 +589,41 @@ impl Modes {
                 lam_d.push(l - note.damper_sigma[j]);
             }
         }
-        let mut m = Modes::with_poles(lam, lam_d, !note.buff_sigma.is_empty(), dt, block);
+        let has_buff = !note.buff_sigma.is_empty();
+        let mut m = Modes::with_poles(lam, lam_d, has_buff, dt, block);
         m.n_base = n_base;
         m.copies = splits.iter().map(|&(j, _, r)| (j, r)).collect();
         m.split_r = split_r;
         m.lo = if note.tube.is_some() { 1 } else { 0 };
+        if has_buff {
+            let n_ids = m.lam.len();
+            let z = || vec![Complex64::new(0.0, 0.0); n_ids];
+            m.buff_lam = [z(), z()];
+            m.buff_launch = z();
+            m.buff_pole = [vec![(0.0, 0.0); n_ids], vec![(0.0, 0.0); n_ids]];
+            m.buff_block = [z(), z()];
+            let bt = dt * block as f64;
+            let mut last = (usize::MAX, 0.0, 1.0, 1.0, 1.0);
+            for id in 0..n_ids {
+                let j = if id < n_base { id / s } else { m.copies[(id - n_base) / s].0 };
+                if j != last.0 {
+                    let sig = note.buff_sigma[j];
+                    let f = (-sig * dt).exp();
+                    let fb = (-sig * bt).exp();
+                    last = (j, sig, f, fb, f * f);
+                }
+                let (_, sig, f, fb, lf) = last;
+                m.buff_lam[0][id] = m.lam[id] - sig;
+                m.buff_lam[1][id] = m.lam_d[id] - sig;
+                m.buff_launch[id] = m.launch[id] * lf;
+                let p0 = (m.lam[id] * dt).exp() * f;
+                let p1 = (m.lam_d[id] * dt).exp() * f;
+                m.buff_pole[0][id] = (p0.re as f32, p0.im as f32);
+                m.buff_pole[1][id] = (p1.re as f32, p1.im as f32);
+                m.buff_block[0][id] = m.pole_block[0][id] * fb;
+                m.buff_block[1][id] = m.pole_block[1][id] * fb;
+            }
+        }
         m
     }
 
@@ -583,7 +651,7 @@ impl Modes {
     }
 
     /// A bank of modes with these λ (damper lifted, resting); no false beats.
-    fn with_poles(lam: Vec<Complex64>, lam_d: Vec<Complex64>, has_buff: bool, dt: f64, block: usize) -> Self {
+    fn with_poles(lam: Vec<Complex64>, lam_d: Vec<Complex64>, _has_buff: bool, dt: f64, block: usize) -> Self {
         let n_ids = lam.len();
         let pole32 = |l: &[Complex64]| -> Vec<(f32, f32)> {
             l.iter()
@@ -595,20 +663,20 @@ impl Modes {
         };
         let pole_b = |l: &[Complex64]| -> Vec<Complex64> { l.iter().map(|&l| (l * (dt * block as f64)).exp()).collect() };
         let chunks = kernel::padded(n_ids) / LANES;
-        let keep = |v: Vec<Complex64>| if has_buff { v } else { Vec::new() };
-        let pole_f = |l: &[Complex64]| -> Vec<Complex64> { l.iter().map(|&l| (l * dt).exp()).collect() };
-        let base = [keep(lam.clone()), keep(lam_d.clone())];
-        let base_pole = [keep(pole_f(&lam)), keep(pole_f(&lam_d))];
-        let base_block = [keep(pole_b(&lam)), keep(pole_b(&lam_d))];
+        let pole = [pole32(&lam), pole32(&lam_d)];
+        let pole_block = [pole_b(&lam), pole_b(&lam_d)];
+        let launch: Vec<Complex64> = lam.iter().map(|&l| (l * 2.0 * dt).exp()).collect();
         Modes {
             harm_gain: 1.0,
-            base,
-            base_pole,
-            base_block,
-            pole: [pole32(&lam), pole32(&lam_d)],
-            pole_block: [pole_b(&lam), pole_b(&lam_d)],
+            buff_lam: [Vec::new(), Vec::new()],
+            buff_launch: Vec::new(),
+            buff_pole: [Vec::new(), Vec::new()],
+            buff_block: [Vec::new(), Vec::new()],
+            pole,
+            pole_block,
             lam,
             lam_d,
+            launch,
             pos: vec![NONE; n_ids],
             n: 0,
             id: vec![NONE; n_ids],
@@ -649,8 +717,7 @@ impl Modes {
 
     fn set_pole(&mut self, p: usize) {
         let id = self.id[p] as usize;
-        let ((r, i), b) = if self.detune == 0.0 && (self.engage == 0.0 || self.engage == 1.0) {
-            let d = (self.engage == 1.0) as usize;
+        let ((r, i), b) = if let Some(d) = self.direct_pole_row() {
             (self.pole[d][id], self.pole_block[d][id])
         } else {
             let l = self.lam_at(id);
@@ -660,6 +727,16 @@ impl Modes {
         self.pr[p / LANES][p % LANES] = r;
         self.pi[p / LANES][p % LANES] = i;
         self.pb[p] = b;
+    }
+
+    /// The pole table row in force when every mode's pole is one of the precomputed ones
+    /// (no detune, damper at an end: 0 lifted, 1 resting).
+    fn direct_pole_row(&self) -> Option<usize> {
+        if self.detune == 0.0 && (self.engage == 0.0 || self.engage == 1.0) {
+            Some((self.engage == 1.0) as usize)
+        } else {
+            None
+        }
     }
 
     /// Bring the exact states to the current sample and restart the float32 ones from them.
@@ -796,83 +873,81 @@ impl Modes {
 
     /// The buff's pads on or off the string: every mode's λ (free and damped) moves by
     /// ∓σ_buff of its partial and its poles follow; running modes go on from their state.
-    /// Allocation-free and cheap: the poles are the stored unbuffed ones times the pads' real
-    /// decay (two exp per partial); off restores them exactly. `sigma` per partial (≥ kn
-    /// entries), `s` strings per partial.
-    fn set_buff(&mut self, on: bool, sigma: &[f64], s: usize) {
-        if on == self.buff || self.base[0].is_empty() {
+    /// Allocation-free: the buffed state is precomputed, so a switch swaps the banks; off
+    /// restores the unbuffed state exactly.
+    fn set_buff(&mut self, on: bool, _sigma: &[f64], _s: usize) {
+        if on == self.buff || self.buff_lam[0].is_empty() {
             return;
         }
         self.sync();
         self.buff = on;
-        let bt = self.dt * self.block as f64;
-        // ids run partial by partial (copies too): the factors change only with the partial
-        let mut last = (usize::MAX, 0.0, 1.0, 1.0);
-        for id in 0..self.lam.len() {
-            let j = if id < self.n_base { id / s } else { self.copies[(id - self.n_base) / s].0 };
-            if j != last.0 {
-                last = if on { (j, sigma[j], (-sigma[j] * self.dt).exp(), (-sigma[j] * bt).exp()) } else { (j, 0.0, 1.0, 1.0) };
+        std::mem::swap(&mut self.lam, &mut self.buff_lam[0]);
+        std::mem::swap(&mut self.lam_d, &mut self.buff_lam[1]);
+        std::mem::swap(&mut self.launch, &mut self.buff_launch);
+        std::mem::swap(&mut self.pole[0], &mut self.buff_pole[0]);
+        std::mem::swap(&mut self.pole[1], &mut self.buff_pole[1]);
+        std::mem::swap(&mut self.pole_block[0], &mut self.buff_block[0]);
+        std::mem::swap(&mut self.pole_block[1], &mut self.buff_block[1]);
+        if let Some(d) = self.direct_pole_row() {
+            for p in 0..self.n {
+                let id = self.id[p] as usize;
+                let (r, i) = self.pole[d][id];
+                self.pr[p / LANES][p % LANES] = r;
+                self.pi[p / LANES][p % LANES] = i;
+                self.pb[p] = self.pole_block[d][id];
             }
-            let (_, sig, f, fb) = last;
-            for c in 0..2 {
-                let (lam, p) = if on {
-                    (self.base[c][id] - sig, self.base_pole[c][id] * f)
-                } else {
-                    (self.base[c][id], self.base_pole[c][id])
-                };
-                if c == 0 { self.lam[id] = lam } else { self.lam_d[id] = lam }
-                self.pole[c][id] = (p.re as f32, p.im as f32);
-                self.pole_block[c][id] = if on { self.base_block[c][id] * fb } else { self.base_block[c][id] };
+        } else {
+            for p in 0..self.n {
+                self.set_pole(p);
             }
-        }
-        for p in 0..self.n {
-            self.set_pole(p);
         }
     }
 
     /// Add a strike's free decay (state at m = 2 after the last contact sample − 1):
     /// amplitude(i, j) per string and partial → modal weights. Must be synchronized.
-    fn add(&mut self, note: &Note, pol: &Polarization, amp: &dyn Fn(usize, usize) -> Complex64, gain: f64, kn: usize) {
+    fn add(&mut self, note: &Note, pol: &Polarization, amp: &[Complex64], gain: f64, kn: usize) {
         debug_assert_eq!(self.since, 0);
         let s = note.s;
         // new state per mode id, then the pruning reference
-        let mut reference: f64 = 0.0;
+        let mut reference_sq: f64 = 0.0;
         let mut add = std::mem::take(&mut self.scratch);
         let lo = self.lo.min(kn);
         for j in lo..kn {
             for e in 0..s {
                 let mut q = Complex64::new(0.0, 0.0);
                 for i in 0..s {
-                    q += pol.vinv[j * s * s + e * s + i] * amp(i, j) * gain;
+                    q += pol.vinv[j * s * s + e * s + i] * amp[j * s + i] * gain;
                 }
                 let id = j * s + e;
                 let w0 = note.bridge[j] * pol.colsum[j * s + e] * q;
-                add[id] = w0 * (1.0 - self.split_r[j]) * (self.lam[id] * 2.0 * self.dt).exp();
+                add[id] = w0 * (1.0 - self.split_r[j]) * self.launch[id];
                 let cur = match self.pos[id] {
                     NONE => Complex64::new(0.0, 0.0),
                     p => self.exact[p as usize],
                 };
-                reference = reference.max((cur + add[id]).norm());
+                reference_sq = reference_sq.max((cur + add[id]).norm_sqr());
                 // the split partial's second tone (false beats)
                 if self.split_r[j] > 0.0 {
                     let c = self.copies.iter().position(|&(cj, _)| cj == j).unwrap_or(0);
                     let cid = self.n_base + c * s + e;
-                    add[cid] = w0 * self.split_r[j] * (self.lam[cid] * 2.0 * self.dt).exp();
+                    add[cid] = w0 * self.split_r[j] * self.launch[cid];
                 }
             }
         }
+        let reference = reference_sq.sqrt();
         self.reference = reference;
-        let strike = add.iter().take(kn * s).skip(lo * s).fold(0.0f64, |m, w| m.max(w.norm()));
+        let strike_sq = add.iter().take(kn * s).skip(lo * s).fold(0.0f64, |m, w| m.max(w.norm_sqr()));
+        let strike = strike_sq.sqrt();
         self.ceiling = self.ceiling.max(RUNAWAY * strike);
         // only the ids written above (partials lo…kn; the rest of the scratch is stale)
         for (id, &w) in add.iter().enumerate().take(kn * s).skip(lo * s) {
-            self.apply(id, w, reference);
+            self.apply(id, w, reference_sq);
         }
         for c in 0..self.copies.len() {
             if (lo..kn).contains(&self.copies[c].0) {
                 for e in 0..s {
                     let id = self.n_base + c * s + e;
-                    self.apply(id, add[id], reference);
+                    self.apply(id, add[id], reference_sq);
                 }
             }
         }
@@ -887,15 +962,16 @@ impl Modes {
     fn add_tube(&mut self, note: &Note, pol: &Polarization, a1: Complex64, harm: &[usize]) {
         debug_assert_eq!(self.since, 0);
         let Some(t) = note.tube.as_ref().filter(|_| !self.lam.is_empty()) else { return };
-        let w = note.bridge[0] * pol.colsum[0] * pol.vinv[0] * a1 * (self.lam[0] * 2.0 * self.dt).exp();
+        let w = note.bridge[0] * pol.colsum[0] * pol.vinv[0] * a1 * self.launch[0];
         let cur = match self.pos[0] {
             NONE => Complex64::new(0.0, 0.0),
             p => self.exact[p as usize],
         };
         let z = cur + w;
-        self.reference = z.norm();
+        let reference_sq = z.norm_sqr();
+        self.reference = reference_sq.sqrt();
         self.ceiling = self.ceiling.max(RUNAWAY * w.norm());
-        self.apply(0, w, self.reference);
+        self.apply(0, w, reference_sq);
         if t.a_ref <= 0.0 || z.norm() == 0.0 {
             return;
         }
@@ -907,7 +983,7 @@ impl Modes {
             let q = Complex64::from_polar(z.norm() * 10f64.powf(level / 20.0) * self.harm_gain, hs.h[i] as f64 * arg);
             self.ceiling = self.ceiling.max(RUNAWAY * q.norm());
             match self.pos[k + 1] {
-                NONE => self.apply(k + 1, q, self.reference),
+                NONE => self.apply(k + 1, q, reference_sq),
                 p => {
                     self.exact[p as usize] = q;
                     self.set_work(p as usize, q);
@@ -916,12 +992,12 @@ impl Modes {
         }
     }
 
-    /// Add w to mode id (start it if it is not running and above the pruning limit; a
-    /// zero one never: a polarization without output, a bar's horizontal one).
-    fn apply(&mut self, id: usize, w: Complex64, reference: f64) {
+    /// Add w to mode id (start it if it is not running and above the pruning limit, passed as
+    /// the squared reference; a zero one never: a polarization without output, a bar's horizontal one).
+    fn apply(&mut self, id: usize, w: Complex64, reference_sq: f64) {
         match self.pos[id] {
             NONE => {
-                if w.norm() < PRUNE * reference || w == Complex64::new(0.0, 0.0) {
+                if w.norm_sqr() < (PRUNE * PRUNE) * reference_sq || w == Complex64::new(0.0, 0.0) {
                     return;
                 }
                 let p = self.n;
@@ -963,7 +1039,7 @@ impl Modes {
                 }
             };
             if let Some(to) = to {
-                // reference 0: never pruned
+                // squared reference 0: never pruned
                 self.apply(to, old.exact[p], 0.0);
             }
         }
@@ -1032,6 +1108,8 @@ pub struct Voice {
     impact_tail: usize,
     coeffs: ContactCoeffs,
     contacts: Vec<Contact>,
+    /// scratch for a contact's per-string, per-partial amplitudes, partial-major (`j * s + i`)
+    amps: Vec<Complex64>,
     /// scratch contact for `stable_hardness`
     probe: Contact,
     vert: Modes,
@@ -1127,11 +1205,12 @@ fn insert_partial(out: &mut [Partial; MAX_PARTIALS], n: &mut usize, p: Partial) 
 }
 
 /// A strike's free decay into both polarizations and the resonator's bank (synchronized).
-fn add_modes([vert, horiz, tube]: [&mut Modes; 3], harm: &[usize], note: &Note, amp: &dyn Fn(usize, usize) -> Complex64, kn: usize) {
+/// `amp` is partial-major: partial j, string i at `amp[j * note.s + i]`.
+fn add_modes([vert, horiz, tube]: [&mut Modes; 3], harm: &[usize], note: &Note, amp: &[Complex64], kn: usize) {
     vert.add(note, &note.vert, amp, 1.0, kn);
     horiz.add(note, &note.horiz, amp, note.horiz_gain, kn);
-    if kn > 0 {
-        tube.add_tube(note, &note.vert, amp(0, 0), harm);
+    if kn > 0 && note.tube.is_some() {
+        tube.add_tube(note, &note.vert, amp[0], harm);
     }
 }
 
@@ -1148,6 +1227,7 @@ impl Voice {
             impact_tail: 0,
             coeffs: ContactCoeffs::new(note, sr, reference_sr, max_s, sep_s),
             contacts: (0..MAX_CONTACTS).map(|_| Contact::new(note)).collect(),
+            amps: vec![Complex64::new(0.0, 0.0); note.s * note.k],
             probe: Contact::new(note),
             vert: Modes::new(note, &note.vert, kn, dt, block),
             horiz: Modes::new(note, &note.horiz, kn, dt, block),
@@ -1420,7 +1500,12 @@ impl Voice {
             if p.bar { Complex64::new(0.0, -a) } else { Complex64::new(a, 0.0) }
         };
         self.sync();
-        add_modes([&mut self.vert, &mut self.horiz, &mut self.tube], &self.harm, note, &amp, self.kn);
+        for j in 0..self.kn {
+            for i in 0..note.s {
+                self.amps[j * note.s + i] = amp(i, j);
+            }
+        }
+        add_modes([&mut self.vert, &mut self.horiz, &mut self.tube], &self.harm, note, &self.amps, self.kn);
         let real = |c: Complex64| if p.bar { -c.im } else { c.re };
         self.peak = (0..self.kn).map(|j| real(amp(0, j)) * note.bridge[j]).sum::<f64>().abs() * note.s as f64;
         if p.bar && self.membrane_ref > 0.0 {
@@ -1564,10 +1649,16 @@ impl Voice {
         let s = note.s as f64;
         let w = |i: usize| if note.s == 1 { 1.0 } else if i == 0 { (s - 1.0).sqrt() } else { -1.0 / (s - 1.0).sqrt() };
         // sine phase: Re(−jA·e^{jωt}) = A·sin ωt
-        let amp = |i: usize, j: usize| Complex64::new(0.0, -gain * ((j + 1) as f64).powf(-rolloff) * sign[j] * w(i));
+        for j in 0..kn {
+            for i in 0..note.s {
+                self.amps[j * note.s + i] = Complex64::new(0.0, -gain * ((j + 1) as f64).powf(-rolloff) * sign[j] * w(i));
+            }
+        }
         self.sync();
-        self.vert.add(note, &note.vert, &amp, 1.0, kn);
-        self.tube.add_tube(note, &note.vert, amp(0, 0), &self.harm);
+        self.vert.add(note, &note.vert, &self.amps, 1.0, kn);
+        if kn > 0 && note.tube.is_some() {
+            self.tube.add_tube(note, &note.vert, self.amps[0], &self.harm);
+        }
         self.active = true;
     }
 
@@ -1617,9 +1708,14 @@ impl Voice {
                             self.sync();
                             finished = true;
                         }
-                        let (c, coeffs) = (&self.contacts[ci], &self.coeffs);
-                        let amp = |i: usize, j: usize| c.amplitude(coeffs, i * note.k + j) * c.level;
-                        add_modes([&mut self.vert, &mut self.horiz, &mut self.tube], &self.harm, note, &amp, self.kn);
+                        let c = &self.contacts[ci];
+                        let s = note.s;
+                        for j in 0..self.kn {
+                            for i in 0..s {
+                                self.amps[j * s + i] = c.amplitude(i * note.k + j) * c.level;
+                            }
+                        }
+                        add_modes([&mut self.vert, &mut self.horiz, &mut self.tube], &self.harm, note, &self.amps, self.kn);
                         if c.level > 0.0 {
                             self.mode_level = c.level;
                         }
