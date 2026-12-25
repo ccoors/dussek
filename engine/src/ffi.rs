@@ -115,6 +115,9 @@ pub struct PeParams {
     pub knock_tone: f32,
     pub bass_level_db: f32,
     pub treble_level_db: f32,
+    /// a key played below this velocity lifts its damper and strikes nothing (1, or 0 as a zeroed struct
+    /// has it: none; `Params::silent_below`)
+    pub silent_below: u32,
     /// brass (`brass::BrassParams`; others ignore them): the mute's place in the instrument's
     pub brass_mute: u32,
     pub growl: f32,
@@ -946,6 +949,7 @@ fn params_from(p: &PeParams) -> Params {
         knock_tone: if p.knock_tone > 0.0 { within(p.knock_tone, crate::engine::KNOCK_TONE_RANGE, 1.0) } else { 1.0 },
         bass_level_db: within(p.bass_level_db, crate::engine::KEY_LEVEL_RANGE, 0.0),
         treble_level_db: within(p.treble_level_db, crate::engine::KEY_LEVEL_RANGE, 0.0),
+        silent_below: p.silent_below.clamp(1, 127),
         brass: crate::brass::BrassParams {
             mute: p.brass_mute,
             growl: if p.growl.is_finite() { p.growl.clamp(0.0, 1.0) } else { 0.0 },
@@ -1011,8 +1015,8 @@ pub unsafe extern "C" fn pe_note_on(e: *mut PeEngine, frame: u32, key: u8, veloc
         return;
     }
     e.engine.note_seen(velocity);
-    let speed = e.engine.hammer_speed(key, e.curve.apply(velocity));
-    queue(e, frame, Event::NoteOn { key, speed });
+    let ev = e.engine.key_event(key, velocity, &e.curve);
+    queue(e, frame, ev);
 }
 
 /// # Safety
@@ -1647,6 +1651,7 @@ pub struct PeInstrumentInfo {
     pub bend: bool,
     pub bebung: bool,
     pub dampers: bool,
+    pub silent_keys: bool,
     pub bars: bool,
     pub spread: bool,
     pub lid: bool,
@@ -1757,6 +1762,7 @@ impl PeInstrumentInfo {
             bend: i.bend,
             bebung: i.bebung,
             dampers: i.dampers,
+            silent_keys: i.silent_keys,
             bars: i.bars,
             spread: i.spread,
             lid: i.lid,
@@ -1930,6 +1936,7 @@ mod tests {
             knock_tone: 1.0,
             bass_level_db: 0.0,
             treble_level_db: 0.0,
+            silent_below: 1,
             brass_mute: 0,
             growl: 0.0,
             flutter: 0.0,
@@ -1989,6 +1996,29 @@ mod tests {
         let (Some(curved), Some(straight)) = (render_note(Some(&steep_low()), 64), render_note(None, 100)) else { return };
         assert!(curved.iter().zip(&straight).all(|(a, b)| (a - b).abs() <= 1e-6));
         assert!(straight.iter().any(|x| x.abs() > 1e-3));
+    }
+
+    #[test]
+    fn a_soft_key_is_silent_through_the_c_api() {
+        let dir = std::ffi::CString::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../instruments/grand_a")).unwrap();
+        // the peak of a C4 at velocity 9 under a threshold
+        let peak = |below: u32| {
+            // SAFETY: valid C string, no tuning, cache or error buffer; a live engine until destroyed
+            unsafe {
+                let e = pe_create(dir.as_ptr(), 48000.0, std::ptr::null(), std::ptr::null_mut(), std::ptr::null_mut(), 0);
+                if e.is_null() {
+                    return None; // no export
+                }
+                (*e).engine.set_params(crate::Params { silent_below: below, pedal_ring: 0.0, ..Default::default() });
+                pe_note_on(e, 0, 60, 9);
+                let (mut l, mut r) = (vec![0.0f32; 9600], vec![0.0f32; 9600]);
+                pe_process(e, std::ptr::null(), l.as_mut_ptr(), r.as_mut_ptr(), 9600);
+                pe_destroy(e);
+                Some(l.iter().fold(0.0f32, |m, x| m.max(x.abs())))
+            }
+        };
+        let (Some(silent), Some(struck)) = (peak(10), peak(9)) else { return };
+        assert!(silent < 1e-9 && struck > 1e-5, "silent {silent:e}, struck {struck:e}");
     }
 
     #[test]
@@ -2055,6 +2085,7 @@ mod tests {
             knock_tone: 1.0,
             bass_level_db: 0.0,
             treble_level_db: 0.0,
+            silent_below: 1,
             brass_mute: 0,
             growl: 0.0,
             flutter: 0.0,
@@ -2127,6 +2158,7 @@ mod tests {
             knock_tone: 1.0,
             bass_level_db: 0.0,
             treble_level_db: 0.0,
+            silent_below: 1,
             brass_mute: 0,
             growl: 0.0,
             flutter: 0.0,

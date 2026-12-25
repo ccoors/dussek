@@ -142,6 +142,7 @@ PeParams engineParams(const float* values)
         std::pow(2.0f, v[kKnockTone]),
         v[kBassLevel],
         v[kTrebleLevel],
+        (uint32_t)std::max(1L, rounded(v[kSilentBelow])),
         (uint32_t)std::max(0L, rounded(v[kBrassMute])),
         v[kGrowl] / 100.0f,
         v[kFlutter] / 100.0f,

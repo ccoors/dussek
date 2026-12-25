@@ -1514,6 +1514,12 @@ impl Instrument {
             && self.notes.iter().all(|n| matches!(n.spec.excitation, crate::physics::Excitation::Hammer(_)))
     }
 
+    /// Whether a slow key can lift its damper and strike nothing (`Params::silent_below`): a hammer or a
+    /// mallet not thrown, on an instrument with dampers. A jack still plucks, a tangent still touches.
+    pub fn silent_keys(&self) -> bool {
+        (self.is_hammer_piano() || self.body_kind.is_bars()) && self.notes.iter().any(|n| n.has_damper)
+    }
+
     /// An instrument between the instruments in `sides` (directory, weight): the weights not
     /// negative, normalized; a single one left (the others 0) is that instrument as loaded.
     /// The sides of one family only (`morph::family`: the hammer-strung pianos, the harpsichords, the

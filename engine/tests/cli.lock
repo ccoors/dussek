@@ -110,3 +110,4 @@ param knock_tone
 param bass_level
 param treble_level
 option --mid-hardness
+param silent_below

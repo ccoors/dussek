@@ -506,16 +506,16 @@ TEST(dussek_s_ports_are_the_released_table)
     for (size_t i = 0; i < released.size() && i < now.size(); ++i)
         CHECK(now[i].line == released[i].line);
     const std::vector<uint32_t>& p = pe::ports(pe::PluginKind::Keys);
-    CHECK(p.size() == 84);
+    CHECK(p.size() == 85);
     for (uint32_t i = 0; i < 78 && i < p.size(); ++i)
         CHECK(p[i] == i && pe::toHost(pe::PluginKind::Keys, i) == i);
     CHECK(pe::toHost(pe::PluginKind::Keys, pe::kBassHardness) == 78);
     CHECK(pe::toInternal(pe::PluginKind::Keys, 78) == pe::kBassHardness);
-    const uint32_t added[] = { pe::kTrebleKnock, pe::kKnockTone, pe::kBassLevel, pe::kTrebleLevel, pe::kMidHardness }; // after v0.5.1
-    for (uint32_t i = 0; i < 5; ++i)
+    const uint32_t added[] = { pe::kTrebleKnock, pe::kKnockTone, pe::kBassLevel, pe::kTrebleLevel, pe::kMidHardness, pe::kSilentBelow }; // after v0.5.1
+    for (uint32_t i = 0; i < 6; ++i)
         CHECK(pe::toHost(pe::PluginKind::Keys, added[i]) == 79 + i && pe::toInternal(pe::PluginKind::Keys, 79 + i) == added[i]);
-    CHECK(pe::toHost(pe::PluginKind::Keys, pe::kDiagPedalIn) == 84); // the diagnostics after the ports (not locked)
-    CHECK(pe::hostCount(pe::PluginKind::Keys) == 84 + (pe::kTotalParams - pe::kParamCount));
+    CHECK(pe::toHost(pe::PluginKind::Keys, pe::kDiagPedalIn) == 85); // the diagnostics after the ports (not locked)
+    CHECK(pe::hostCount(pe::PluginKind::Keys) == 85 + (pe::kTotalParams - pe::kParamCount));
 }
 
 TEST(weidinger_s_ports_are_its_lock)
@@ -527,7 +527,7 @@ TEST(weidinger_s_ports_are_its_lock)
         CHECK(pe::hasPort(pe::PluginKind::Winds, i)); // every brass row
     for (uint32_t i : { pe::kVolume, pe::kMicPosition, pe::kMicLX, pe::kMicRPitch, pe::kRoom, pe::kTemperamentKey })
         CHECK(pe::hasPort(pe::PluginKind::Winds, i));
-    for (uint32_t i : { pe::kStop8, pe::kHammerHardness, pe::kBassHardness, pe::kTrebleKnock, pe::kKnockTone, pe::kBassLevel, pe::kTrebleLevel, pe::kMidHardness, pe::kLid, pe::kMicWall, pe::kSustain, pe::kPrepMode })
+    for (uint32_t i : { pe::kStop8, pe::kHammerHardness, pe::kBassHardness, pe::kTrebleKnock, pe::kKnockTone, pe::kBassLevel, pe::kTrebleLevel, pe::kMidHardness, pe::kSilentBelow, pe::kLid, pe::kMicWall, pe::kSustain, pe::kPrepMode })
         CHECK(!pe::hasPort(pe::PluginKind::Winds, i));
 }
 
@@ -590,7 +590,7 @@ TEST(no_diagnostic_is_automatable)
 
 TEST(param_table_is_complete)
 {
-    CHECK(kParamCount == 99);
+    CHECK(kParamCount == 100);
     std::set<std::string> symbols;
     for (uint32_t i = 0; i < kParamCount; ++i) {
         const ParamInfo& p = paramInfo(i);
@@ -627,6 +627,7 @@ TEST(param_table_is_complete)
     CHECK(paramInfo(kTrebleKnock).group == kGroupNoises && paramInfo(kKnockTone).group == kGroupNoises);
     CHECK(paramInfo(kBassLevel).group == kGroupInstrument && paramInfo(kTrebleLevel).group == kGroupInstrument);
     CHECK(kMidHardness == kTrebleLevel + 1 && paramInfo(kMidHardness).group == kGroupInstrument);
+    CHECK(kSilentBelow == kMidHardness + 1 && paramInfo(kSilentBelow).group == kGroupInstrument);
 }
 
 TEST(custom_mic_parameters)
@@ -1911,7 +1912,7 @@ TEST(sweep_ignores_an_out_of_range_owner_pid)
 
 TEST(diagnostic_parameters_extend_the_table)
 {
-    CHECK(kParamCount == 99); // the user-visible table (diagnostics come after it)
+    CHECK(kParamCount == 100); // the user-visible table (diagnostics come after it)
     CHECK((uint32_t)kDiagPedalIn == (uint32_t)kParamCount);
     CHECK((uint32_t)kTotalParams == (uint32_t)kParamCount + 25);
     for (uint32_t i = kParamCount; i < kTotalParams; ++i) {
@@ -3864,6 +3865,28 @@ TEST(mid_hammer_hardness_is_a_hammer_piano_s)
     CHECK(midi2wavLine(v.data(), "x", 48000).find(" --mid-hardness -7.5") != std::string::npos);
 }
 
+TEST(silent_keys_are_for_hammers_with_dampers)
+{
+    const ParamInfo& p = paramInfo(kSilentBelow);
+    CHECK(std::string(p.symbol) == "silent_below" && p.integer && p.def == 1.0f && p.min == 1.0f && p.max == 30.0f && p.automatable);
+    CHECK(paramActive(kSilentBelow, entryOf(0), 0, 0) && paramActive(kSilentBelow, entryOf(kUprA), 1, 0));
+    CHECK(!paramActive(kSilentBelow, entryOf(kHarpA), 0, 0) && !paramActive(kSilentBelow, entryOf(kMar), 0, 0));
+    // its left end is off, shown and typed
+    float x = 0;
+    CHECK(formatValue(kSilentBelow, 1.0f) == "Off" && formatValue(kSilentBelow, 12.0f) == "12");
+    CHECK(parseValue(kSilentBelow, "off", x) && x == 1.0f && parseValue(kSilentBelow, "12", x) && x == 12.0f);
+    CHECK(parseValue(kVolume, "off", x) && x == kOffDb);
+    std::vector<float> v(kParamCount);
+    for (uint32_t i = 0; i < kParamCount; ++i)
+        v[i] = paramInfo(i).def;
+    const PeParams d = engineParams(v.data());
+    CHECK(d.silent_below == 1 && midi2wavLine(v.data(), "x", 48000).find("silent_below") == std::string::npos);
+    v[kSilentBelow] = 12.0f;
+    const PeParams e = engineParams(v.data());
+    CHECK(e.silent_below == 12 && e.treble_level_db == d.treble_level_db && e.brass_mute == d.brass_mute && e.air_added == d.air_added);
+    CHECK(midi2wavLine(v.data(), "x", 48000).find("silent_below=12") != std::string::npos);
+}
+
 TEST(the_voicing_along_the_keys_is_a_hammer_piano_s)
 {
     // Treble knock, Knock tone, Bass level, Treble level: live, the engine's values as the controls show them
@@ -4818,12 +4841,12 @@ TEST(touch_tab_has_a_graph_and_no_empty_note)
         CHECK(l.emptyNote.w == 0);
         int tabRows = 0;
         for (const Row& r : l.rows)
-            if (r.scrolls) { // a piano: the Dynamics, the Strike variation and the re-strike, above the curve
+            if (r.scrolls) { // a piano: the Dynamics, the Strike variation, the re-strike and the silent keys, above the curve
                 ++tabRows;
-                CHECK((r.param == kDynamics || r.param == kVariation || r.param == kRestrike)
+                CHECK((r.param == kDynamics || r.param == kVariation || r.param == kRestrike || r.param == kSilentBelow)
                       && r.rect.y + r.rect.h <= l.resetCurve.y);
             }
-        CHECK(tabRows == 3);
+        CHECK(tabRows == 4);
         // an instrument without it (the harp): the curve heads the tab
         const Layout h = computeLayout(wh.first, wh.second, kTabTouch, ctxOf(kHarp, 1, 0));
         for (const Row& r : h.rows)
@@ -7632,7 +7655,7 @@ TEST(each_plugin_keeps_its_own_presets)
         v[i] = paramInfo(i).def;
     const Preset f = presetFrom(PluginKind::Winds, "Mine", PresetScope::All, 0, v, {});
     CHECK(f.values.size() == pe::ports(PluginKind::Winds).size());
-    CHECK(presetFrom(PluginKind::Keys, "Mine", PresetScope::All, 0, v, {}).values.size() == 84);
+    CHECK(presetFrom(PluginKind::Keys, "Mine", PresetScope::All, 0, v, {}).values.size() == 85);
 }
 
 TEST(a_learned_tie_wins_over_brass_s_default)

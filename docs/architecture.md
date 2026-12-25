@@ -215,7 +215,9 @@ worker.
 - the vibraphone's motor [41];
 - the membranes' buzz and rattle [60, 70];
 - the velocity curve [110], then on the pianos the Dynamics: each key struck at the speed at which
-  its level table (`instrument.json`'s `level`) gives one curve over the velocity, its range the control [124].
+  its level table (`instrument.json`'s `level`) gives one curve over the velocity, its range the control [124];
+- below the Silent keys velocity (read before the curve; off by default) a key lifts its damper and
+  strikes nothing, on the pianos and the bars with dampers [275].
 
 **Real-time rules**: the audio thread never allocates, blocks or frees (`engine/tests/realtime.rs`
 counts it). The engine sets flush-to-zero itself. Panic fades out over 20 ms and leaves exact

@@ -307,6 +307,15 @@ repeat comes out a little different. Off, every strike is as into still strings 
 sound added to the ring. Heard mostly in soft repeats into loud notes, trills, rolls and fast
 repetitions; it costs nothing measurable. From the next note.
 
+**Silent keys below** (the pianos and the bars with dampers: the vibraphone, the chimes, the
+handchimes; off by default): a key played more softly than this velocity (2 to 30) lifts its damper and strikes
+nothing, as a piano's key pressed very slowly. Hold a chord silently and its strings ring along with what
+you play over it, or catch it with the sostenuto pedal; a note still ringing rings on. The key let go makes no
+noise. It counts the velocity the keyboard sends, before the velocity curve: play as softly as you
+can and read the bars under the curve, then set it between those and your softest real notes. Keyboards
+differ in how low they reach, and some send nothing for a very slow key. A harpsichord's jack still plucks
+and a clavichord's tangent still touches, however slowly, so they do not have it.
+
 The velocity curve reshapes the incoming velocities before the instrument plays them, whether
 they come from the keyboard or from a MIDI file whose touch is off. Across: the velocity in; up:
 the velocity played. It acts before the Dynamics.

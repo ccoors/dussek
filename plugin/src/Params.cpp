@@ -37,7 +37,7 @@ namespace {
 Group groupOf(uint32_t i)
 {
     return i == kTrebleKnock || i == kKnockTone ? kGroupNoises
-        : i == kBassHardness || i == kMidHardness || i == kBassLevel || i == kTrebleLevel || i <= kMorphY ? kGroupInstrument
+        : i == kBassHardness || i == kMidHardness || i == kSilentBelow || i == kBassLevel || i == kTrebleLevel || i <= kMorphY ? kGroupInstrument
         : i <= kRoom ? kGroupMics
         : i <= kUnisonWidth ? kGroupTuning
         : i <= kDamperFall ? kGroupNoises
@@ -265,6 +265,13 @@ ParamInfo make(uint32_t i)
                         "where they are in their swing, so each repeat comes out a little different, harder where they "
                         "swing towards it. Off: every strike as into still strings or a still bar. From the next note.";
         p.boolean = p.integer = true;
+        break;
+    case kSilentBelow: set("Silent keys below", "silent_below", nullptr, 1, 1, 30);
+        p.description = "Keys played more softly than this velocity lift their damper and strike nothing, as a piano's key "
+                        "pressed very slowly: hold a chord silently and its strings ring along with what you play. It "
+                        "counts the velocity your keyboard sends, before the velocity curve; the bars under the curve show it. "
+                        "The left end is off: every key strikes.";
+        p.integer = true;
         break;
     case kDynamics: set("Dynamics", "dynamics", "dB", 45, 10, 70);
         p.description = "How much softer the softest key is than the hardest (the range from velocity 1 to 127): the "

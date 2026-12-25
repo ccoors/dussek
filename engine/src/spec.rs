@@ -32,6 +32,7 @@ pub const PARAM_KEYS: &[(&str, &str)] = &[
     ("knock_tone", "the impact's lowpass re the instrument's (× its cutoff, 0.25 … 4)"),
     ("bass_level", "a hammer piano's level towards the bass (dB at A0, a line to none at C4; −12 … 12)"),
     ("treble_level", "a hammer piano's level towards the top (dB at C8, a line to none at C6; −12 … 12)"),
+    ("silent_below", "keys played below this velocity lift the damper and strike nothing (1: none; pianos, bars with dampers)"),
     ("brass_mute", "brass: the mute by kind (0 open, 1 straight, 2 cup, 3 wah, 4 wah with its stem, 5 bucket, 6 plunger; one the instrument lacks plays open), from the next tongued note"),
     ("growl", "brass: 0 ... 1"),
     ("flutter", "brass: 0 ... 1"),
@@ -254,6 +255,7 @@ pub fn params(mut p: Params, spec: &str) -> Result<Params> {
             "knock_tone" => p.knock_tone = f.clamp(crate::engine::KNOCK_TONE_RANGE.0, crate::engine::KNOCK_TONE_RANGE.1),
             "bass_level" => p.bass_level_db = f.clamp(crate::engine::KEY_LEVEL_RANGE.0, crate::engine::KEY_LEVEL_RANGE.1),
             "treble_level" => p.treble_level_db = f.clamp(crate::engine::KEY_LEVEL_RANGE.0, crate::engine::KEY_LEVEL_RANGE.1),
+            "silent_below" => p.silent_below = x.clamp(1.0, 127.0) as u32,
             "brass_mute" => p.brass.mute = f as u32,
             "growl" => p.brass.growl = f,
             "flutter" => p.brass.flutter = f,
@@ -369,6 +371,7 @@ pub fn format(p: &Params, curve: &crate::velocity::VelocityCurve, t: &Tuning, a4
         ("lute", p.lute as u32, d.lute as u32),
         ("motor", p.motor as u32, d.motor as u32),
         ("mallet", p.mallet, d.mallet),
+        ("silent_below", p.silent_below, d.silent_below),
         ("brass_mute", p.brass.mute, d.brass.mute),
         ("virtual_player", p.brass.virtual_player as u32, d.brass.virtual_player as u32),
         ("brass_solo", p.brass.solo as u32, d.brass.solo as u32),
@@ -588,6 +591,7 @@ mod format_tests {
                 knock_tone: r.or(d.knock_tone, |x| (0.25 * 16f64.powf(x)) as f32),
                 bass_level_db: r.or(d.bass_level_db, |x| (x * 24.0 - 12.0) as f32),
                 treble_level_db: r.or(d.treble_level_db, |x| (x * 24.0 - 12.0) as f32),
+                silent_below: r.or(d.silent_below, |x| 1 + (x * 126.0) as u32),
                 // no key: a MIDI render has no audio input
                 input: d.input,
                 brass: crate::brass::BrassParams {

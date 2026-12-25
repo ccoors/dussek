@@ -59,6 +59,8 @@ std::string formatValue(uint32_t param, float value)
         return "Off";
     if (param == kLid)
         return value <= 0.0f ? "Closed" : value >= 100.0f ? "Open" : printf1("%.0f %%", value);
+    if (param == kSilentBelow && value <= p.min)
+        return "Off";
     if (param == kPillow)
         return value <= 0.0f ? "Off" : printf1("%.0f %%", value);
     if (param == kCondition)
@@ -94,8 +96,8 @@ bool parseValue(uint32_t param, const std::string& text, float& out)
         out = t == "on" ? 1.0f : 0.0f;
         return true;
     }
-    if (isLevel(p) && t == "off") {
-        out = kOffDb;
+    if ((isLevel(p) || param == kSilentBelow) && t == "off") {
+        out = p.min;
         return true;
     }
     for (uint32_t i = 0, n = paramLabelCount(param); i < n; ++i)

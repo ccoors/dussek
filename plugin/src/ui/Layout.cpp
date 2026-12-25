@@ -114,7 +114,7 @@ const std::vector<TabGroup>& tabGroups(Tab t)
     static const std::vector<TabGroup> g[kTabCount] = {
         { { nullptr, { kPresetRow, kBrassMute, kPlungerSet, kPlunger, kGrowl, kFlutter, kBrassVibrato, kMallet, kHammerHardness, kBassHardness, kMidHardness, kSustain, kBoardBass, kBassLevel, kTrebleLevel, kMotorSpeed, kMotorDepth, kBebung, kBendRange, kRoom, kCondition } } },
         {}, // Morph: the list and the pad (Morph X and Y), no rows
-        { { nullptr, { kDynamics, kVariation, kRestrike } } }, // Touch: the Dynamics, the variation, the re-strike, then the velocity curve
+        { { nullptr, { kDynamics, kVariation, kRestrike, kSilentBelow } } }, // Touch: the Dynamics, the variation, the re-strike, the silent keys, then the velocity curve
         {}, // Felt: the felt's curves (FeltEditor), no rows
         { { nullptr, { kDistanceLevel, kLid, kLidOff, kPillow, kSpreadKeys } },
           { "Custom pair", { kMicLX, kMicLY, kMicLZ, kMicRX, kMicRY, kMicRZ, kMicLPattern, kMicLYaw, kMicLPitch,

@@ -5174,3 +5174,20 @@ Mean load in % of a core (`bench`, 64 frames, a Ryzen 7 7840HS):
 
 Left: a string's resonators run twice (step 273). Laid out by key, they could run once on the others'
 force; the bank's lanes would then be padded per key.
+
+<a id="step-275"></a>
+## 275. Silent keys
+
+Every note-on struck, from velocity 1 up; the engine's silent press (`Event::KeyDown`) was the tools' alone. Now a key
+played below "Silent keys below" (the Touch tab, 2 to 30; 1, the left end, is off and the default) lifts its
+damper and strikes nothing (`Engine::key_event`, for the plugin's notes and `midi2wav`'s alike; `--param
+silent_below`). Its strings ring along (step 273), the sostenuto pedal catches them, and the key let go makes no
+release noise. The faint ring of a string as its damper leaves it stays (the Pedal ring's control), as at any press.
+
+The threshold reads the velocity as sent, before the velocity curve: the curve can be reshaped without moving
+it, and the Touch tab's bars, which show what comes in, are where to find its place. A curve that reaches 0 was
+the other way; its cutoff would sit wherever the smooth curve happens to cross, and the saved form would change.
+
+It acts where a slow key throws nothing: the hammer pianos and the bars with dampers (`Instrument::silent_keys`). A
+harpsichord's jack plucks and a clavichord's tangent touches at any speed. Port 84; at 1 every key strikes as before
+(`engine/tests/silent_keys.rs`).

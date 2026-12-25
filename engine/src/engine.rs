@@ -299,6 +299,10 @@ pub struct Params {
     /// (> 0.5; `voice::Voice::set_restrike`, `Voice::mallet_meets`), else as from rest; from the
     /// next strike (off by default)
     pub restrike: f32,
+    /// a key played below this MIDI velocity (as played, before the velocity curve) lifts its damper and
+    /// strikes nothing (`Engine::key_event`); 1, the default: every key strikes. On the instruments with
+    /// dampers whose hammers or mallets a slow key does not throw (`Instrument::silent_keys`)
+    pub silent_below: u32,
     /// a hammer piano's impact (`knock`) more (+) or less towards the top: dB at C8, a straight line
     /// over the keys to none at `TREBLE_KNOCK_START` and below it; from the next strike
     pub treble_knock_db: f32,
@@ -352,6 +356,7 @@ impl Default for Params {
             dynamics: crate::velocity::DYNAMICS_DB as f32,
             variation: VARIATION_DEFAULT,
             restrike: 0.0,
+            silent_below: 1,
             treble_knock_db: 0.0,
             knock_tone: 1.0,
             bass_level_db: 0.0,
@@ -567,6 +572,8 @@ pub struct Engine {
     /// panic: output samples left in the fade (0: none), and the fade's length
     silence_left: usize,
     silence_len: usize,
+    /// `Instrument::silent_keys`
+    silent_keys: bool,
     /// outputs the output guard cut (`OUTPUT_GUARD`; `Stats::runaways`)
     guarded: usize,
     telemetry: Option<Telemetry>,
@@ -1205,6 +1212,7 @@ impl Engine {
             out_fifo: VecDeque::with_capacity(8192),
             silence_left: 0,
             silence_len: ((SILENCE_S * sr) as usize).max(1),
+            silent_keys: inst.silent_keys(),
             guarded: 0,
             telemetry: None,
             tele_frame: Some(Frame::boxed()),
@@ -1420,6 +1428,15 @@ impl Engine {
         let seg = if v < m[1] { 0 } else { 1 };
         let t = (v - m[seg]) / (m[seg + 1] - m[seg]);
         (ls[seg] + t * (ls[seg + 1] - ls[seg])).exp()
+    }
+
+    /// What `key` pressed at a MIDI velocity (1 … 127) does: a strike at the speed the velocity curve and
+    /// the Dynamics give it or, below `Params::silent_below`, the damper lifted alone.
+    pub fn key_event(&self, key: u8, velocity: u8, curve: &crate::velocity::VelocityCurve) -> Event {
+        if (velocity as u32) < self.params.silent_below && self.silent_keys {
+            return Event::KeyDown { key };
+        }
+        Event::NoteOn { key, speed: self.hammer_speed(key, curve.apply(velocity)) }
     }
 
     /// The chosen mallet, on an instrument with several.

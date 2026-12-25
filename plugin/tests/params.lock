@@ -84,3 +84,4 @@
 81 bass_level -12 12 0 dB a
 82 treble_level -12 12 0 dB a
 83 mid_hardness -24 24 0 dB a
+84 silent_below 1 30 1 - ai

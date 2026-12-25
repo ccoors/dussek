@@ -23,7 +23,7 @@ Map build(PluginKind k)
         for (uint32_t i = 0; i < kReleasedKeys; ++i)
             m.ports.push_back(i);
         // added since: after the released ports, the table's end
-        for (uint32_t i : { kBassHardness, kTrebleKnock, kKnockTone, kBassLevel, kTrebleLevel, kMidHardness })
+        for (uint32_t i : { kBassHardness, kTrebleKnock, kKnockTone, kBassLevel, kTrebleLevel, kMidHardness, kSilentBelow })
             m.ports.push_back(i);
     } else {
         // what the brass plays (the controls its instruments show) and its own rows

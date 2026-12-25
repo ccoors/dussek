@@ -20,6 +20,10 @@ break is allowed but listed under "Breaking" (`docs/compatibility.md`).
   down and from C6 up, on top of Hammer hardness. Down, a rounder middle between a bass and a top
   left as they are. Every key keeps its loudness; a host can automate it. In `midi2wav` it is
   `--mid-hardness DB`.
+- Silent keys (the Touch tab, "Silent keys below", off by default; the pianos, the vibraphone and the other
+  bars with dampers): keys played more softly than the velocity set there lift their dampers without
+  striking, so a chord held silently rings along with what is played over it. In `midi2wav` it is
+  `--param silent_below=N`.
 - Lip trills on the brass (Weidinger): hold a key and tap another over it, and from the second turn
   on the notes flip on the lips alone, the air barely dipping, where every turn was a slur with its
   hole before. A turn 0.4 s or more after the last note change, and any slur that is not a turn back,

@@ -41,6 +41,8 @@ enum Param : uint32_t {
     kTrebleKnock, kKnockTone, kBassLevel, kTrebleLevel,
     // and their Mid hardness: Hammer hardness for the middle of the keyboard
     kMidHardness,
+    // and the velocity below which a key lifts its damper and strikes nothing
+    kSilentBelow,
     kParamCount
 };
 // per microphone pattern, yaw, pitch are consecutive: kMicLPattern + 3 * i + { 0, 1, 2 }

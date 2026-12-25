@@ -633,7 +633,7 @@ fn run(dir: &str, midi_path: &str, out_path: &str, o: Opts) -> Result<()> {
             let at = (t * sr) as u64;
             let mut out = [None, None];
             match a {
-                Action::NoteOn { key, velocity } => out[0] = Some(Event::NoteOn { key, speed: probe.hammer_speed(key, o.curve.apply(velocity)) }),
+                Action::NoteOn { key, velocity } => out[0] = Some(probe.key_event(key, velocity, &o.curve)),
                 Action::KeyUp { key, velocity } => {
                     // the release velocity first, so that the key-up finds it
                     if velocity > 0 {

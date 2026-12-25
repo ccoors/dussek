@@ -61,6 +61,7 @@ typedef struct PeParams {
     float knock_tone;   /* its impact's lowpass, x the instrument's cutoff (0.25 ... 4; 0 is read as 1) */
     float bass_level_db; /* a hammer piano's level towards the bass: dB at A0, a line over the keys to none at C4 (-12 ... 12) */
     float treble_level_db; /* its level towards the top: dB at C8, a line to none at C6 (-12 ... 12) */
+    uint32_t silent_below; /* a key played below this velocity lifts its damper and strikes nothing (pianos, bars with dampers): 1 (or 0) none ... 127 */
     uint32_t brass_mute; /* brass: the mute by kind (0 open, 1 straight, 2 cup, 3 wah, 4 wah_stem, 5 bucket, 6 plunger; one the instrument lacks plays open), from the next tongued note */
     float growl, flutter; /* brass: 0 … 1 */
     float brass_vibrato; /* brass: 0 … 1, above 0 it replaces the player's */
@@ -283,6 +284,7 @@ typedef struct PeInstrumentInfo {
     uint32_t stops;         /* the stops that play a register, as bits of PeParams' stops (0 with one register) */
     bool buff, lute, motor, bend, bebung;
     bool dampers;           /* some note has a damper (the damper fall, the pedal's latch) */
+    bool silent_keys;       /* a slow key lifts its damper and strikes nothing (silent_below acts) */
     bool bars;              /* bars on a frame */
     bool spread;            /* a range of its own (bars, a harp's or zither's bridge, a guitar's strings): Spread all keys acts */
     bool lid;               /* the body has a lid */

@@ -153,6 +153,8 @@ pub struct Info {
     pub bebung: bool,
     /// some note has a damper (the damper fall, the pedal's latch, the sustain and sostenuto pedals)
     pub dampers: bool,
+    /// a slow key lifts its damper and strikes nothing (`Params::silent_below` acts; `Instrument::silent_keys`'s rule)
+    pub silent_keys: bool,
     /// bars on a frame
     pub bars: bool,
     /// the body lays out a range of its own (the bars, a harp's or a zither's bridge, a guitar's
@@ -325,6 +327,7 @@ fn report(f: &Facts, menu: Option<Menu>) -> Info {
         bend: f.bend,
         bebung: exciter == Exciter::Tangent,
         dampers,
+        silent_keys: dampers && (hammer_piano || f.body.is_bars()),
         bars: body.is_bars(),
         spread: body.own_range().is_some(),
         lid: !(body.is_bars() || body.is_harp() || matches!(body, Body::Guitar | Body::Strumstick | Body::Bell(_)) || body.is_zither()),

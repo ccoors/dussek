@@ -227,6 +227,8 @@ bool paramActive(uint32_t param, const InstrumentEntry& e, uint32_t micPosition,
         return i.motor;
     if (param == kMallet)
         return entryMallets(e) > 0;
+    if (param == kSilentBelow)
+        return i.silent_keys;
     if (param == kBassHardness || param == kMidHardness) // the felt's, bent at the build: a hammer piano's
         return i.hammer_piano;
     if (param == kBassLevel || param == kTrebleLevel) // the strike's level along the keys: a hammer piano's
