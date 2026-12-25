@@ -332,7 +332,8 @@ def test_weidinger_has_its_own_page(site):
     clips = tomllib.load(open(f"{P.REPO}/site/clips.toml", "rb"))["clip"]
     brass = [c for c in clips if c.get("page") == "weidinger"]
     assert brass and all(f'audio/{c["id"]}' in page and f'audio/{c["id"]}' not in index for c in brass)
-    assert "Six wind instruments" in page and "F♯3 to D6, open and with six mutes" in page
+    assert "Seven wind instruments" in page and "F♯3 to D6, open and with six mutes" in page
+    assert "E3 to G5, a single reed, no mutes" in page
     assert "D3 to B♭5, a single reed, no mutes" in page  # a reed's card names no mutes
     # the nav names the plugin, not a family it has outgrown
     assert 'aria-current="page">Weidinger</a>' in page and ">Brass</a>" not in page + index

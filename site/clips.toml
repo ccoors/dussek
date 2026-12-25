@@ -217,6 +217,19 @@ steps = [
 ]
 
 [[clip]]
+id = "silent-keys"
+section = "feature"
+title = "Silent keys"
+instrument = "grand_a"
+midi = "f-silent-keys"
+listen = "Short, hard bass octaves alone, then over chords held down without a sound: the open strings answer in the rests, though no hammer touched them."
+match = "together"
+steps = [
+  { label = "The bass alone", midi = "f-silent-keys-bass" },
+  { label = "Over silent chords", set = { silent_below = 10 } },
+]
+
+[[clip]]
 id = "motor"
 section = "feature"
 title = "Vibraphone motor"
@@ -269,7 +282,7 @@ steps = [
   { label = "Meantone 1/4 comma", set = { temperament = 1 } },
 ]
 
-# ---- Weidinger's page (page = "weidinger"): the brass and the clarinet, one demo each, the album's pieces, the features
+# ---- Weidinger's page (page = "weidinger"): the brass and the reeds, one demo each, the album's pieces, the features
 
 [[clip]]
 id = "trumpet"
@@ -318,6 +331,14 @@ section = "demo"
 title = "Clarinet"
 instrument = "clarinet"
 midi = "clarinet"
+
+[[clip]]
+id = "alto-sax"
+page = "weidinger"
+section = "demo"
+title = "Alto saxophone"
+instrument = "alto_sax"
+midi = "alto-sax"
 
 # the brass album (albums/brass, CC0): its mixes as albums/brass/mix.py writes them, rendered first when missing
 
@@ -404,6 +425,16 @@ steps = [
   { label = "Wide", set = { brass_vibrato = 60 } },
   { label = "No virtual player", set = { virtual_player = 0 } },
 ]
+
+[[clip]]
+id = "lip-trill"
+page = "weidinger"
+section = "feature"
+title = "Lip trill"
+instrument = "trumpet"
+midi = "f-lip-trill"
+listen = "One key held and the next tapped over it, slowly, then faster: the notes flip on the lips alone, the air barely moving."
+steps = [{ label = "Lip trill", set = { brass_solo = 1 } }]
 
 [[clip]]
 id = "glide"

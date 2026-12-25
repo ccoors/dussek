@@ -12,7 +12,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "albums", "demos"))
-from compose import Piece  # noqa: E402
+from compose import Piece, pitch  # noqa: E402
 
 OUT = os.path.join(HERE, "midi")
 MOD = 1  # the mod wheel: the clavichord's Bebung
@@ -158,6 +158,20 @@ def feature_piano(pedal=True, sostenuto=False):
     return p
 
 
+def feature_silent_keys(chords=True):
+    """I-IV-V-I in C (13 s): two short bass octaves a bar and a rest. With `chords`, each bar's chord pressed before
+    them at velocity 5, under the clip's Silent keys threshold: its strings ring in the rests, never struck."""
+    p = Piece("Feature silent keys", 76, seed=15)
+    for bar, (bass, chord) in enumerate((("C2+C3", "C4+E4+G4+C5"), ("F1+F2", "F3+C4+F4+A4"),
+                                         ("G1+G2", "G3+D4+G4+B4"), ("C2+C3", "C4+E4+G4+C5"))):
+        t = 4 * bar
+        if chords:
+            for n in chord.split("+"):
+                p.note(t, 3.8, pitch(n), 5, jitter=False)
+        p.seq(t + 0.5, f"{bass}:.5 {bass}:.5", 108, legato=0.5)
+    return p
+
+
 def feature_chords():
     """I–IV–V–I in C, held (8 s): a temperament's beating against equal temperament."""
     p = Piece("Feature chords", 60, seed=10)
@@ -195,7 +209,7 @@ def feature_clavichord(bebung=True):
     return p
 
 
-# ---- Weidinger, the brass and the clarinet: one line each (a slur where the notes overlap, a tongued note where they do not), and the
+# ---- Weidinger, the brass and the reeds: one line each (a slur where the notes overlap, a tongued note where they do not), and the
 # features' short phrases
 
 SLUR, TONGUE = 1.06, 0.82
@@ -253,6 +267,29 @@ def clarinet():
     t = p.seq(t, "A4:1 D5:1.5 C5:.5 Bb4:.5 A4:.5 | G4:1 Bb4:1 A4:2 | F4:1 E4:.5 D4:.5 C#4:1 E4:1 | D4:3 r:1",
               lambda b: 66 + 2 * ((b - t) % 4), legato=SLUR)
     p.seq(t, "D4:.5 F4:.5 A4:.5 D5:.5 F5:.5 A5:.5 Bb5:.5 A5:.5 | F5:.5 D5:.5 A4:.5 F4:.5 D4:2_", 92, legato=TONGUE)
+    return p
+
+
+def alto_sax():
+    """A slow song in F minor: low and soft, then rising and swelling to its top, and down again to a soft end."""
+    p = Piece("Alto saxophone phrase", 72, seed=32)
+    t = p.seq(0, "C4:1 F4:1.5 G4:.5 Ab4:1 | G4:.5 F4:.5 C4:3 | Bb3:1 Db4:1 F4:1 Ab4:1 | G4:3 r:1", lambda b: 44 + 2 * b, legato=SLUR)
+    p.seq(t, "C5:1.5 Bb4:.5 Ab4:1 C5:1 | F5:2 Eb5:1 Db5:1 | C5:1 Ab4:.5 G4:.5 E4:1 G4:1 | F4:4_",
+          lambda b: 112 - 7 * abs(b - t - 4) if b - t > 4 else 84 + 7 * (b - t), legato=SLUR)
+    return p
+
+
+def feature_lip_trill():
+    """The trumpet's cadence (8 s): up to C5, held, D5 tapped over it, slowly and then faster, and home to B-flat."""
+    p = Piece("Feature lip trill", 60, seed=33)
+    t = p.seq(0, "F4:.4 Bb4:.4 D5:.4 F5:.8 Eb5:.4 D5:.4", 92, legato=SLUR)
+    held, now, turn = t, t + 0.6, 0.17
+    while now < held + 3.6:
+        p.note(now, turn, pitch("D5"), 90, jitter=False)
+        now += 2 * turn
+        turn = max(0.075, turn * 0.9)
+    p.note(held, now - held + 0.03, pitch("C5"), 90, jitter=False)
+    p.seq(now, "Bb4:2_", 88)
     return p
 
 
@@ -315,11 +352,12 @@ PHRASES = {
     "zither": zither, "vibraphone": vibraphone, "kalimba": kalimba,
     "f-piano": feature_piano, "f-piano-dry": lambda: feature_piano(pedal=False),
     "f-piano-sostenuto": lambda: feature_piano(sostenuto=True),
+    "f-silent-keys": feature_silent_keys, "f-silent-keys-bass": lambda: feature_silent_keys(chords=False),
     "f-chords": feature_chords, "f-mallets": feature_mallets, "f-harpsichord": feature_harpsichord,
     "f-clavichord": feature_clavichord, "f-clavichord-plain": lambda: feature_clavichord(bebung=False),
     "silence": silence,
     "trumpet": trumpet, "horn": horn, "tenor-trombone": tenor_trombone, "bass-trombone": bass_trombone, "tuba": tuba,
-    "clarinet": clarinet,
+    "clarinet": clarinet, "alto-sax": alto_sax, "f-lip-trill": feature_lip_trill,
     "f-brass": feature_brass, "f-brass-soft": lambda: feature_brass(40), "f-brass-loud": lambda: feature_brass(118),
     "f-brass-chords": feature_brass_chords, "f-glide": feature_glide, "f-brass-horn": feature_horn,
     "f-sad-trumpet": sad_trumpet,

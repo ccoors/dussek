@@ -97,7 +97,7 @@ mics() { # the Mic position menu's entry: player, close1
     case $1 in player) click 200 322 ;; close1) click 200 382 ;; esac
     xdotool mousemove --window "$win" "$((880 * scale))" "$((590 * scale))"; sleep 0.8 # no tooltip in the picture
 }
-for inst in trumpet horn tenor_trombone bass_trombone tuba clarinet; do
+for inst in trumpet horn tenor_trombone bass_trombone tuba clarinet alto_sax; do
     start "$inst" weidinger
     wtab sound; mics player; shot "weidinger-$inst"
     # its card's picture: the two drawings (from above, from the front), the bell as held
@@ -110,7 +110,7 @@ wtab sound; mics close1; shot weidinger-mics
 
 # each one a picture, not an empty window
 for f in grand-sound grand-felt grand-mics grand-visualization vibraphone weidinger-trumpet weidinger-horn \
-         weidinger-tenor_trombone weidinger-bass_trombone weidinger-tuba weidinger-clarinet weidinger-player weidinger-mics; do
+         weidinger-tenor_trombone weidinger-bass_trombone weidinger-tuba weidinger-clarinet weidinger-alto_sax weidinger-player weidinger-mics; do
     sd=$(identify -format '%[fx:standard_deviation]' "$out/$f.png")
     awk -v s="$sd" 'BEGIN { exit !(s > 0.02) }' || { echo "screenshots.sh: $f.png is (nearly) uniform" >&2; exit 1; }
 done

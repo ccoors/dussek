@@ -16,7 +16,7 @@ chromium --headless --window-size=1280,640 --screenshot=docs/social-preview.png 
 
 - `clips.toml`: every clip, by section (the menu groups' demos, the original pieces, the real
   performances, the features), and by page: Dussek's (index.html) or Weidinger's (weidinger.html: a demo
-  per instrument (the brass and the clarinet), the brass album's three mixes from `albums/brass/mix.py`, rendered when missing,
+  per instrument (the brass and the reeds), the brass album's three mixes from `albums/brass/mix.py`, rendered when missing,
   its features); its comments say each key. A Weidinger demo's card is a screenshot of its bell
   (`screenshots.sh`), not a Visualization still (`--video` refuses a bell). A clip names plugin controls by symbol:
   `plugin/build/settings_line` (`just plugin`) turns them into the plugin's own Copy CLI line.

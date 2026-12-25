@@ -40,7 +40,7 @@ ITCH = "https://ccoors.itch.io/dussek"  # the same files, for the itch app (pack
 DESCRIPTION = ("A free piano, harpsichord, harp and percussion instrument: every note simulated, none recorded. "
                "LV2, CLAP, VST3 and a standalone.")
 DOCS = f"{GITHUB}/tree/main/docs"
-WEIDINGER = ("Weidinger, Dussek's second plugin: trumpet, horn, tenor and bass trombone, tuba and clarinet, "
+WEIDINGER = ("Weidinger, Dussek's second plugin: trumpet, horn, tenor and bass trombone, tuba, clarinet and alto saxophone, "
              "physically modeled and played as lines. A preview, in the same download.")
 BRASS_SHOTS = [("weidinger-player", "The tenor trombone's Player tab: the virtual player, the air, the glide on the slide"),
                ("weidinger-mics", "The horn's bell from above and from the front, held back and to the right; the microphones at Close 1, on its axis"),
@@ -149,7 +149,7 @@ def llms_txt(v):
               f"- [itch.io]({ITCH}): the same files, for the itch app's updates", "",
               "## Docs", "",
               f"- [Website]({SITE}): demos of every kind of instrument, the features, screenshots",
-              f"- [Weidinger]({SITE}weidinger.html): the winds' plugin (trumpet, horn, trombones, tuba, clarinet), a preview in the same download",
+              f"- [Weidinger]({SITE}weidinger.html): the winds' plugin (trumpet, horn, trombones, tuba, clarinet, alto saxophone), a preview in the same download",
               f"- [README]({GITHUB}#readme): what it is, how to install and build it",
               f"- [Quick start]({GITHUB}/blob/main/docs/quick-start.md): the first notes in a host or the standalone",
               f"- [The plugin]({GITHUB}/blob/main/docs/plugin.md): every control",
@@ -281,7 +281,7 @@ def index(clips, groups, ver):
   <div class="download-words">
     <h2 id="download-title">Download<br>Dussek</h2>
     <p>Version {v}, free: the standalone, LV2, CLAP and VST3, and every instrument; <a href="weidinger.html">Weidinger</a>,
-    the brass and the clarinet, in the same files (a preview). Where a host offers LV2 or CLAP, prefer them to the VST3. <a href="{GITHUB}/releases/tag/v{v}">The release notes</a>; the same files
+    the brass, a clarinet and an alto saxophone, in the same files (a preview). Where a host offers LV2 or CLAP, prefer them to the VST3. <a href="{GITHUB}/releases/tag/v{v}">The release notes</a>; the same files
     <a href="{ITCH}">on itch.io</a>.</p>
   </div>
   <form class="installer" data-ui action="{GITHUB}/releases/download/v{v}/{assets[0][2]}" method="get">
@@ -342,7 +342,7 @@ def weidinger(clips, ver):
   {header("", "Weidinger")}
   <div class="hero-fields">
     <h1 id="title" class="hero-title"><span class="visually-hidden">Weidinger: </span><span class="hero-copy hero-copy-top" aria-hidden="true">Blown,<br>not sampled</span><span class="hero-copy hero-copy-bottom">Blown,<br>not sampled</span></h1>
-    <p class="hero-lead">Weidinger is Dussek's winds: trumpet, horn, trombones, tuba and clarinet, the lips or the reed
+    <p class="hero-lead">Weidinger is Dussek's winds: trumpet, horn, trombones, tuba, clarinet and alto saxophone, the lips or the reed
     and the air simulated as you play, a virtual player shaping each line. A preview, in Dussek's download.</p>
   </div>
 </section>'''
