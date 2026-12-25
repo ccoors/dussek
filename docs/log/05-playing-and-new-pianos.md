@@ -5093,3 +5093,26 @@ changes together, the mean load of one held note 0.9 → 0.6 %, of 8-note chords
 densest pedalled passage 11.9 → 11.2 %. The worst ff strike (3 buffers with the contact) 288 → 246 µs.
 Renders of Grand A, the harpsichord, the vibraphone and the trumpet, the room on and off and with the
 prepared harmonic, are bit for bit as before.
+
+<a id="step-272"></a>
+## 272. The strike's peak
+
+A strike's cost comes in one buffer: the contact's sub-steps, then its amplitudes into the modes. Three
+parts of it are now computed once or ahead (contributed by @datyoma, pull request 12):
+
+- *The contact.* The string's displacement at the strike point is summed as the partials step, not again
+  before the next force. The poles its amplitudes are read with are the note's, computed at its
+  compile (with sub-steps, at the strike's start).
+- *The modes.* The amplitudes are computed once per string and partial into a buffer; they were
+  computed again for every string's mode and both polarizations. A strike's starting phase per mode
+  is stored, and the pruning compares squares.
+- *The buff.* The modes with the pads on are computed at the build; a switch swaps them in.
+
+A contact taken over in the middle of a strike by a retuned engine steps on with the new note's
+coefficients, so its amplitudes are read with the new note's poles as well (the old note's put Grand A
+up to 0.44 dB off; `voice.rs`, `a_contact_taken_over_by_a_retuned_note_reads_its_poles`).
+
+Renders are bit for bit as before: every instrument, the preparations on Grand A, the buff and the lute
+on the harpsichords, and retunes under the hammer. The contributor's measurement (Grand A, 64 frames, a
+Ryzen 7 4800U): the largest buffer of 8-note mf chords 64 → 27 % of its time, of the densest pedalled
+passage 54 → 37 %; the mean load unchanged.
