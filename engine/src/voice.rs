@@ -329,7 +329,7 @@ impl Contact {
 
     /// Take over the contact of the same strings with another number of partials (the
     /// ones beyond this note's count are dropped, missing ones start at rest).
-    fn copy_from(&mut self, o: &Contact) {
+    fn copy_from(&mut self, o: &Contact, c: &ContactCoeffs) {
         self.live = o.live;
         self.impact = o.impact;
         self.hardness = o.hardness;
@@ -370,6 +370,11 @@ impl Contact {
             self.gain[i * k..i * k + m].copy_from_slice(&o.gain[i * ko..i * ko + m]);
             self.z[i * k..i * k + m].copy_from_slice(&o.z[i * ko..i * ko + m]);
             self.back[i * k..i * k + m].copy_from_slice(&o.back[i * ko..i * ko + m]);
+        }
+        if self.sub == 1 {
+            // from here on it steps with this note's coefficients: its poles too (a retune)
+            self.z.copy_from_slice(&c.z);
+            self.back.fill(Complex64::new(1.0, 0.0));
         }
     }
 
@@ -590,7 +595,7 @@ impl Modes {
             }
         }
         let has_buff = !note.buff_sigma.is_empty();
-        let mut m = Modes::with_poles(lam, lam_d, has_buff, dt, block);
+        let mut m = Modes::with_poles(lam, lam_d, dt, block);
         m.n_base = n_base;
         m.copies = splits.iter().map(|&(j, _, r)| (j, r)).collect();
         m.split_r = split_r;
@@ -647,11 +652,11 @@ impl Modes {
                 }
             }
         }
-        (Modes::with_poles(lam, lam_d, false, dt, block), harm)
+        (Modes::with_poles(lam, lam_d, dt, block), harm)
     }
 
     /// A bank of modes with these λ (damper lifted, resting); no false beats.
-    fn with_poles(lam: Vec<Complex64>, lam_d: Vec<Complex64>, _has_buff: bool, dt: f64, block: usize) -> Self {
+    fn with_poles(lam: Vec<Complex64>, lam_d: Vec<Complex64>, dt: f64, block: usize) -> Self {
         let n_ids = lam.len();
         let pole32 = |l: &[Complex64]| -> Vec<(f32, f32)> {
             l.iter()
@@ -875,7 +880,7 @@ impl Modes {
     /// ∓σ_buff of its partial and its poles follow; running modes go on from their state.
     /// Allocation-free: the buffed state is precomputed, so a switch swaps the banks; off
     /// restores the unbuffed state exactly.
-    fn set_buff(&mut self, on: bool, _sigma: &[f64], _s: usize) {
+    fn set_buff(&mut self, on: bool) {
         if on == self.buff || self.buff_lam[0].is_empty() {
             return;
         }
@@ -1308,7 +1313,7 @@ impl Voice {
         self.vert.set_detune(old.vert.detune);
         self.horiz.set_detune(old.horiz.detune);
         for (c, o) in self.contacts.iter_mut().zip(&old.contacts) {
-            c.copy_from(o);
+            c.copy_from(o, &self.coeffs);
         }
         self.impact_next = old.impact_next;
         self.impact_lp = old.impact_lp;
@@ -1369,8 +1374,8 @@ impl Voice {
         if on == self.buff {
             return;
         }
-        self.vert.set_buff(on, &note.buff_sigma, note.s);
-        self.horiz.set_buff(on, &note.buff_sigma, note.s);
+        self.vert.set_buff(on);
+        self.horiz.set_buff(on);
         self.buff = on;
     }
 
@@ -2000,6 +2005,29 @@ mod tests {
         let dt = 1.0 / 48000.0;
         let plain = contact_ratio(&note, note.k, 5.0, 1.0, note.felt_p, dt);
         assert!(contact_ratio(&cored, cored.k, 5.0, 1.0, cored.felt_p, dt) > plain);
+    }
+
+    /// A contact handed to a retuned note goes on with that note's coefficients, and its amplitudes are
+    /// read with that note's poles: handed over before its first step, it is one started there.
+    #[test]
+    fn a_contact_taken_over_by_a_retuned_note_reads_its_poles() {
+        let Ok(inst) = crate::Instrument::load(concat!(env!("CARGO_MANIFEST_DIR"), "/../instruments/grand_a")) else { return };
+        let old = &inst.notes[39];
+        let mut new = old.clone();
+        new.phys.w.iter_mut().for_each(|w| *w *= 466.0 / 440.0);
+        let coeffs = |n: &Note| ContactCoeffs::new(n, 48000.0, inst.reference_sr, inst.contact_max_s, inst.contact_separation_s);
+        let (co, cn) = (coeffs(old), coeffs(&new));
+        let (mut from, mut taken, mut own) = (Contact::new(old), Contact::new(&new), Contact::new(&new));
+        from.start(old, &co, old.k, 1.0, 1.0, 0.0);
+        own.start(&new, &cn, new.k, 1.0, 1.0, 0.0);
+        assert!(from.sub == 1 && own.sub == 1, "a contact without sub-steps");
+        taken.copy_from(&from, &cn);
+        for _ in 0..20 {
+            assert_eq!(taken.step(&new, &cn, new.k), own.step(&new, &cn, new.k));
+        }
+        for idx in 0..new.s * new.k {
+            assert_eq!(taken.amplitude(idx), own.amplitude(idx), "mode {idx}");
+        }
     }
 
     /// Strike `v1`, then `v2` `gap` samples later (re-strike `on` or off); per sample the output
