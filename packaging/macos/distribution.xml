@@ -41,7 +41,7 @@
         <pkg-ref id="de.ccoors.dussek.instruments"/>
         <pkg-ref id="de.ccoors.dussek.notices"/>
     </choice>
-    <choice id="weidinger" title="Weidinger (a preview)" description="The winds: trumpet, horn, tenor and bass trombone, tuba and clarinet, physically modeled from the same sources. Its instruments go beside Dussek's.">
+    <choice id="weidinger" title="Weidinger (a preview)" description="The winds: trumpet, horn, tenor and bass trombone, tuba, clarinet and alto saxophone, physically modeled from the same sources. Its instruments go beside Dussek's.">
         <pkg-ref id="de.ccoors.dussek.brass"/>
     </choice>
     <choice id="weidinger-app" title="Weidinger's standalone" description="Weidinger in Applications.">

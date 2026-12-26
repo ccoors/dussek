@@ -2,9 +2,9 @@
 Type=Application
 Name=Weidinger
 GenericName=Wind instruments
-Comment=Physically modeled winds: trumpet, trombones, horn, tuba and clarinet (a preview)
+Comment=Physically modeled winds: trumpet, trombones, horn, tuba, clarinet and alto saxophone (a preview)
 Exec=weidinger
 Icon=weidinger
 Terminal=false
 Categories=AudioVideo;Audio;Midi;
-Keywords=trumpet;trombone;horn;tuba;clarinet;brass;woodwind;synthesizer;music;
+Keywords=trumpet;trombone;horn;tuba;clarinet;saxophone;brass;woodwind;synthesizer;music;

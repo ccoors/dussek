@@ -23,8 +23,8 @@ files to copy by hand (their \`README.txt\` says where). If you tried a test bui
 bundles you copied by hand first (\`dussek.lv2\`, \`.clap\`, \`.vst3\`, \`.component\` in \`%APPDATA%\\LV2\` or
 \`~/Library/Audio/Plug-Ins\`): hosts prefer them to the installed ones.
 
-**Weidinger**, the winds (trumpet, horn, tenor and bass trombone, tuba, clarinet), comes in the same files as a
-preview: its own standalone and plugins, physically modeled from the same sources. The installers
+**Weidinger**, the winds (trumpet, horn, tenor and bass trombone, tuba, clarinet, alto saxophone), comes in the
+same files as a preview: its own standalone and plugins, physically modeled from the same sources. The installers
 offer it as a component that can be left out; its sound and controls may still change.
 
 **Tested** on Linux, Windows and macOS (the standalone, LV2, CLAP and VST3; on macOS the

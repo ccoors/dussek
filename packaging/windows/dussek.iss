@@ -53,7 +53,7 @@ Name: "standalone"; Description: "The standalone (in the Start menu)"; Types: fu
 Name: "lv2"; Description: "LV2 plugin"; Types: full custom
 Name: "clap"; Description: "CLAP plugin"; Types: full custom
 Name: "vst3"; Description: "VST3 plugin (where a host offers LV2 or CLAP, prefer them)"; Types: full custom
-Name: "weidinger"; Description: "Weidinger, the winds (a preview): trumpet, horn, trombones, tuba, clarinet, in the formats chosen above"; Types: full custom
+Name: "weidinger"; Description: "Weidinger, the winds (a preview): trumpet, horn, trombones, tuba, clarinet, alto saxophone, in the formats chosen above"; Types: full custom
 
 [InstallDelete]
 ; what an earlier version installed: replaced whole
