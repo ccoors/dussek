@@ -61,6 +61,9 @@ struct RawPose {
     azimuth: f64,
     elevation: f64,
     ears: [f64; 3],
+    /// what is drawn behind the bell (optional: `BellShape::from_name`)
+    #[serde(default)]
+    shape: Option<String>,
 }
 
 fn pose_of(raw: Option<&RawPose>, radius: f64) -> crate::mic::BellPose {
@@ -70,6 +73,7 @@ fn pose_of(raw: Option<&RawPose>, radius: f64) -> crate::mic::BellPose {
         elevation: p.elevation.round() as i16,
         ears: p.ears.map(|x| (x * 100.0).round() as i16),
         radius_mm: d.radius_mm,
+        shape: p.shape.as_deref().map_or(d.shape, crate::mic::BellShape::from_name),
     });
     pose.radius_mm = (radius * 1000.0).round().clamp(1.0, 2000.0) as u16;
     pose

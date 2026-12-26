@@ -5209,3 +5209,20 @@ barely speaks. A pp pressure farther from the threshold would mend both and take
 
 The clarinet's E5 (key 76) has the same fault milder, 6 dB, and is left as accepted by ear. The alto's top note was
 written A-flat 5; the fitted range ends at MIDI 79, G5.
+
+<a id="step-277"></a>
+## 277. The alto drawn as a saxophone, its bell up
+
+The microphones' views drew every wind as a trumpet's flare on a straight tube, scaled and turned, and the alto's pose was
+the clarinet's: 45 degrees down. An alto's bell comes back up beside its body and opens up and forward.
+
+`[pose] shape = "saxophone"` (optional in the export; without it the tube) draws the parts at an alto's sizes: the body, the
+bow, the bell, the neck and the mouthpiece, in the upright plane through the bell's axis (`mic::saxophone_outlines`). The parts
+overlap, the nearest last, so the outline from above splits at NaN points as the front's did, and both arrays hold 96
+points (24 and 32 before). The shape is the drawing's alone. The other winds are drawn as before (the horn's picture is
+the same to the pixel).
+
+The pose is now 60 degrees up, 30 to the player's left, the ears 0.12 m right of the bell's mouth, 0.31 behind and 0.44 over it: 10 cm
+behind the drawn mouthpiece. How an alto is held, not measured. In a phrase (`site/midi/alto-sax.mid`, new against old, left / right):
+Recording, Close 1 and Close 2 unchanged; at Player +3.4 / +2.6 dB at 1 to 2 kHz, +5.7 / +4.6 at 2 to 4 and +7.3 / +5.2 at 4 to 8, the
+bell now opening toward the ears; at Audience -0.6 / -0.5 dB at 2 to 4 kHz and -1.6 at 4 to 8.

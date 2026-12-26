@@ -2301,7 +2301,7 @@ static_assert(offsetof(PeTelemetryFrame, key) == 18880 && sizeof(PeTelemetryKey)
 static_assert(sizeof(PeDiag) == 48, "PeDiag layout");
 static_assert(sizeof(PeMicSetup) == 104, "PeMicSetup layout");
 static_assert(sizeof(PeTuning) == 272, "PeTuning layout");
-static_assert(sizeof(PeMicGeometry) == 1360, "PeMicGeometry layout");
+static_assert(sizeof(PeMicGeometry) == 3536, "PeMicGeometry layout");
 
 TEST(client_opens_by_token_and_controls_the_flag)
 {

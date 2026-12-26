@@ -70,7 +70,8 @@ they are farther than 5 m (Audience). The views draw the mute that plays in the 
 cup's cone and cup, a wah's bowl, its stem, a bucket over the rim, a plunger in front): a drawing, not the tables' shapes.
 
 Each bell points as it does when played (the export's `pose`): the trumpet and the trombones forward and a little down,
-the horn back and to the player's right, the tuba up and to the right. Player and Audience stay where the player is,
+the horn back and to the player's right, the tuba up and to the right, the alto saxophone up, forward and a little to the
+left. The alto is drawn whole, its body, neck and mouthpiece with the bell; the others as a bell and its tube. Player and Audience stay where the player is,
 Close 1 and Close 2 turn with the bell, so in front the horn and the tuba are darker and lean a little to the right, as
 they do in a hall. For production, Recording gives the close, centered sound: the direct sound alike in both channels, the
 bell's direction not applied (Room at 0 leaves it dry, to pan and give a room in the mix).
@@ -137,6 +138,9 @@ Each key's dynamics carry a lip (the rest opening's share left open, 0.4 to 1.8 
 pp takes the tight lips from A3 up, the bottom the loosest, and no key's lip closes as its dynamics rise. Velocity (and the Air)
 moves the lip with the breath, so a soft note is quieter and darker than a loud one, as in the recordings; on the reed's own
 pressure alone the alto's every dynamics had one timbre.
+
+**Microphones.** The same positions as the brass, the bell 60 degrees up and 30 to the player's left, the player's ears 44 cm over it
+(the export's `pose`: how an alto is held, not measured). At Player it opens toward the ears, so it is brighter there than in front.
 
 **Playing.** As the clarinet: the reed starts at the key, slurs glide, no growl, flutter or mute, and the virtual player makes no
 vibrato. Measured in `midi2wav` (the room off; velocity 1, 64 and 110 for pp, mf and ff) on all 28 keys against the

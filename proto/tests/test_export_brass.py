@@ -95,8 +95,11 @@ def test_a_pose_is_checked():
     spec.loader.exec_module(m)
     assert m.pose({}) is None
     assert m.pose({"azimuth": 60, "elevation": 75, "ears": [-0.2, 0, -0.4]}) == {"azimuth": 60.0, "elevation": 75.0, "ears": [-0.2, 0.0, -0.4]}
+    held = {"azimuth": -30, "elevation": 60, "ears": [0.1, -0.3, 0.4]}
+    assert m.pose({**held, "shape": "saxophone"})["shape"] == "saxophone" and "shape" not in m.pose(held)
     for bad in ({"azimuth": 60, "elevation": 75}, {"azimuth": 60, "elevation": 75, "ears": [0, 0]},
-                {"azimuth": 60, "elevation": 95, "ears": [0, 0, 0]}, {"azimuth": 0, "elevation": 0, "ears": [0, 0, 0], "x": 1}):
+                {"azimuth": 60, "elevation": 95, "ears": [0, 0, 0]}, {"azimuth": 0, "elevation": 0, "ears": [0, 0, 0], "x": 1},
+                {**held, "shape": "kazoo"}):
         with pytest.raises(ValueError):
             m.pose(bad)
 

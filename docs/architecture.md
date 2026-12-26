@@ -241,7 +241,7 @@ grands' loudness) [243]. The strings idle. The players read one table of noise e
 place, made once per instrument. `proto/brass/port_check.py` holds the players to `live.py` on Python's random numbers (-122 to -136 dB) and
 on their own (octave bands, holding counts). The microphone body is the bell as played (`mic::BellPose`, from the project's `[pose]`: the
 axis's azimuth and elevation, the player's ears from the mouth): Player and Audience stay with the player, the close positions turn with
-the bell, and the drawing is the bell's solid of revolution seen from above and from the front. The Mute's value names a kind
+the bell, and the drawing is the bell's solid of revolution seen from above and from the front, with a saxophone's body where the pose's `shape` says so [277]. The Mute's value names a kind
 (`brass::family::MUTE_KINDS`), so a switch keeps a wah a wah; the reported latency adds the resampler's half and the fifo's mean hold
 at a rate not 44.1 kHz [238]. A reed (an export with `exciter: "reed"`; `proto/brass/reed.py`, `reed_fit.py`, steps `reed_*` in the chain) takes the
 same engine with another exciter: the mouth's pressure closes a mass on a spring (`reed_hz`, `reed_q`, `reed_k`) against the lay, in a

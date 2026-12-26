@@ -39,6 +39,24 @@ void drawAim(NanoVG& vg, const PeMicGeometry& g, View v, const ViewTransform& t,
     vg.fillColor(theme::accent); vg.fill();
 }
 
+/// the instrument's outline in world coordinates: closed polygons split at NaN points, a later one over an earlier
+void polygonsWorld(NanoVG& vg, const ViewTransform& t, const double (*pts)[2], uint32_t n)
+{
+    bool open = false;
+    for (uint32_t i = 0; i <= n; ++i) {
+        if (i == n || !std::isfinite(pts[i][0])) {
+            if (open) {
+                vg.closePath(); vg.fillColor(theme::wood); vg.fill();
+                vg.strokeColor(theme::woodEdge); vg.strokeWidth(1); vg.stroke();
+            }
+            open = false;
+            continue;
+        }
+        const Point2 q = t.toScreen(pts[i][0], pts[i][1]);
+        if (!open) { vg.beginPath(); vg.moveTo(q.x, q.y); open = true; } else vg.lineTo(q.x, q.y);
+    }
+}
+
 /// a closed outline in world coordinates, filled as the keys (a mute in the bell)
 void outlineWorld(NanoVG& vg, const ViewTransform& t, const double (*pts)[2], uint32_t n)
 {
@@ -71,14 +89,7 @@ void drawMicView(NanoVG& vg, const PeMicGeometry& g, View v, const Rect& r, cons
             vg.beginPath(); vg.moveTo(r.x, a.y); vg.lineTo(r.x + r.w, a.y);
             vg.strokeColor(theme::woodEdge); vg.strokeWidth(3); vg.stroke();
         }
-        vg.beginPath();
-        for (uint32_t i = 0; i < g.case_top_count; ++i) {
-            const Point2 p = t.toScreen(g.case_top[i][0], g.case_top[i][1]);
-            i == 0 ? vg.moveTo(p.x, p.y) : vg.lineTo(p.x, p.y);
-        }
-        vg.closePath();
-        vg.fillColor(theme::wood); vg.fill();
-        vg.strokeColor(theme::woodEdge); vg.strokeWidth(1); vg.stroke();
+        polygonsWorld(vg, t, g.case_top, g.case_top_count);
         if (std::isfinite(g.keys_top[0])) {
             vg.beginPath(); rectWorld(vg, t, g.keys_top); vg.fillColor(theme::keys); vg.fill();
         }
@@ -95,21 +106,8 @@ void drawMicView(NanoVG& vg, const PeMicGeometry& g, View v, const Rect& r, cons
         const Point2 f = t.toScreen(0, g.floor_z);
         vg.beginPath(); vg.moveTo(r.x, f.y); vg.lineTo(r.x + r.w, f.y);
         vg.strokeColor(theme::line); vg.strokeWidth(1); vg.stroke();
-        if (g.outline_front_count > 0) { // the harp from the side: its polygons, split at NaN points
-            bool open = false;
-            for (uint32_t i = 0; i <= g.outline_front_count && i <= 32; ++i) {
-                const bool end = i == g.outline_front_count || i == 32 || !std::isfinite(g.outline_front[i][0]);
-                if (end) {
-                    if (open) {
-                        vg.closePath(); vg.fillColor(theme::wood); vg.fill();
-                        vg.strokeColor(theme::woodEdge); vg.strokeWidth(1); vg.stroke();
-                    }
-                    open = false;
-                    continue;
-                }
-                const Point2 q = t.toScreen(g.outline_front[i][0], g.outline_front[i][1]);
-                if (!open) { vg.beginPath(); vg.moveTo(q.x, q.y); open = true; } else vg.lineTo(q.x, q.y);
-            }
+        if (g.outline_front_count > 0) {
+            polygonsWorld(vg, t, g.outline_front, g.outline_front_count);
         } else {
             vg.beginPath(); rectWorld(vg, t, g.case_front); vg.fillColor(theme::wood); vg.fill();
             vg.strokeColor(theme::woodEdge); vg.stroke();

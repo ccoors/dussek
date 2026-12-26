@@ -208,7 +208,7 @@ typedef struct PeMicGeometry {
     double spacing_max;
     uint32_t height_drag;    /* 1: the distance is a height (dragged in the front view) */
     uint32_t case_top_count;
-    double case_top[24][2];  /* outline from above (x, y), closed */
+    double case_top[96][2];  /* outline from above (x, y), closed polygons split by a NaN point */
     double keys_top[4];      /* x0, y0, x1, y1 */
     double case_front[4];    /* x0, z0, x1, z1 */
     double keys_front[4];    /* harp: NaN (none) */
@@ -218,18 +218,20 @@ typedef struct PeMicGeometry {
     double markers[5][2];    /* each position's pair center from above at its default distance; [0]: NaN */
     uint32_t front_axis;     /* the second view's horizontal axis: 0 x (from the front), 1 y (from the side: the harp) */
     uint32_t outline_front_count; /* 0: draw case_front; else the outline (a, z), polygons split by a NaN point */
-    double outline_front[32][2];
+    double outline_front[96][2];
     uint32_t custom;         /* 1: the free pair (position 5) */
     double pattern[2];
     double yaw[2];
     double pitch[2];
 } PeMicGeometry;
 /* where a bell points and where its player's ears are: degrees from the player's front toward the right and above
- * level, cm from the bell's mouth (x right, y front, z up), the bell's radius in mm */
+ * level, cm from the bell's mouth (x right, y front, z up), the bell's radius in mm, what is drawn
+ * behind it (0 a tube, 1 a saxophone) */
 typedef struct PeBellPose {
     int32_t azimuth, elevation;
     int32_t ears_cm[3];
     uint32_t radius_mm;
+    uint32_t shape;
 } PeBellPose;
 
 /* stateless, any thread: the drawing and the pair where the engine puts it.

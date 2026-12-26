@@ -46,7 +46,7 @@ ViewTransform fitView(const PeMicGeometry& g, View v, const Rect& r)
                 box.add(g.markers[i][0], g.markers[i][1]);
     } else {
         if (g.outline_front_count > 0) {
-            for (uint32_t i = 0; i < g.outline_front_count && i < 32; ++i)
+            for (uint32_t i = 0; i < g.outline_front_count; ++i)
                 box.add(g.outline_front[i][0], g.outline_front[i][1]);
         } else {
             box.add(g.case_front[0], g.case_front[1]);

@@ -11,7 +11,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use crate::felt::{FeltEdit, FeltKeys, KeyFelt};
 use crate::instrument::{Dynamics, FeltLeveling};
 use crate::{Engine, Event, Instrument, Params, RadiationCache, Tuning, Wear};
-use crate::mic::{Body, MicPosition};
+use crate::mic::{Body, FRONT_POINTS, MicPosition, TOP_POINTS};
 use crate::telemetry::{self, Frame, Region};
 use crate::velocity::{MAX_POINTS, VelocityCurve};
 
@@ -1227,7 +1227,7 @@ pub struct PeMicGeometry {
     pub spacing_max: f64,
     pub height_drag: u32,
     pub case_top_count: u32,
-    pub case_top: [[f64; 2]; 24],
+    pub case_top: [[f64; 2]; TOP_POINTS],
     pub keys_top: [f64; 4],
     pub case_front: [f64; 4],
     pub keys_front: [f64; 4],
@@ -1239,7 +1239,7 @@ pub struct PeMicGeometry {
     pub front_axis: u32,
     /// the second view's outline (a, z) in polygons separated by NaN points; 0: case_front
     pub outline_front_count: u32,
-    pub outline_front: [[f64; 2]; 32],
+    pub outline_front: [[f64; 2]; FRONT_POINTS],
     /// 1: the free pair (position 5)
     pub custom: u32,
     pub pattern: [f64; 2],
@@ -1333,11 +1333,11 @@ pub unsafe extern "C" fn pe_mic_geometry(
     });
     let setup = custom_setup.or_else(|| b.preset_setup(pos, spacing, distance, lid));
     let d = b.drawing(custom_setup.map_or_else(|| b.wall_of(pos), |s| s.wall), lid);
-    let mut case_top = [[0.0; 2]; 24];
+    let mut case_top = [[0.0; 2]; TOP_POINTS];
     for (dst, src) in case_top.iter_mut().zip(&d.case_top) {
         *dst = *src;
     }
-    let mut outline_front = [[0.0; 2]; 32];
+    let mut outline_front = [[0.0; 2]; FRONT_POINTS];
     for (dst, src) in outline_front.iter_mut().zip(&d.outline_front) {
         *dst = *src;
     }
@@ -1359,7 +1359,7 @@ pub unsafe extern "C" fn pe_mic_geometry(
         ),
         spacing_max: p.map_or(f64::NAN, |p| p.spacing_max),
         height_drag: p.is_some_and(|p| p.height) as u32,
-        case_top_count: d.case_top.len().min(24) as u32,
+        case_top_count: d.case_top.len().min(TOP_POINTS) as u32,
         case_top,
         keys_top: d.keys_top,
         case_front: d.case_front,
@@ -1369,7 +1369,7 @@ pub unsafe extern "C" fn pe_mic_geometry(
         wall_y: d.wall_y.unwrap_or(f64::NAN),
         markers: d.markers,
         front_axis: d.front_axis as u32,
-        outline_front_count: d.outline_front.len().min(32) as u32,
+        outline_front_count: d.outline_front.len().min(FRONT_POINTS) as u32,
         outline_front,
         custom: custom_setup.is_some() as u32,
         pattern: setup.map_or([0.0; 2], |s| [s.mics[0].pattern, s.mics[1].pattern]),
@@ -1695,7 +1695,8 @@ pub struct PeInstrumentInfo {
 }
 
 /// Where a bell points and where its player's ears are (`mic::BellPose`): degrees from the player's front toward the right
-/// and above level, cm from the bell's mouth (x right, y front, z up), the bell's radius in mm.
+/// and above level, cm from the bell's mouth (x right, y front, z up), the bell's radius in mm, what is
+/// drawn behind it (0 a tube, 1 a saxophone).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PeBellPose {
@@ -1703,16 +1704,23 @@ pub struct PeBellPose {
     pub elevation: i32,
     pub ears_cm: [i32; 3],
     pub radius_mm: u32,
+    pub shape: u32,
 }
 
 impl PeBellPose {
     fn from_engine(p: crate::mic::BellPose) -> Self {
-        PeBellPose { azimuth: p.azimuth.into(), elevation: p.elevation.into(), ears_cm: p.ears.map(i32::from), radius_mm: p.radius_mm.into() }
+        PeBellPose { azimuth: p.azimuth.into(), elevation: p.elevation.into(), ears_cm: p.ears.map(i32::from), radius_mm: p.radius_mm.into(), shape: p.shape as u32 }
     }
 
     fn to_engine(&self) -> crate::mic::BellPose {
         let c = |x: i32| x.clamp(i16::MIN.into(), i16::MAX.into()) as i16;
-        crate::mic::BellPose { azimuth: c(self.azimuth), elevation: c(self.elevation), ears: self.ears_cm.map(c), radius_mm: self.radius_mm.clamp(1, 2000) as u16 }
+        crate::mic::BellPose {
+            azimuth: c(self.azimuth),
+            elevation: c(self.elevation),
+            ears: self.ears_cm.map(c),
+            radius_mm: self.radius_mm.clamp(1, 2000) as u16,
+            shape: if self.shape == 1 { crate::mic::BellShape::Saxophone } else { crate::mic::BellShape::Tube },
+        }
     }
 }
 
@@ -2361,7 +2369,7 @@ mod tests {
     fn mic_setup_sizes_are_the_abi() {
         assert_eq!(std::mem::size_of::<PeMicSetup>(), 13 * 8);
         assert_eq!(std::mem::size_of::<PeTuning>(), 272, "PeTuning");
-        assert_eq!(std::mem::size_of::<PeMicGeometry>(), 1360, "PeMicGeometry");
+        assert_eq!(std::mem::size_of::<PeMicGeometry>(), 3536, "PeMicGeometry");
     }
 
     /// a prepared region and an engine attached to it, telemetry left off (None: no export)

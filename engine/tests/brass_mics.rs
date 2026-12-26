@@ -1,6 +1,6 @@
 //! The microphones on a bell: `PE_BRASS_EXPORT` a scratch export (or a committed one), else these return early.
 use dussek::brass::bell;
-use dussek::mic::{BellPose, Body, MicPosition};
+use dussek::mic::{BellPose, BellShape, Body, FRONT_POINTS, MicPosition, TOP_POINTS};
 use dussek::{Engine, Event, Instrument, Mix, Tuning};
 use std::path::PathBuf;
 
@@ -206,9 +206,9 @@ fn the_audience_hears_the_bell_in_the_middle() {
 }
 
 /// A bell turned up and to the player's right, its player's ears under it and to the left (a tuba's).
-const UP: BellPose = BellPose { azimuth: 90, elevation: 75, ears: [-20, 0, -40], radius_mm: 220 };
+const UP: BellPose = BellPose { azimuth: 90, elevation: 75, ears: [-20, 0, -40], radius_mm: 220, ..BellPose::DEFAULT };
 /// A bell turned back and to the player's right, at the hip (a horn's).
-const BACK: BellPose = BellPose { azimuth: 135, elevation: -10, ears: [-30, 10, 35], radius_mm: 150 };
+const BACK: BellPose = BellPose { azimuth: 135, elevation: -10, ears: [-30, 10, 35], radius_mm: 150, ..BellPose::DEFAULT };
 
 fn center(p: &dussek::mic::Placement) -> [f64; 3] {
     [0, 1, 2].map(|i| 0.5 * (p.mics[0][i] + p.mics[1][i]))
@@ -267,6 +267,27 @@ fn the_drawing_shows_where_the_bell_points() {
 }
 
 #[test]
+fn a_saxophone_is_drawn_behind_its_bell() {
+    // the alto's pose: the mouthpiece over the bell and behind it, toward the player's ears; the body's foot under it;
+    // the sound's geometry is the pose's, whatever is drawn
+    let tube = BellPose { azimuth: -30, elevation: 60, ears: [12, -31, 44], radius_mm: 60, ..BellPose::DEFAULT };
+    let sax = BellPose { shape: BellShape::Saxophone, ..tube };
+    let d = Body::Bell(sax).drawing(0.0, 1.0);
+    assert!(d.case_top.len() <= TOP_POINTS && d.outline_front.len() <= FRONT_POINTS, "{} {}", d.case_top.len(), d.outline_front.len());
+    let parts = |pts: &[[f64; 2]]| pts.split(|p| p[0].is_nan()).filter(|p| p.len() >= 3).count();
+    assert_eq!((parts(&d.case_top), parts(&d.outline_front)), (6, 5));
+    let (w, h) = extent(&d.outline_front);
+    assert!((0.55..0.75).contains(&h) && w < 0.35, "from the front {w} wide, {h} high");
+    let mouthpiece = d.outline_front.rsplit(|p| p[0].is_nan()).next().unwrap();
+    let tip = mouthpiece.iter().fold([f64::MIN; 2], |t, p| if p[0] > t[0] { *p } else { t });
+    assert!((tip[0] - 0.12).abs() < 0.05 && (0.0..0.15).contains(&(0.44 - tip[1])), "the mouthpiece at {tip:?}");
+    for pos in [MicPosition::Player, MicPosition::Audience, MicPosition::Hammers, MicPosition::Tail] {
+        let at = |pose| Body::Bell(pose).placement(pos, 0.5, 0.0, 1.0).unwrap().mics;
+        assert_eq!(at(sax), at(tube));
+    }
+}
+
+#[test]
 fn a_bell_turned_up_is_darker_in_front() {
     let Some(mut inst) = load() else { return };
     let play = |inst: &Instrument| {
@@ -291,7 +312,7 @@ fn a_bell_turned_up_is_darker_in_front() {
 fn a_bell_seen_along_its_side_has_an_even_tube() {
     // a tuba's bell, up and turned a little: from the front its axis lies almost in the view, its rings
     // seen nearly edge-on; the tube between the mouth and the end is as wide as the profile, not a wave
-    let pose = BellPose { azimuth: 60, elevation: 75, ears: [-20, 0, -40], radius_mm: 220 };
+    let pose = BellPose { azimuth: 60, elevation: 75, ears: [-20, 0, -40], radius_mm: 220, ..BellPose::DEFAULT };
     let d = Body::Bell(pose).drawing(0.0, 1.0);
     let u = pose.axis();
     let l = (u[0] * u[0] + u[2] * u[2]).sqrt();

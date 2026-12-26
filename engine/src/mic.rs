@@ -857,12 +857,31 @@ pub struct BellPose {
     pub ears: [i16; 3],
     /// the bell's radius, mm (the drawing's; the beam reads the tables')
     pub radius_mm: u16,
+    /// what is drawn behind the bell (the drawing's alone)
+    pub shape: BellShape,
+}
+
+/// The instrument a bell belongs to, as drawn (an export's `pose.shape`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum BellShape {
+    /// the flare and a straight tube behind it: what an export without a shape shows
+    #[default]
+    Tube,
+    /// a saxophone: the body beside the bell, the bow under both, the neck and its mouthpiece
+    Saxophone,
+}
+
+impl BellShape {
+    /// By the export's name; an unknown one is the tube.
+    pub fn from_name(name: &str) -> Self {
+        if name == "saxophone" { BellShape::Saxophone } else { BellShape::Tube }
+    }
 }
 
 impl BellPose {
     /// Forward and held a little down, 14 degrees over a listener in front at the player's height (Audience as the ear
     /// judged it), the ears 45 cm behind it: what an export without a pose plays.
-    pub const DEFAULT: BellPose = BellPose { azimuth: 0, elevation: -14, ears: [15, -45, 0], radius_mm: 90 };
+    pub const DEFAULT: BellPose = BellPose { azimuth: 0, elevation: -14, ears: [15, -45, 0], radius_mm: 90, shape: BellShape::Tube };
 
     fn dirs(&self) -> ([f64; 3], [f64; 3], [f64; 3]) {
         let (az, el) = (f64::from(self.azimuth).to_radians(), f64::from(self.elevation).to_radians());
@@ -917,9 +936,111 @@ const MUTE_PROFILES: [&[(f64, f64)]; 7] = [
     &[(0.03, 0.0), (0.03, 0.08), (0.04, 0.076), (0.055, 0.052), (0.065, 0.022), (0.068, 0.0)],
 ];
 
-/// A bell from above (x, y) and from the front (x, z), each a closed outline (24 and 32 points).
+/// The most points of a drawing from above and of its second view (`PeMicGeometry`'s arrays).
+pub const TOP_POINTS: usize = 96;
+pub const FRONT_POINTS: usize = 96;
+
+/// A bell from above (x, y) and from the front (x, z): closed outlines, a saxophone's parts separated by NaN points.
 fn bell_outlines(pose: BellPose) -> (Vec<[f64; 2]>, Vec<[f64; 2]>) {
-    revolved_outlines(pose, &BELL_PROFILE)
+    match pose.shape {
+        BellShape::Tube => revolved_outlines(pose, &BELL_PROFILE),
+        BellShape::Saxophone => saxophone_outlines(pose),
+    }
+}
+
+/// A saxophone's bell as BELL_PROFILE's (an alto's, 6 cm in radius, at 9 cm).
+const SAX_BELL: [(f64, f64); 6] = [(0.0, 0.09), (-0.03, 0.072), (-0.09, 0.056), (-0.18, 0.049), (-0.33, 0.045), (-0.33, 0.0)];
+/// The body's lean from the bell's axis, degrees: the two diverge upward.
+const SAX_LEAN: f64 = 15.0;
+/// The bell's mouth in the plane of the body and the bell, m from the body's foot: (toward the bell, up the body). An alto's sizes, as below.
+const SAX_MOUTH: [f64; 2] = [0.15, 0.26];
+/// The parts in that plane: (toward the bell, up the body, the tube's radius).
+const SAX_BOW: [[f64; 3]; 5] = [[0.0, 0.03, 0.031], [0.014, -0.003, 0.031], [0.047, -0.016, 0.031], [0.080, 0.0, 0.031], [0.093, 0.047, 0.031]];
+const SAX_BODY: [[f64; 3]; 2] = [[0.0, 0.02, 0.031], [0.0, 0.50, 0.014]];
+const SAX_NECK: [[f64; 3]; 6] = [[0.0, 0.50, 0.011], [-0.002, 0.545, 0.011], [-0.018, 0.580, 0.010], [-0.045, 0.597, 0.010], [-0.080, 0.598, 0.009], [-0.120, 0.585, 0.008]];
+const SAX_MOUTHPIECE: [[f64; 3]; 2] = [[-0.115, 0.587, 0.013], [-0.185, 0.555, 0.007]];
+
+/// A saxophone from above and from the front, its bell where the pose has it and the body in the upright plane through
+/// the bell's axis. Its parts overlap, the nearest to the viewer last.
+fn saxophone_outlines(pose: BellPose) -> (Vec<[f64; 2]>, Vec<[f64; 2]>) {
+    let k = pose.radius() / 0.06;
+    let az = f64::from(pose.azimuth).to_radians();
+    let up = (f64::from(pose.elevation) + SAX_LEAN).to_radians();
+    let level = [az.sin(), az.cos(), 0.0];
+    let body = [level[0] * up.cos(), level[1] * up.cos(), up.sin()]; // up the body
+    let out = [level[0] * up.sin(), level[1] * up.sin(), -up.cos()]; // from the body toward the bell
+    let at = |p: [f64; 3], b: usize| {
+        let (f, v) = ((p[0] - SAX_MOUTH[0]) * k, (p[1] - SAX_MOUTH[1]) * k);
+        ([out[0] * f + body[0] * v, out[b] * f + body[b] * v], p[2] * k)
+    };
+    // a straight or barely bent part: the hull of its rings, taken as balls
+    let solid = |part: &[[f64; 3]], b: usize| {
+        let ring = |&p: &[f64; 3]| {
+            let (c, r) = at(p, b);
+            (0..10).map(move |i| {
+                let a = i as f64 * std::f64::consts::TAU / 10.0;
+                [c[0] + r * a.cos(), c[1] + r * a.sin()]
+            })
+        };
+        hull(part.iter().flat_map(ring).collect())
+    };
+    // a bent tube: its two sides
+    let tube = |part: &[[f64; 3]], b: usize| {
+        let mut line: Vec<([f64; 2], f64)> = Vec::new();
+        for &p in part {
+            let q = at(p, b);
+            if line.last().is_none_or(|l| (q.0[0] - l.0[0]).hypot(q.0[1] - l.0[1]) > 0.004 * k) {
+                line.push(q);
+            }
+        }
+        let side = |i: usize, s: f64| {
+            let (a, z) = (line[i.saturating_sub(1)].0, line[(i + 1).min(line.len() - 1)].0);
+            let l = (z[0] - a[0]).hypot(z[1] - a[1]).max(1e-9);
+            let (c, r) = line[i];
+            [c[0] - s * r * (z[1] - a[1]) / l, c[1] + s * r * (z[0] - a[0]) / l]
+        };
+        (0..line.len()).map(|i| side(i, 1.0)).chain((0..line.len()).rev().map(|i| side(i, -1.0))).collect::<Vec<_>>()
+    };
+    let (bell_top, bell_front) = revolved_outlines(pose, &SAX_BELL);
+    // the open mouth, seen from above
+    let (across, _, above) = pose.dirs();
+    let mouth: Vec<[f64; 2]> = (0..18)
+        .map(|i| {
+            let (s, c) = (i as f64 * std::f64::consts::TAU / 18.0).sin_cos();
+            [0, 1].map(|j| 0.9 * pose.radius() * (c * across[j] + s * above[j]))
+        })
+        .collect();
+    let join = |parts: Vec<Vec<[f64; 2]>>| parts.join(&[f64::NAN; 2]);
+    // the neck from above: from where it turns level
+    let top = join(vec![solid(&SAX_BOW, 1), solid(&SAX_BODY, 1), bell_top, mouth, tube(&SAX_NECK[2..], 1), solid(&SAX_MOUTHPIECE, 1)]);
+    let front = join(vec![bell_front, solid(&SAX_BOW, 2), tube(&SAX_NECK, 2), solid(&SAX_BODY, 2), solid(&SAX_MOUTHPIECE, 2)]);
+    (top, front)
+}
+
+/// The convex hull of some points, in order around it.
+fn hull(mut pts: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
+    pts.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
+    let mut half = |rev: bool| {
+        let mut h: Vec<[f64; 2]> = Vec::new();
+        if rev {
+            pts.reverse();
+        }
+        for &p in &pts {
+            while h.len() >= 2 {
+                let (a, b) = (h[h.len() - 2], h[h.len() - 1]);
+                if (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 1e-12 {
+                    break;
+                }
+                h.pop();
+            }
+            h.push(p);
+        }
+        h.pop();
+        h
+    };
+    let mut h = half(false);
+    h.extend(half(true));
+    h
 }
 
 /// The mute in a bell (a `brass::MUTE_KINDS` index) as bell_outlines draws the bell; None: open, or no such kind.
@@ -1687,6 +1808,7 @@ impl MicPosition {
 /// position, and each position's pair center (from above, default distance).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drawing {
+    /// polygons separated by a NaN point, as `outline_front`
     pub case_top: Vec<[f64; 2]>,
     pub keys_top: [f64; 4],
     pub case_front: [f64; 4],

@@ -32,7 +32,8 @@ break is allowed but listed under "Breaking" (`docs/compatibility.md`).
   [@dguedry](https://github.com/dguedry).
 - An alto saxophone in Weidinger's Woodwinds (experimental), E3 to G5, fitted from the University of
   Iowa recordings: a reed on a conical bore whose player's lip closes the reed for soft notes and opens it for
-  loud ones, so pp is quieter and darker than ff, as a saxophonist plays. Contributed by
+  loud ones, so pp is quieter and darker than ff, as a saxophonist plays. The microphones' views draw it as a
+  saxophone. Contributed by
   [@dguedry](https://github.com/dguedry).
 
 ### Changed

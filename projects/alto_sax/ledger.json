@@ -32,7 +32,7 @@
   "version": 1
  },
  "project:alto_sax:export_brass": {
-  "commit": "ca52719e+dirty",
+  "commit": "3da9d74c+dirty",
   "inputs": {
    "fit.breath": "40e3ea42fd7dd319",
    "fit.cells": "59145b317d2c2d52",
@@ -54,14 +54,14 @@
    "project.brass": "3745dc7a79413364",
    "project.export": "bc9a129a99e37d66",
    "project.menu": "496f9eea62524446",
-   "project.pose": "debbdc0075f12269",
+   "project.pose": "0991f5f66006cb90",
    "project.project": "02e9d1d0973f8822",
    "project.sources": "2a6fff99bf6dd87a",
    "project.uses": "95cb9b4f84ceff13",
    "uses.mutes:fit.mute_residual": "6e9c960fd025b2e5",
    "uses.mutes:fit.mute_shapes": "6e9c960fd025b2e5"
   },
-  "seq": 102,
+  "seq": 103,
   "version": 4
  },
  "project:alto_sax:reed_breath": {

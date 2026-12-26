@@ -29,18 +29,25 @@ def playable(table_range, brass):
     return [int(table_range[0] - brass.get("below", 6)), int(table_range[1] + brass.get("above", 0))]
 
 
+SHAPES = ("saxophone",)  # the engine's `BellShape` names, over its tube
+
+
 def pose(table):
     """The bell as the player holds it, from the project's `[pose]`: the axis's azimuth (clockwise from the player's
-    front, degrees) and elevation (up, degrees), the ears' place from the bell's mouth (right, front, up, m). None
-    without one: the engine's default, forward and a little down."""
+    front, degrees) and elevation (up, degrees), the ears' place from the bell's mouth (right, front, up, m). Its
+    `shape`, optional, is what the plugin draws behind the bell (`SHAPES`; without one a straight tube). None without
+    a pose: the engine's default, forward and a little down."""
     if not table:
         return None
-    if set(table) != {"azimuth", "elevation", "ears"}:
-        raise ValueError(f"[pose] takes azimuth, elevation and ears, not {sorted(table)}")
+    if set(table) - {"shape"} != {"azimuth", "elevation", "ears"}:
+        raise ValueError(f"[pose] takes azimuth, elevation, ears and a shape, not {sorted(table)}")
+    if table.get("shape", SHAPES[0]) not in SHAPES:
+        raise ValueError(f"[pose] shape is one of {SHAPES}, not {table['shape']!r}")
     az, el, ears = float(table["azimuth"]), float(table["elevation"]), [float(x) for x in table["ears"]]
     if not -180.0 <= az <= 360.0 or not -90.0 <= el <= 90.0 or len(ears) != 3 or max(map(abs, ears)) > 3.0:
         raise ValueError(f"[pose] out of range: {table}")
-    return {"azimuth": az, "elevation": el, "ears": ears}
+    held = {"azimuth": az, "elevation": el, "ears": ears}
+    return {**held, "shape": table["shape"]} if "shape" in table else held
 
 
 def note_doc(n, blob):
