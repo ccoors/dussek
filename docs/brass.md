@@ -71,7 +71,7 @@ cup's cone and cup, a wah's bowl, its stem, a bucket over the rim, a plunger in 
 
 Each bell points as it does when played (the export's `pose`): the trumpet and the trombones forward and a little down,
 the horn back and to the player's right, the tuba up and to the right, the alto saxophone up, forward and a little to the
-left. The alto is drawn whole, its body, neck and mouthpiece with the bell; the others as a bell and its tube. Player and Audience stay where the player is,
+left. The two reeds are drawn whole, to the mouthpiece; the brass as a bell and its tube. Player and Audience stay where the player is,
 Close 1 and Close 2 turn with the bell, so in front the horn and the tuba are darker and lean a little to the right, as
 they do in a hall. For production, Recording gives the close, centered sound: the direct sound alike in both channels, the
 bell's direction not applied (Room at 0 leaves it dry, to pan and give a room in the mix).

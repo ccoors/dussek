@@ -32,7 +32,7 @@
   "version": 1
  },
  "project:clarinet:export_brass": {
-  "commit": "51e50fcf",
+  "commit": "b8e2bc11+dirty",
   "inputs": {
    "fit.breath": "197471cb73e66ba5",
    "fit.cells": "59145b317d2c2d52",
@@ -54,14 +54,14 @@
    "project.brass": "c7beef16696b4ae6",
    "project.export": "22d2d8109f61a008",
    "project.menu": "25be688f076aaf06",
-   "project.pose": "debbdc0075f12269",
+   "project.pose": "6305bb8e14f22400",
    "project.project": "02e9d1d0973f8822",
    "project.sources": "5cc4de723dbf65af",
    "project.uses": "95cb9b4f84ceff13",
    "uses.mutes:fit.mute_residual": "6e9c960fd025b2e5",
    "uses.mutes:fit.mute_shapes": "6e9c960fd025b2e5"
   },
-  "seq": 82,
+  "seq": 83,
   "version": 4
  },
  "project:clarinet:reed_breath": {

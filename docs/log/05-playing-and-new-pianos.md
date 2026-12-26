@@ -5226,3 +5226,12 @@ The pose is now 60 degrees up, 30 to the player's left, the ears 0.12 m right of
 behind the drawn mouthpiece. How an alto is held, not measured. In a phrase (`site/midi/alto-sax.mid`, new against old, left / right):
 Recording, Close 1 and Close 2 unchanged; at Player +3.4 / +2.6 dB at 1 to 2 kHz, +5.7 / +4.6 at 2 to 4 and +7.3 / +5.2 at 4 to 8, the
 bell now opening toward the ears; at Audience -0.6 / -0.5 dB at 2 to 4 kHz and -1.6 at 4 to 8.
+
+<a id="step-278"></a>
+## 278. The clarinet drawn to its mouthpiece
+
+As step 277 for the clarinet: `[pose] shape = "woodwind"`, a straight woodwind along its bell's axis (`mic::woodwind_outlines`): a small
+bell, the slender body, the barrel and the mouthpiece, 66 cm in all. Its direction stays, forward and 45 degrees down. Its player's ears
+were 57 cm from the bell, nearer than the clarinet is long; they are now 10 cm behind the mouthpiece and 7 over it, 0.57 m behind the
+bell and 0.54 over it. In a phrase (`site/midi/clarinet.mid`): Recording, Close 1 and Close 2 unchanged, Player and
+Audience within 0.3 dB in every band from 100 Hz to 16 kHz.

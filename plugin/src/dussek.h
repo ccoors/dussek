@@ -226,7 +226,7 @@ typedef struct PeMicGeometry {
 } PeMicGeometry;
 /* where a bell points and where its player's ears are: degrees from the player's front toward the right and above
  * level, cm from the bell's mouth (x right, y front, z up), the bell's radius in mm, what is drawn
- * behind it (0 a tube, 1 a saxophone) */
+ * behind it (0 a tube, 1 a saxophone, 2 a straight woodwind) */
 typedef struct PeBellPose {
     int32_t azimuth, elevation;
     int32_t ears_cm[3];

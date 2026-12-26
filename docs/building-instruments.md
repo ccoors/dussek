@@ -265,7 +265,7 @@ plays; `proto/brass/port_check.py` holds the engine's players to it (step 235). 
 - `[uses] mutes`: the trumpet fits the mutes' shapes and the filter for what a shape cannot reach (VSCO's muted notes); the
   others borrow them, scaled with their bell.
 - `[pose]`: where the bell points as played and where the player's ears are (the microphones' places, `docs/brass.md`);
-  `shape = "saxophone"` draws a saxophone behind the bell instead of a tube (the drawing alone).
+  `shape = "saxophone"` or `"woodwind"` (a straight one) draws that behind the bell instead of a tube (the drawing alone).
 - `[export] output_gain_db`: the level against the grands' (step 243).
 
 The runs: `python3 analysis/split_brass.py [project …]` cuts Iowa's brass runs once into one file per note

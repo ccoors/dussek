@@ -38,6 +38,7 @@ break is allowed but listed under "Breaking" (`docs/compatibility.md`).
 
 ### Changed
 
+- Weidinger's microphone views draw the clarinet as a clarinet, to its mouthpiece, where it was a small bell on a tube.
 - Strings that were played ring along with the others while they still sound, on every instrument whose
   strings ring along. A held C3 that has faded answers a hard C2; before, it stayed silent until its own
   sound had died away completely, a minute or so. Pedalled playing on the pianos gets a little fuller (0.5 to

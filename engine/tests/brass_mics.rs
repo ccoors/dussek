@@ -288,6 +288,19 @@ fn a_saxophone_is_drawn_behind_its_bell() {
 }
 
 #[test]
+fn a_straight_woodwind_is_drawn_to_its_mouthpiece() {
+    // the clarinet's pose: 66 cm along the axis, slender, its far end in front of the player's mouth
+    let pose = BellPose { azimuth: 0, elevation: -45, ears: [0, -57, 54], radius_mm: 30, shape: BellShape::Woodwind };
+    let d = Body::Bell(pose).drawing(0.0, 1.0);
+    assert!(d.case_top.len() <= TOP_POINTS && d.outline_front.len() <= FRONT_POINTS);
+    for pts in [&d.case_top, &d.outline_front] {
+        assert_eq!(pts.split(|p| p[0].is_nan()).count(), 4);
+        let (w, h) = extent(pts);
+        assert!((0.055..0.07).contains(&w) && (0.45..0.52).contains(&h), "{w} wide, {h} long");
+    }
+}
+
+#[test]
 fn a_bell_turned_up_is_darker_in_front() {
     let Some(mut inst) = load() else { return };
     let play = |inst: &Instrument| {

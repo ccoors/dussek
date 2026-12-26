@@ -869,12 +869,18 @@ pub enum BellShape {
     Tube,
     /// a saxophone: the body beside the bell, the bow under both, the neck and its mouthpiece
     Saxophone,
+    /// a straight woodwind: a small bell, the slender body and the mouthpiece along the bell's axis
+    Woodwind,
 }
 
 impl BellShape {
     /// By the export's name; an unknown one is the tube.
     pub fn from_name(name: &str) -> Self {
-        if name == "saxophone" { BellShape::Saxophone } else { BellShape::Tube }
+        match name {
+            "saxophone" => BellShape::Saxophone,
+            "woodwind" => BellShape::Woodwind,
+            _ => BellShape::Tube,
+        }
     }
 }
 
@@ -940,11 +946,12 @@ const MUTE_PROFILES: [&[(f64, f64)]; 7] = [
 pub const TOP_POINTS: usize = 96;
 pub const FRONT_POINTS: usize = 96;
 
-/// A bell from above (x, y) and from the front (x, z): closed outlines, a saxophone's parts separated by NaN points.
+/// A bell from above (x, y) and from the front (x, z): closed outlines, a woodwind's parts separated by NaN points.
 fn bell_outlines(pose: BellPose) -> (Vec<[f64; 2]>, Vec<[f64; 2]>) {
     match pose.shape {
         BellShape::Tube => revolved_outlines(pose, &BELL_PROFILE),
         BellShape::Saxophone => saxophone_outlines(pose),
+        BellShape::Woodwind => woodwind_outlines(pose),
     }
 }
 
@@ -975,14 +982,7 @@ fn saxophone_outlines(pose: BellPose) -> (Vec<[f64; 2]>, Vec<[f64; 2]>) {
     };
     // a straight or barely bent part: the hull of its rings, taken as balls
     let solid = |part: &[[f64; 3]], b: usize| {
-        let ring = |&p: &[f64; 3]| {
-            let (c, r) = at(p, b);
-            (0..10).map(move |i| {
-                let a = i as f64 * std::f64::consts::TAU / 10.0;
-                [c[0] + r * a.cos(), c[1] + r * a.sin()]
-            })
-        };
-        hull(part.iter().flat_map(ring).collect())
+        ball_hull(&part.iter().map(|&p| at(p, b)).collect::<Vec<_>>())
     };
     // a bent tube: its two sides
     let tube = |part: &[[f64; 3]], b: usize| {
@@ -1015,6 +1015,36 @@ fn saxophone_outlines(pose: BellPose) -> (Vec<[f64; 2]>, Vec<[f64; 2]>) {
     let top = join(vec![solid(&SAX_BOW, 1), solid(&SAX_BODY, 1), bell_top, mouth, tube(&SAX_NECK[2..], 1), solid(&SAX_MOUTHPIECE, 1)]);
     let front = join(vec![bell_front, solid(&SAX_BOW, 2), tube(&SAX_NECK, 2), solid(&SAX_BODY, 2), solid(&SAX_MOUTHPIECE, 2)]);
     (top, front)
+}
+
+/// A straight woodwind's bell as BELL_PROFILE's (a clarinet's, 3 cm in radius, at 9 cm).
+const WOODWIND_BELL: [(f64, f64); 5] = [(0.0, 0.09), (-0.06, 0.075), (-0.18, 0.054), (-0.33, 0.045), (-0.33, 0.0)];
+/// Its parts behind the bell, each (along the axis, radius) at its two ends, m: the body, the barrel, the mouthpiece. A
+/// clarinet's sizes, 66 cm in all.
+const WOODWIND_PARTS: [[[f64; 2]; 2]; 3] = [[[-0.11, 0.0145], [-0.52, 0.0135]], [[-0.525, 0.017], [-0.575, 0.016]], [[-0.585, 0.013], [-0.655, 0.006]]];
+
+/// A straight woodwind from above and from the front, along its bell's axis; its parts overlap, the bell first.
+fn woodwind_outlines(pose: BellPose) -> (Vec<[f64; 2]>, Vec<[f64; 2]>) {
+    let k = pose.radius() / 0.03;
+    let u = pose.axis();
+    let (top, front) = revolved_outlines(pose, &WOODWIND_BELL);
+    let view = |bell: Vec<[f64; 2]>, b: usize| {
+        let part = |p: &[[f64; 2]; 2]| ball_hull(&p.map(|[s, r]| ([u[0] * s * k, u[b] * s * k], r * k)));
+        let parts: Vec<_> = std::iter::once(bell).chain(WOODWIND_PARTS.iter().map(part)).collect();
+        parts.join(&[f64::NAN; 2])
+    };
+    (view(top, 1), view(front, 2))
+}
+
+/// The hull of some balls in a view: (center, radius).
+fn ball_hull(balls: &[([f64; 2], f64)]) -> Vec<[f64; 2]> {
+    let ring = |&(c, r): &([f64; 2], f64)| {
+        (0..10).map(move |i| {
+            let a = f64::from(i) * std::f64::consts::TAU / 10.0;
+            [c[0] + r * a.cos(), c[1] + r * a.sin()]
+        })
+    };
+    hull(balls.iter().flat_map(ring).collect())
 }
 
 /// The convex hull of some points, in order around it.

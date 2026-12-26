@@ -1696,7 +1696,7 @@ pub struct PeInstrumentInfo {
 
 /// Where a bell points and where its player's ears are (`mic::BellPose`): degrees from the player's front toward the right
 /// and above level, cm from the bell's mouth (x right, y front, z up), the bell's radius in mm, what is
-/// drawn behind it (0 a tube, 1 a saxophone).
+/// drawn behind it (0 a tube, 1 a saxophone, 2 a straight woodwind).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PeBellPose {
@@ -1719,7 +1719,11 @@ impl PeBellPose {
             elevation: c(self.elevation),
             ears: self.ears_cm.map(c),
             radius_mm: self.radius_mm.clamp(1, 2000) as u16,
-            shape: if self.shape == 1 { crate::mic::BellShape::Saxophone } else { crate::mic::BellShape::Tube },
+            shape: match self.shape {
+                1 => crate::mic::BellShape::Saxophone,
+                2 => crate::mic::BellShape::Woodwind,
+                _ => crate::mic::BellShape::Tube,
+            },
         }
     }
 }

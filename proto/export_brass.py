@@ -29,7 +29,7 @@ def playable(table_range, brass):
     return [int(table_range[0] - brass.get("below", 6)), int(table_range[1] + brass.get("above", 0))]
 
 
-SHAPES = ("saxophone",)  # the engine's `BellShape` names, over its tube
+SHAPES = ("saxophone", "woodwind")  # the engine's `BellShape` names, over its tube
 
 
 def pose(table):

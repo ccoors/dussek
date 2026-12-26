@@ -12,11 +12,13 @@ group = "Woodwinds"
 experimental = true
 
 [pose]
-# the bell as played: forward and down, a guess; the ear decides (the azimuth clockwise from the
-# player's front and the elevation up, degrees; the ears from the bell's mouth (right, front, up), m)
+# the bell as played: forward and down (the azimuth clockwise from the player's front and the elevation up,
+# degrees; the ears from the bell's mouth (right, front, up), m: 10 cm behind the mouthpiece of a clarinet's
+# 66 cm and 7 over it); the shape is the drawing's
 azimuth = 0
 elevation = -45
-ears = [0.0, -0.45, 0.35]
+ears = [0.0, -0.57, 0.54]
+shape = "woodwind"
 
 [brass]
 # a reed, not lips, drives the tube
