@@ -156,7 +156,8 @@ strike at the mallet's speed, as bright as one at u [171].
   from rest [51].
 - Sostenuto and the soft pedal act on the keys, una corda on a grand and the hammer rail on an
   upright.
-- The release velocity sets the damper's fall.
+- The release velocity sets the damper's fall. On the way down, and at half pedal, a pole is the
+  lifted one times a real decay: a damper adds loss and no frequency [279].
 
 **Sympathetic resonance**: one bank of resonators over every free string, driven by the summed
 bridge force. Its drive fades over 20 ms as dampers land or lift [75]. The plugin's audio input

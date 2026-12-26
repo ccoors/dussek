@@ -3,6 +3,13 @@
 What each release changes for a player. From 1.0 on a break needs a major version; before it, a
 break is allowed but listed under "Breaking" (`docs/compatibility.md`).
 
+## Unreleased
+
+### Changed
+
+- Less CPU load while dampers fall and at half pedal, most on slow machines (a Raspberry Pi). The
+  sound is the same.
+
 ## 0.6.0 — 2026-12-26
 
 ### New

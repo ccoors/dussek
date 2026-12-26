@@ -42,14 +42,13 @@ pub struct Bank {
     first: Vec<usize>,
     b: Vec<(f32, f32)>,
     pole: [Vec<(f32, f32)>; 2],
-    /// per id: (loss 1/s, damper loss 1/s, angular step rad/sample), for partial damping
-    loss: Vec<(f64, f64, f64)>,
+    /// per id: the resting damper's loss (1/sample), for partial damping
+    damper_loss: Vec<f64>,
     /// per id: the buff's extra loss (1/s; 0 on strings without pads) and the poles with
     /// it (lifted, resting)
     buff_loss: Vec<f64>,
     buff_pole: [Vec<(f32, f32)>; 2],
     buff: bool,
-    rate: f64,
     pos: Vec<u32>,
     state: Vec<KeyState>,
     /// user factor on the coupling b
@@ -95,7 +94,7 @@ impl Bank {
         let mut first = vec![0];
         let mut b = Vec::new();
         let mut pole = [Vec::new(), Vec::new()];
-        let mut loss = Vec::new();
+        let mut damper_loss = Vec::new();
         let mut buff_loss = Vec::new();
         let mut buff_pole = [Vec::new(), Vec::new()];
         let mut key_of = Vec::new();
@@ -115,7 +114,7 @@ impl Bank {
                     buff_pole[d].push((q.re as f32, q.im as f32));
                 }
                 buff_loss.push(pad);
-                loss.push((s.sigma[i], s.damper_sigma[i], 2.0 * std::f64::consts::PI * s.f[i] / sr));
+                damper_loss.push(s.damper_sigma[i] / sr);
                 key_of.push(key as u16);
             }
             first.push(b.len());
@@ -129,11 +128,10 @@ impl Bank {
             first,
             b,
             pole,
-            loss,
+            damper_loss,
             buff_loss,
             buff_pole,
             buff: false,
-            rate: sr,
             pos: vec![NONE; total],
             state: vec![KeyState { driven: false, engage: 1.0 }; inst.notes.len()],
             coupling: 1.0,
@@ -164,13 +162,14 @@ impl Bank {
     fn put(&mut self, p: usize, id: usize) {
         let st = self.state[self.key_of[id] as usize];
         let pad = if self.buff { self.buff_loss[id] } else { 0.0 };
+        let poles = if pad > 0.0 { &self.buff_pole } else { &self.pole };
         let (pr, pi) = if st.engage == 0.0 || st.engage == 1.0 {
-            let poles = if pad > 0.0 { &self.buff_pole } else { &self.pole };
             poles[(st.engage == 1.0) as usize][id]
         } else {
-            let (sig, sig_d, w) = self.loss[id];
-            let q = Complex64::new(-(sig + pad + st.engage * sig_d) / self.rate, w).exp();
-            (q.re as f32, q.im as f32)
+            // in between: the lifted pole × the damper's real decay (it adds loss, no frequency)
+            let f = (-st.engage * self.damper_loss[id]).exp() as f32;
+            let (r, i) = poles[0][id];
+            (r * f, i * f)
         };
         if self.ramp_step >= 1.0 {
             // no fade (DRIVE_RAMP_S within a sample): switched at once
@@ -502,5 +501,37 @@ impl Bank {
 
     pub fn running(&self) -> usize {
         self.n
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_damper_on_its_way_down_only_adds_loss() {
+        // the poles between lifted and resting are exp(−(σ + e·σ_damper) + jω), computed whole
+        let sr = 48000.0;
+        for dir in ["grand_a", "harpsichord"] {
+            let Ok(inst) = Instrument::load(format!("{}/../instruments/{dir}", env!("CARGO_MANIFEST_DIR"))) else { continue };
+            for buff in [false, true] {
+                let mut bank = Bank::new(&inst, sr);
+                bank.set_buff(buff);
+                for engage in [1.0 / 32.0, 0.4, 31.0 / 32.0] {
+                    bank.set_key(20, KeyState { driven: true, engage });
+                    let sym = &inst.notes[20].sym;
+                    for (i, id) in (bank.first[20]..bank.first[21]).enumerate() {
+                        let p = bank.pos[id];
+                        assert!(p != NONE, "a lifted key's resonators run");
+                        let pad = if buff { sym.buff_sigma.get(i).copied().unwrap_or(0.0) } else { 0.0 };
+                        let loss = sym.sigma[i] + pad + engage * sym.damper_sigma[i];
+                        let q = Complex64::new(-loss / sr, 2.0 * std::f64::consts::PI * sym.f[i] / sr).exp();
+                        let (c, l) = (p as usize / LANES, p as usize % LANES);
+                        let d = (q - Complex64::new(bank.pr[c][l] as f64, bank.pi[c][l] as f64)).norm();
+                        assert!(d < 2e-7, "{dir} resonator {i} at {engage}: {d:e} off");
+                    }
+                }
+            }
+        }
     }
 }

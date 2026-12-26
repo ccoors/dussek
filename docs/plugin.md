@@ -689,6 +689,11 @@ fortissimo bass note gets about 3–5 dB louder.
 | Any other CC | only through a MIDI learn tie |
 | Program change | only with its switch on (below) |
 
+On a Raspberry Pi, a MIDI controller beside a USB sound card can lose notes of a chord. A player on a
+Pi 3B cured it with `dwc_otg.nak_holdoff=1` (the default is 8) on the kernel's command line
+(`cmdline.txt`): the USB host then asks the controller for its notes often enough. It is a setting of
+the Pi, not of Dussek; the Pi 4's USB ports have another driver.
+
 The player strip has the pedal levers that act on the instrument: soft on the pianos, sostenuto
 and sustain where some note has a damper, from left to right; none on the marimba and its kin. The
 keys, Visualization and Analysis' partials take the width the others leave. The levers spring back

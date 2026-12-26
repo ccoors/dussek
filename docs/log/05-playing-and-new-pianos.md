@@ -5235,3 +5235,30 @@ bell, the slender body, the barrel and the mouthpiece, 66 cm in all. Its directi
 were 57 cm from the bell, nearer than the clarinet is long; they are now 10 cm behind the mouthpiece and 7 over it, 0.57 m behind the
 bell and 0.54 over it. In a phrase (`site/midi/clarinet.mid`): Recording, Close 1 and Close 2 unchanged, Player and
 Audience within 0.3 dB in every band from 100 Hz to 16 kHz.
+
+<a id="step-279"></a>
+## 279. The damper's steps without exponentials per mode
+
+On a Raspberry Pi 3B the plugin kept up only with Damper fall at 0 (a report on pull request 12). A
+damper lands in 32 steps, and at each one every running mode got its pole over a sample and over a block
+from two complex exponentials; so did every running mode at each step of a half pedal, and one more each
+sympathetic resonator.
+
+A damper adds loss and no frequency, so the pole in between is the lifted one, which is stored, times a
+real decay. A partial's modes share it: two real exponentials per partial, one per resonator. The
+reporter had a table of the poles at all 32 steps instead, about 20 MB on Grand A; this needs none.
+
+Measured on Grand A (`bench`, one core, `main` against this):
+
+| | before | after | Damper fall 0, before |
+|---|---|---|---|
+| Raspberry Pi 4, 8-note mf chords, 64 frames: p99 of a buffer's time | 115 to 118 % | 101 to 103 % | 104 % |
+| the same, 256 frames | 108 % | 81 % | |
+| Raspberry Pi 4, half-pedal sweeps, 64 frames | 224 to 227 % | 188 to 189 % | |
+
+The largest buffers are the strikes' and stay. The Pi's build was a static one for Android's C library,
+so the figures compare the two versions, not what a Pi's own build reaches; a Pi 3B was not measured.
+
+The poles are within 2e-7 of the ones computed whole (`a_damper_on_its_way_down_only_adds_loss` in
+`voice.rs` and `resonance.rs`). Not bit for bit: in renders of nine instruments the largest
+difference is 113 dB under the peak (Grand A; 106 with Damper fall at 400 %).

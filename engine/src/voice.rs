@@ -859,8 +859,29 @@ impl Modes {
         }
         self.sync();
         self.engage = engage;
+        if self.detune != 0.0 || self.direct_pole_row().is_some() {
+            for p in 0..self.n {
+                self.set_pole(p);
+            }
+            return;
+        }
+        // on the way down: the damper adds loss and no frequency, so a pole is the lifted one × a real
+        // decay, the same for a partial's modes (they mostly stand side by side)
+        let (dt, bt) = (self.dt, self.dt * self.block as f64);
+        let (mut last, mut f, mut fb) = (f64::NAN, 1.0f32, 1.0);
         for p in 0..self.n {
-            self.set_pole(p);
+            let id = self.id[p] as usize;
+            let loss = self.lam[id].re - self.lam_d[id].re;
+            // (a partial's modes give the same loss to a rounding)
+            if !((loss - last).abs() <= 1e-9 * last) {
+                last = loss;
+                f = (-loss * engage * dt).exp() as f32;
+                fb = (-loss * engage * bt).exp();
+            }
+            let (r, i) = self.pole[0][id];
+            self.pr[p / LANES][p % LANES] = r * f;
+            self.pi[p / LANES][p % LANES] = i * f;
+            self.pb[p] = self.pole_block[0][id] * fb;
         }
     }
 
@@ -2005,6 +2026,34 @@ mod tests {
         let dt = 1.0 / 48000.0;
         let plain = contact_ratio(&note, note.k, 5.0, 1.0, note.felt_p, dt);
         assert!(contact_ratio(&cored, cored.k, 5.0, 1.0, cored.felt_p, dt) > plain);
+    }
+
+    /// A falling damper's poles (the lifted ones × a real decay per partial) are the ones computed
+    /// whole from λ + e·(λ_d − λ), false beats and pads included.
+    #[test]
+    fn a_damper_on_its_way_down_only_adds_loss() {
+        for (dir, buff) in [("grand_a", false), ("harpsichord", true), ("vibraphone", false)] {
+            let Ok(inst) = crate::Instrument::load(format!("{}/../instruments/{dir}", env!("CARGO_MANIFEST_DIR"))) else { continue };
+            let note = &inst.notes[39];
+            let mut v = Voice::new(note, 48000.0, inst.reference_sr, inst.contact_max_s, inst.contact_separation_s, 64);
+            v.set_buff(note, buff);
+            for m in [&mut v.vert, &mut v.horiz, &mut v.tube] {
+                for id in 0..m.lam.len() {
+                    m.apply(id, Complex64::new(1.0, 0.0), 0.0);
+                }
+                assert_eq!(m.n, m.lam.len());
+                for engage in [1.0 / 32.0, 0.4, 31.0 / 32.0] {
+                    m.set_engage(engage);
+                    for p in 0..m.n {
+                        let l = m.lam_at(m.id[p] as usize);
+                        let (q, b) = ((l * m.dt).exp(), (l * (m.dt * m.block as f64)).exp());
+                        let got = Complex64::new(m.pr[p / LANES][p % LANES] as f64, m.pi[p / LANES][p % LANES] as f64);
+                        assert!((got - q).norm() < 2e-7, "{dir} mode {p} at {engage}: {:e} off", (got - q).norm());
+                        assert!((m.pb[p] - b).norm() < 1e-12, "{dir} mode {p} at {engage}, per block: {:e} off", (m.pb[p] - b).norm());
+                    }
+                }
+            }
+        }
     }
 
     /// A contact handed to a retuned note goes on with that note's coefficients, and its amplitudes are
