@@ -23,14 +23,14 @@ fn decay_step<const FMA: bool>(r: &mut Lane, i: &mut Lane, pr: &Lane, pi: &Lane,
     }
 }
 
-/// Free decay: per sample, acc[t] += Re s, then s ← p·s. Two chunks at a time: a chunk's next
-/// sample waits for its last, which left the CPU half idle; the sums keep the chunks' order, so the
-/// result is the same to the bit.
+/// Free decay: per sample, acc[t] += Re s, then s ← p·s. PAIR: two chunks at a time, as a chunk's
+/// next sample waits for its last, which left the CPU half idle (x86-64); the sums keep the chunks'
+/// order, so the result is the same to the bit either way.
 #[inline(always)]
-fn decay_body<const FMA: bool>(sr: &mut [Lane], si: &mut [Lane], pr: &[Lane], pi: &[Lane], acc: &mut [Lane]) {
+fn decay_body<const FMA: bool, const PAIR: bool>(sr: &mut [Lane], si: &mut [Lane], pr: &[Lane], pi: &[Lane], acc: &mut [Lane]) {
     let n = sr.len().min(si.len()).min(pr.len()).min(pi.len());
     let mut c = 0;
-    while c + 1 < n {
+    while PAIR && c + 1 < n {
         let (mut r0, mut i0, mut r1, mut i1) = (sr[c], si[c], sr[c + 1], si[c + 1]);
         let (pr0, pi0, pr1, pi1) = (&pr[c], &pi[c], &pr[c + 1], &pi[c + 1]);
         for a in acc.iter_mut() {
@@ -40,12 +40,13 @@ fn decay_body<const FMA: bool>(sr: &mut [Lane], si: &mut [Lane], pr: &[Lane], pi
         (sr[c], si[c], sr[c + 1], si[c + 1]) = (r0, i0, r1, i1);
         c += 2;
     }
-    if c < n {
+    while c < n {
         let (mut r, mut i) = (sr[c], si[c]);
         for a in acc.iter_mut() {
             decay_step::<FMA>(&mut r, &mut i, &pr[c], &pi[c], a);
         }
         (sr[c], si[c]) = (r, i);
+        c += 1;
     }
 }
 
@@ -66,10 +67,10 @@ fn driven_step<const FMA: bool>(r: &mut Lane, i: &mut Lane, pr: &Lane, pi: &Lane
     }
 }
 
-/// Driven: per sample, s ← b·x[t] + p·s, then acc[t] += Re s. Two chunks at a time, as `decay_body`.
+/// Driven: per sample, s ← b·x[t] + p·s, then acc[t] += Re s. PAIR as in `decay_body`.
 #[inline(always)]
 #[allow(clippy::too_many_arguments)]
-fn driven_body<const FMA: bool>(
+fn driven_body<const FMA: bool, const PAIR: bool>(
     sr: &mut [Lane],
     si: &mut [Lane],
     pr: &[Lane],
@@ -81,7 +82,7 @@ fn driven_body<const FMA: bool>(
 ) {
     let n = sr.len().min(si.len()).min(pr.len()).min(pi.len()).min(br.len()).min(bi.len());
     let mut c = 0;
-    while c + 1 < n {
+    while PAIR && c + 1 < n {
         let (mut r0, mut i0, mut r1, mut i1) = (sr[c], si[c], sr[c + 1], si[c + 1]);
         let (pr0, pi0, pr1, pi1) = (&pr[c], &pi[c], &pr[c + 1], &pi[c + 1]);
         let (br0, bi0, br1, bi1) = (&br[c], &bi[c], &br[c + 1], &bi[c + 1]);
@@ -92,12 +93,13 @@ fn driven_body<const FMA: bool>(
         (sr[c], si[c], sr[c + 1], si[c + 1]) = (r0, i0, r1, i1);
         c += 2;
     }
-    if c < n {
+    while c < n {
         let (mut r, mut i) = (sr[c], si[c]);
         for (a, &x) in acc.iter_mut().zip(x) {
             driven_step::<FMA>(&mut r, &mut i, &pr[c], &pi[c], &br[c], &bi[c], x, a);
         }
         (sr[c], si[c]) = (r, i);
+        c += 1;
     }
 }
 
@@ -161,14 +163,14 @@ fn driven_ramp_avx2(
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2,fma")]
 fn decay_avx2(sr: &mut [Lane], si: &mut [Lane], pr: &[Lane], pi: &[Lane], acc: &mut [Lane]) {
-    decay_body::<true>(sr, si, pr, pi, acc)
+    decay_body::<true, true>(sr, si, pr, pi, acc)
 }
 
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2,fma")]
 #[allow(clippy::too_many_arguments)]
 fn driven_avx2(sr: &mut [Lane], si: &mut [Lane], pr: &[Lane], pi: &[Lane], br: &[Lane], bi: &[Lane], x: &[f32], acc: &mut [Lane]) {
-    driven_body::<true>(sr, si, pr, pi, br, bi, x, acc)
+    driven_body::<true, true>(sr, si, pr, pi, br, bi, x, acc)
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -223,6 +225,10 @@ pub fn cmac(acc: &mut [realfft::num_complex::Complex32], x: &[realfft::num_compl
 }
 
 const PORTABLE_FMA: bool = cfg!(target_arch = "aarch64");
+/// One chunk at a time on aarch64: a chunk's state and poles take 16 of NEON's 32 registers, two chunks
+/// take them all and spill to the stack at every sample, which an in-order core (a Raspberry Pi 3's)
+/// waits for.
+const PORTABLE_PAIR: bool = !cfg!(target_arch = "aarch64");
 
 pub fn decay(sr: &mut [Lane], si: &mut [Lane], pr: &[Lane], pi: &[Lane], acc: &mut [Lane]) {
     #[cfg(target_arch = "x86_64")]
@@ -230,7 +236,7 @@ pub fn decay(sr: &mut [Lane], si: &mut [Lane], pr: &[Lane], pi: &[Lane], acc: &m
         // SAFETY: the CPU supports AVX2 and FMA (checked above)
         return unsafe { decay_avx2(sr, si, pr, pi, acc) };
     }
-    decay_body::<PORTABLE_FMA>(sr, si, pr, pi, acc)
+    decay_body::<PORTABLE_FMA, PORTABLE_PAIR>(sr, si, pr, pi, acc)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -240,7 +246,7 @@ pub fn driven(sr: &mut [Lane], si: &mut [Lane], pr: &[Lane], pi: &[Lane], br: &[
         // SAFETY: the CPU supports AVX2 and FMA (checked above)
         return unsafe { driven_avx2(sr, si, pr, pi, br, bi, x, acc) };
     }
-    driven_body::<PORTABLE_FMA>(sr, si, pr, pi, br, bi, x, acc)
+    driven_body::<PORTABLE_FMA, PORTABLE_PAIR>(sr, si, pr, pi, br, bi, x, acc)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -327,11 +333,13 @@ mod tests {
             let pr: Vec<Lane> = pr.iter().map(|p| p.map(|v| 0.7 * v)).collect();
             let pi: Vec<Lane> = pi.iter().map(|p| p.map(|v| 0.7 * v)).collect();
             type Run<'a> = &'a dyn Fn(&mut [Lane], &mut [Lane], std::ops::Range<usize>, &mut [Lane]);
-            let runs: [Run; 4] = [
+            let runs: [Run; 6] = [
                 &|sr, si, c, acc| decay(sr, si, &pr[c.clone()], &pi[c], acc),
                 &|sr, si, c, acc| driven(sr, si, &pr[c.clone()], &pi[c.clone()], &br[c.clone()], &bi[c], &x, acc),
-                &|sr, si, c, acc| decay_body::<false>(sr, si, &pr[c.clone()], &pi[c], acc),
-                &|sr, si, c, acc| driven_body::<false>(sr, si, &pr[c.clone()], &pi[c.clone()], &br[c.clone()], &bi[c], &x, acc),
+                &|sr, si, c, acc| decay_body::<false, true>(sr, si, &pr[c.clone()], &pi[c], acc),
+                &|sr, si, c, acc| decay_body::<false, false>(sr, si, &pr[c.clone()], &pi[c], acc),
+                &|sr, si, c, acc| driven_body::<false, true>(sr, si, &pr[c.clone()], &pi[c.clone()], &br[c.clone()], &bi[c], &x, acc),
+                &|sr, si, c, acc| driven_body::<false, false>(sr, si, &pr[c.clone()], &pi[c.clone()], &br[c.clone()], &bi[c], &x, acc),
             ];
             for (k, run) in runs.iter().enumerate() {
                 let state = || (lanes(n, 5), lanes(n, 6), vec![[0.0f32; LANES]; x.len()]);

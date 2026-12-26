@@ -9,6 +9,9 @@ break is allowed but listed under "Breaking" (`docs/compatibility.md`).
 
 - Less CPU load while dampers fall and at half pedal, most on slow machines (a Raspberry Pi). The
   sound is the same.
+- On ARM ringing strings are computed one group at a time again, as before 0.6.0: taking two together,
+  a gain on a PC's processor, should cost a Raspberry Pi 3 time (estimated; a Pi 4 shows no difference).
+  Reported by [@datyoma](https://github.com/datyoma).
 
 ## 0.6.0 — 2026-12-26
 

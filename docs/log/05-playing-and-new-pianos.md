@@ -5262,3 +5262,30 @@ so the figures compare the two versions, not what a Pi's own build reaches; a Pi
 The poles are within 2e-7 of the ones computed whole (`a_damper_on_its_way_down_only_adds_loss` in
 `voice.rs` and `resonance.rs`). Not bit for bit: in renders of nine instruments the largest
 difference is 113 dB under the peak (Grand A; 106 with Damper fall at 400 %).
+
+<a id="step-280"></a>
+## 280. One chunk at a time on ARM
+
+Step 274's two chunks side by side were measured on x86-64 only. @datyoma reported that they backfire on a Raspberry
+Pi 3B: a chunk's state and poles in the free decay take 16 of NEON's 32 registers, two chunks take them all, and
+the rest goes through the stack at every sample (22 vector loads and stores on the stack in `decay`, 44 in
+`driven`; with one chunk none). On aarch64 the loops take one chunk again (`kernel::PORTABLE_PAIR`), x86-64 keeps two;
+the result is the same to the bit.
+
+On a Raspberry Pi 4 it makes no difference (`bench`, Grand A, 256 frames, mean load in % of a core, two chunks
+against one: 142 and 143 for 32 ff notes/s with the pedal, 218 and 218 for the glissando, 53 and 54 for 8-note mf chords).
+A Pi 3B was not at hand; LLVM's model of the two processors (`llvm-mca`, cycles for two chunks' sample) agrees with the
+Pi 4 and puts the 3B's in-order core behind:
+
+| | two chunks | one, twice |
+|---|---|---|
+| `decay`, Cortex-A53 (Pi 3B) | 113 | 90 |
+| `driven`, Cortex-A53 | 204 | 154 |
+| `decay`, Cortex-A72 (Pi 4) | 45 | 46 |
+| `driven`, Cortex-A72 | 61 | 62 |
+
+An estimate: the model knows no caches, and the loops are only a part of the load. Apple silicon is aarch64 too and was
+not measured with either.
+
+A first version of the switch computed only one chunk of each run and looked twice as fast; the kernels' test passed on
+x86-64, which never took that path. It covers both paths on every processor now.
