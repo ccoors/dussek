@@ -1555,7 +1555,7 @@ private:
         StandaloneSession s;
         if (loadStandaloneSession(kKind, dataDirs().config, s)) {
             applyPreset(s.preset);
-            for (const auto& [i, v] : computerParams(kKind, s.preset)) {
+            for (const auto& [i, v] : runtimeParams(kKind, s.preset)) {
                 editParameter(i, true);
                 setParam(i, v);
                 editParameter(i, false);

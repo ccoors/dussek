@@ -148,7 +148,7 @@ const ONE_WAY: f64 = 0.25;
 /// (`ring_hz`)
 const RING_HZ: [f64; 2] = [5000.0, 1000.0];
 
-/// What is left out for a slower computer (`Params::detail`): how quiet a mode is left out at a strike
+/// What is left out for a slower device (`Params::detail`): how quiet a mode is left out at a strike
 /// and dropped while it rings (`PRUNE`, `CULL` at full detail).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Limits {

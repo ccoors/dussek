@@ -1599,7 +1599,7 @@ TEST(aim_arrow_hit_and_drag)
 
 TEST(reset_covers_every_parameter)
 {
-    // the instrument is a state, not a parameter: Reset leaves it; and the Detail, the computer's
+    // the instrument is a state, not a parameter: Reset leaves it; and the Detail, the device's
     const std::vector<uint32_t> r = resetParams();
     CHECK(r.size() == kParamCount - 1 && std::find(r.begin(), r.end(), (uint32_t)kDetail) == r.end());
     for (uint32_t p : r)
@@ -1982,7 +1982,7 @@ TEST(presets_leave_the_detail_alone)
     v[kDetail] = 100.0f;
     CHECK(matchingPreset(PluginKind::Keys, offered, v.data()) == 0);
     // a session from before it: nothing to restore, and none of Weidinger's
-    CHECK(computerParams(PluginKind::Keys, p).empty() && computerParams(PluginKind::Winds, q).empty());
+    CHECK(runtimeParams(PluginKind::Keys, p).empty() && runtimeParams(PluginKind::Winds, q).empty());
 }
 
 TEST(reset_leaves_the_diagnostics_alone)
@@ -7997,7 +7997,7 @@ TEST(standalone_session_persists_instrument_parameters_states_and_ui_controls)
     CHECK_NEAR(params[kConcertPitch].second, 442.0f, 1e-4f);
     CHECK_NEAR(params[kHammerHardness].second, 15.0f, 1e-4f);
     // what a preset leaves alone, the session keeps
-    const auto own = computerParams(PluginKind::Keys, loaded.preset);
+    const auto own = runtimeParams(PluginKind::Keys, loaded.preset);
     CHECK(own.size() == 1 && own[0].first == kDetail && own[0].second == 60.0f);
 
     const UiState restoredUi = parseUiState(loaded.ui.c_str());

@@ -43,7 +43,7 @@ enum Param : uint32_t {
     kMidHardness,
     // and the velocity below which a key lifts its damper and strikes nothing
     kSilentBelow,
-    // and how much of the quiet partials runs, for a slower computer (`ofTheComputer`)
+    // and how much of the quiet partials runs, for a slower device (`isRuntimeParam`)
     kDetail,
     kParamCount
 };
@@ -55,8 +55,8 @@ static_assert(kMicLYaw == kMicLPattern + 1 && kMicLPitch == kMicLPattern + 2 && 
         && kMicRYaw == kMicLPattern + 4 && kMicRPitch == kMicLPattern + 5,
     "pattern, yaw, pitch per microphone");
 
-/// The parameter describes the computer, not the sound: presets and Reset leave it alone, sessions keep it.
-constexpr bool ofTheComputer(uint32_t param) { return param == kDetail; }
+/// The parameter describes the device, not the sound: presets and Reset leave it alone, sessions keep it.
+constexpr bool isRuntimeParam(uint32_t param) { return param == kDetail; }
 
 enum Group : uint32_t { kGroupInstrument, kGroupMics, kGroupTuning, kGroupNoises, kGroupCondition, kGroupDefects, kGroupPrepared, kGroupBrass, kGroupCount };
 

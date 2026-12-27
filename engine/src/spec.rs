@@ -33,7 +33,7 @@ pub const PARAM_KEYS: &[(&str, &str)] = &[
     ("bass_level", "a hammer piano's level towards the bass (dB at A0, a line to none at C4; −12 … 12)"),
     ("treble_level", "a hammer piano's level towards the top (dB at C8, a line to none at C6; −12 … 12)"),
     ("silent_below", "keys played below this velocity lift the damper and strike nothing (1: none; pianos, bars with dampers)"),
-    ("detail", "how much of the sound is computed, for a slower computer (1 all … 0.5 without the quietest partials … 0 audibly simpler)"),
+    ("detail", "how much of the sound is computed, for a slower device (1 all … 0.5 without the quietest partials … 0 audibly simpler)"),
     ("brass_mute", "brass: the mute by kind (0 open, 1 straight, 2 cup, 3 wah, 4 wah with its stem, 5 bucket, 6 plunger; one the instrument lacks plays open), from the next tongued note"),
     ("growl", "brass: 0 ... 1"),
     ("flutter", "brass: 0 ... 1"),
