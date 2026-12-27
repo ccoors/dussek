@@ -5298,7 +5298,7 @@ strongest partial, under which one is not started, and `CULL`, 100 dB, under whi
 make sense only together, so there is one control, **Detail**, in zones as the Condition's: Full (100 %, the
 default, the same to the bit) and Light (to 50 %, `voice::Limits`), linear in dB between. A released range is locked, so the
 port runs from 0 to 100 % at once; below 50 % is reserved for an audibly simpler sound and plays as 50 % until
-then. It describes the computer and not the sound: presets and Reset leave it alone (`ofTheComputer`), a session
+then. It describes the device and not the sound: presets and Reset leave it alone (`isRuntimeParam`), a session
 keeps it.
 
 The light end was set by measurement, not by ear. Single ff notes left to ring (C2, C4, C6) and a dense pedaled
@@ -5315,7 +5315,8 @@ Grand A and Upright A lose 0.3 dB over the whole passage (1.7 dB in Grand A's we
 more than 60 dB below the loudest band left out), the others nothing. Dropping at −60 dB also made
 moving the slider under a held chord a step 41 dB below the peak; at −70 dB it stays more than 50 dB below.
 
-On a Raspberry Pi 4 (Grand A, 256 frames, % of a core, full against 50 %):
+On a Raspberry Pi 4 (Grand A, 256 frames, % of a core, full against 50 %; the first 3 s of each, before the dense
+passage has built up: step 282):
 
 | | mean | p99 of a buffer |
 |---|---|---|
@@ -5330,7 +5331,7 @@ was 47 dB down or more without it, and over 0.9 s the same with and without (37 
 ## 282. Detail: masking, and a simpler sound below 50 %
 
 The lower half step 281 kept free. A throwaway build tried what could save more (Grand A, 32 ff notes/s with the pedal, a
-Raspberry Pi 4, 144 % of a core in full, 122 % at 50 %), each on top of the 50 %:
+Raspberry Pi 4, the first 3 s: 144 % of a core in full, 122 % at 50 %), each on top of the 50 %:
 
 | | load | |
 |---|---|---|
@@ -5349,11 +5350,19 @@ plucks, tangents and bars never pass there and keep both. 100 % is the same to t
 
 | Detail | dense, mean | p99 of a buffer | 8-note mf chords, mean | p99 |
 |---|---|---|---|---|
-| 100 % | 144 | 205 | 54 | 83 |
-| 50 % | 90 | 136 | 34 | 53 |
-| 25 % | 70 | 113 | 29 | 47 |
-| 24 % | 48 | 81 | 19 | 34 |
-| 0 % | 37 | 67 | 16 | 32 |
+| 100 % | 217 | 268 | 56 | 88 |
+| 50 % | 145 | 183 | 38 | 63 |
+| 25 % | 113 | 150 | 33 | 57 |
+| 24 % | 74 | 106 | 19 | 39 |
+| 0 % | 59 | 89 | 17 | 37 |
+
+These are the whole scenarios (20 and 16 s). Their first 3 s, measured at first, came out a third too low in the dense
+passage (90 % at 50 %, 37 % at 0): its strings are still building up then.
+
+@datyoma asked whether the single direction is worth it, and pointed at the microphone position and the buffer. With both
+directions 0 % takes 92 % and 30 % instead of 59 % and 17 %, so it is the largest saving below 50 %. The table is at the
+Recording position; at Player, the default, 50 % takes 210 % and 88 %. From 256 to 1024 frames the mean stays, the worst
+buffer of the chords in full falls from 162 % to 95 %.
 
 The change in level by band in a dense passage, dB:
 
