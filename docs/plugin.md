@@ -675,18 +675,29 @@ fortissimo bass note gets about 3–5 dB louder.
 | Bolt on the strings | its mass and position: a point mass that lowers each partial by where it sits. Compiled like the tuning, so a change rebuilds the engine |
 | Paper on the strings | how much it buzzes |
 
-**CPU load**: **Detail** trades the quietest partials for CPU time, for a slower computer (a Raspberry Pi). Its
+**CPU load**: **Detail** makes the sound cheaper to compute, for a slower computer (a Raspberry Pi). Its
 zones:
 
 | Zone | Slider | What runs |
 |---|---|---|
 | Full | 100 %, the default | every partial down to 80 dB below a strike's strongest, until it has faded by 100 dB |
-| Light | from 99 to 50 % | fewer; at 50 % down to 60 dB below the strongest, until faded by 70 dB |
+| Light | from 99 to 50 % | fewer; at 50 % down to 60 dB below the strongest, until faded by 70 dB or 60 dB below the loudest partial sounding, which covers it |
+| Simple | from 49 to 0 % | audibly plainer: partials are covered from 50 dB below the loudest at 0 %, and the free strings ring along in ever lower partials only, up to 1 kHz at 0 %; under 25 % a hammered string also swings in one direction instead of two, which changes how a note dies away |
 
-At 50 % a Raspberry Pi 4 has 16 % less to do in dense playing with the pedal and 25 % less in chords; no
-band up to 6 kHz moves by more than 0.1 dB in a dense passage, and above it Grand A loses 0.3 dB (step 281). The strike's part acts from the next
-note. The slider, a typed value and a MIDI knob end at 50 %: a host can go lower, which plays as 50 % and is kept for a simpler
-sound to come. Detail belongs to the computer, not the sound: presets and Reset leave it alone, a
+On a Raspberry Pi 4 (Grand A, one core; over 100 % does not play in real time):
+
+| Detail | dense playing with the pedal | 8-note chords |
+|---|---|---|
+| 100 % | 144 % | 54 % |
+| 50 % | 90 % | 34 % |
+| 25 % | 70 % | 29 % |
+| 24 % | 48 % | 19 % |
+| 0 % | 37 % | 16 % |
+
+Single buffers take up to about twice the average. In a dense passage no band up to 6 kHz moves by more than 0.1 dB at 50 %, and above
+it the pianos lose 0.5 to 1 dB; at 0 % they lose 0.5 to 2.5 dB up to 6 kHz and 1 to 5 dB above, more in soft notes
+over a loud bass (step 282). The strike's part and the single direction act from the next note.
+Detail belongs to the computer, not the sound: presets and Reset leave it alone, a
 session keeps it. (An LV2 host's own preset menu writes every control, Detail at 100 % too.)
 
 ## MIDI

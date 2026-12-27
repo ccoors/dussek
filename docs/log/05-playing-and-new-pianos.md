@@ -5325,3 +5325,49 @@ On a Raspberry Pi 4 (Grand A, 256 frames, % of a core, full against 50 %):
 A soft note struck on a string still ringing from a loud one is measured against the loud ring. Holding it against
 its own strike was tried and left out: over eight cases on Grand A the difference from full detail in its first 0.1 s
 was 47 dB down or more without it, and over 0.9 s the same with and without (37 dB down or more).
+
+<a id="step-282"></a>
+## 282. Detail: masking, and a simpler sound below 50 %
+
+The lower half step 281 kept free. A throwaway build tried what could save more (Grand A, 32 ff notes/s with the pedal, a
+Raspberry Pi 4, 144 % of a core in full, 122 % at 50 %), each on top of the 50 %:
+
+| | load | |
+|---|---|---|
+| partials 50 dB below the loudest sounding left out | 80 % | taken |
+| no ringing along above 1 kHz | 97 % | taken |
+| no ringing along at all | 87 % | dropped: 2 to 3 dB less below 2 kHz |
+| one polarization | 86 % | taken, for hammers: Harpsichord A loses 3.7 dB in the low mids |
+| at most 16 voices | 65 % | dropped: 6 dB and more of the bass gone |
+| no room | 110 % | dropped: it has its own control |
+
+So below 100 % a mode is also dropped where the loudest mode over all the voices covers it (`Limits::mask`): 60 dB below it at
+50 %, 50 dB at 0. From 50 % down the free strings are driven up to 5 kHz (where the banks end) falling to 1 kHz (`ring_hz`),
+a resonator above the limit fading out as under a landing damper. Under 25 % a hammer's contact moves the
+strings in the bridge's direction alone (`Limits::one_way`), its own force in the other included, which would stop with a step;
+plucks, tangents and bars never pass there and keep both. 100 % is the same to the bit (seven instruments).
+
+| Detail | dense, mean | p99 of a buffer | 8-note mf chords, mean | p99 |
+|---|---|---|---|---|
+| 100 % | 144 | 205 | 54 | 83 |
+| 50 % | 90 | 136 | 34 | 53 |
+| 25 % | 70 | 113 | 29 | 47 |
+| 24 % | 48 | 81 | 19 | 34 |
+| 0 % | 37 | 67 | 16 | 32 |
+
+The change in level by band in a dense passage, dB:
+
+| | 50–200 Hz | –800 Hz | –2 kHz | –6 kHz | –16 kHz |
+|---|---|---|---|---|---|
+| Grand A, 50 % | 0.0 | 0.0 | 0.0 | 0.0 | −0.5 |
+| Upright A, 50 % | 0.0 | 0.0 | 0.0 | 0.0 | −1.0 |
+| Grand A, 0 % | −0.5 | −0.6 | −1.1 | −0.9 | −1.2 |
+| Upright A, 0 % | −0.6 | −0.7 | −2.5 | −1.3 | −5.2 |
+
+The harpsichord, the harp and the vibraphone stay within 0.6 dB, the clavichord within 0.8 dB. A soft melody over a ringing ff bass
+loses 6 to 11 dB of its own above 6 kHz already at 50 % (the whole band 1.6 dB on Grand A), its lower partials nothing. A strike
+starts every partial within 40 dB of its strongest whatever else sounds. Holding that while the note rings
+as well cost 16 points of load at 50 % and changed that melody by nothing to measure, so the masking has the ring to itself. Moving
+the slider from 100 to 50 % under a held chord takes away what is covered at once, 43 dB below the peak, without a click.
+
+Nobody has listened to it yet: set by measurement alone.

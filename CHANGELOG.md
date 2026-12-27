@@ -8,9 +8,10 @@ break is allowed but listed under "Breaking" (`docs/compatibility.md`).
 ### New
 
 - Detail (the Extras tab, under CPU load): less CPU for a slower computer. Full, the default, sounds as
-  before; Light, down to 50 %, leaves out the quietest partials, 16 to 25 % less load on a Raspberry Pi 4 with
-  hardly a difference to measure. Presets and Reset leave it alone; `render --param` takes it as
-  `detail` (0.5 … 1). Suggested by [@datyoma](https://github.com/datyoma).
+  before; Light, down to 50 %, leaves out the quietest partials and those louder notes cover, with hardly a
+  difference to measure below 6 kHz; Simple, below, is audibly plainer. Dense playing takes a Raspberry Pi 4 38 % less at 50 %
+  and 74 % less at 0 %. Presets and Reset leave it alone; `render --param` takes it as `detail` (0 … 1).
+  Suggested by [@datyoma](https://github.com/datyoma).
 
 ### Changed
 
