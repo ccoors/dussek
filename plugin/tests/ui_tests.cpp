@@ -775,7 +775,7 @@ TEST(normalized_round_trips_and_clamps)
     for (uint32_t i = 0; i < kParamCount; ++i) {
         const ParamInfo& p = paramInfo(i);
         CHECK_NEAR(fromNormalized(i, toNormalized(i, p.def)), p.def, 1e-4);
-        CHECK(fromNormalized(i, -1.0f) == (i == kDetail ? 50.0f : p.min) && fromNormalized(i, 2.0f) == p.max);
+        CHECK(fromNormalized(i, -1.0f) == p.min && fromNormalized(i, 2.0f) == p.max);
     }
     CHECK(fromNormalized(kTemperamentKey, 0.52f) == 6.0f);
 }
@@ -1944,23 +1944,22 @@ TEST(the_detail_shows_its_zone)
     const ParamInfo& p = paramInfo(kDetail);
     CHECK(std::string(p.symbol) == "detail" && p.integer && p.def == 100.0f && p.min == 0.0f && p.max == 100.0f && p.automatable);
     CHECK(formatValue(kDetail, 100.0f) == "100 % · Full" && formatValue(kDetail, 99.0f) == "99 % · Light");
-    CHECK(formatValue(kDetail, 50.0f) == "50 % · Light" && formatValue(kDetail, 20.0f) == "20 % · as 50 %");
+    CHECK(formatValue(kDetail, 50.0f) == "50 % · Light" && formatValue(kDetail, 49.0f) == "49 % · Simple" && formatValue(kDetail, 0.0f) == "0 % · Simple");
     float x = 0;
     CHECK(parseValue(kDetail, "light", x) && x == 50.0f && parseValue(kDetail, "Full", x) && x == 100.0f);
     CHECK(parseValue(kDetail, "60 % · Light", x) && x == 60.0f && parseValue(kDetail, "70", x) && x == 70.0f);
-    CHECK(!parseValue(kDetail, "simple", x));
+    CHECK(parseValue(kDetail, "simple", x) && x == 0.0f);
+    CHECK(!parseValue(kDetail, "simpler", x));
 }
 
-TEST(the_detail_slider_starts_at_50)
+TEST(the_detail_slider_spans_every_zone)
 {
-    CHECK(toNormalized(kDetail, 50.0f) == 0.0f && toNormalized(kDetail, 100.0f) == 1.0f && toNormalized(kDetail, 75.0f) == 0.5f);
-    CHECK(fromNormalized(kDetail, 0.0f) == 50.0f && fromNormalized(kDetail, 1.0f) == 100.0f);
-    CHECK(toNormalized(kDetail, 20.0f) == 0.0f); // a host's: at the left end
+    CHECK(toNormalized(kDetail, 0.0f) == 0.0f && toNormalized(kDetail, 100.0f) == 1.0f && toNormalized(kDetail, 50.0f) == 0.5f);
+    CHECK(fromNormalized(kDetail, 0.0f) == 0.0f && fromNormalized(kDetail, 0.2f) == 20.0f);
     const ListChoices none {};
-    // nor does an endless knob or a typed value go into the reserved range
-    CHECK(nudgeValue(kDetail, 50.0f, -1, none) == 50.0f && nudgeValue(kDetail, 20.0f, 1, none) == 50.0f && nudgeValue(kDetail, 60.0f, -1, none) == 59.0f);
+    CHECK(nudgeValue(kDetail, 50.0f, -1, none) == 49.0f && nudgeValue(kDetail, 0.0f, -1, none) == 0.0f);
     float x = 0;
-    CHECK(parseValue(kDetail, "20", x) && x == 50.0f);
+    CHECK(parseValue(kDetail, "20", x) && x == 20.0f);
 }
 
 TEST(presets_leave_the_detail_alone)

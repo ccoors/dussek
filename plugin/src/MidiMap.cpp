@@ -296,8 +296,7 @@ float nudgeValue(uint32_t param, float current, int steps, const ListChoices& li
         return (float)lists.values[j];
     }
     if (info.integer)
-        // from the slider's left end (the Detail's is not the parameter's minimum)
-        return std::max(fromNormalized(param, 0.0f), std::min(info.max, std::round(current) + (float)steps));
+        return std::max(info.min, std::min(info.max, std::round(current) + (float)steps));
     return fromNormalized(param, std::max(0.0f, std::min(1.0f, toNormalized(param, current) + (float)steps / 127.0f)));
 }
 

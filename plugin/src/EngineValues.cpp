@@ -96,13 +96,13 @@ bool conditionZoneValue(const std::string& name, float& out)
     return false;
 }
 
-const char* detailZone(double percent) { return percent >= 100.0 ? "Full" : percent >= kDetailLight ? "Light" : "as 50 %"; }
+const char* detailZone(double percent) { return percent >= 100.0 ? "Full" : percent >= kDetailLight ? "Light" : "Simple"; }
 
 bool detailZoneValue(const std::string& name, float& out)
 {
-    if (name != "full" && name != "light")
+    if (name != "full" && name != "light" && name != "simple")
         return false;
-    out = name == "full" ? 100.0f : kDetailLight;
+    out = name == "full" ? 100.0f : name == "light" ? kDetailLight : 0.0f;
     return true;
 }
 

@@ -274,10 +274,11 @@ ParamInfo make(uint32_t i)
         p.integer = true;
         break;
     case kDetail: set("Detail", "detail", "%", 100, 0, 100);
-        p.description = "Less CPU for a slower computer: the quietest partials are left out earlier. Full (100 %) runs them "
-                        "all; Light (to 50 %) leaves out what is hardly ever heard, about a sixth of the load in dense "
-                        "playing. Below 50 % is kept for a simpler sound to come and plays as 50 %. It belongs to the "
-                        "computer, not the sound: presets and Reset leave it alone.";
+        p.description = "Less CPU for a slower computer. Full (100 %) plays everything; Light (to 50 %) leaves out the "
+                        "quietest partials and those louder notes cover, a good third of the load in dense playing; "
+                        "Simple (below) is audibly plainer: a duller top, less ringing along and, under 25 %, a "
+                        "simpler decay on the pianos, down to a quarter of the load. It belongs to the computer, not the "
+                        "sound: presets and Reset leave it alone.";
         p.integer = true;
         break;
     case kDynamics: set("Dynamics", "dynamics", "dB", 45, 10, 70);

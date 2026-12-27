@@ -62,7 +62,7 @@ typedef struct PeParams {
     float bass_level_db; /* a hammer piano's level towards the bass: dB at A0, a line over the keys to none at C4 (-12 ... 12) */
     float treble_level_db; /* its level towards the top: dB at C8, a line to none at C6 (-12 ... 12) */
     uint32_t silent_below; /* a key played below this velocity lifts its damper and strikes nothing (pianos, bars with dampers): 1 (or 0) none ... 127 */
-    float detail_cut;   /* how much of the quiet partials is left out, for a slower computer: 0 none ... 0.5 the light end (to 1: as 0.5, reserved) */
+    float detail_cut;   /* how much is left out, for a slower computer: 0 nothing ... 0.5 the quietest partials ... 1 audibly simpler */
     uint32_t brass_mute; /* brass: the mute by kind (0 open, 1 straight, 2 cup, 3 wah, 4 wah_stem, 5 bucket, 6 plunger; one the instrument lacks plays open), from the next tongued note */
     float growl, flutter; /* brass: 0 … 1 */
     float brass_vibrato; /* brass: 0 … 1, above 0 it replaces the player's */
