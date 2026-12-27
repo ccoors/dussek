@@ -1956,6 +1956,11 @@ TEST(the_detail_slider_starts_at_50)
     CHECK(toNormalized(kDetail, 50.0f) == 0.0f && toNormalized(kDetail, 100.0f) == 1.0f && toNormalized(kDetail, 75.0f) == 0.5f);
     CHECK(fromNormalized(kDetail, 0.0f) == 50.0f && fromNormalized(kDetail, 1.0f) == 100.0f);
     CHECK(toNormalized(kDetail, 20.0f) == 0.0f); // a host's: at the left end
+    const ListChoices none {};
+    // nor does an endless knob or a typed value go into the reserved range
+    CHECK(nudgeValue(kDetail, 50.0f, -1, none) == 50.0f && nudgeValue(kDetail, 20.0f, 1, none) == 50.0f && nudgeValue(kDetail, 60.0f, -1, none) == 59.0f);
+    float x = 0;
+    CHECK(parseValue(kDetail, "20", x) && x == 50.0f);
 }
 
 TEST(presets_leave_the_detail_alone)

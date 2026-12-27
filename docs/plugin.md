@@ -206,8 +206,8 @@ The header's buttons:
     parameters to the engine's values.
   - **Reset** (click twice within 3 s; the menu stays open for the second click) sets every
     parameter but the instrument back to its default, and the velocity curve straight. The felt's
-    points, the morph's partners and the Scala file stay (the Default preset clears them too). So does
-    the Extras tab's Detail.
+    points, the morph's partners and the Scala file stay (the Default preset clears them too). The Extras
+    tab's Detail stays too, with Reset and with every preset.
 
 The selected tab, the zoom and the bottom's panel are saved with the session. The zoom last picked
 is kept for the next window (`window.txt` in the config folder, beside the MIDI map; the standalone
@@ -232,7 +232,7 @@ parameter table only grows from release to release ([compatibility.md](compatibi
 
 | Control | What |
 |---|---|
-| Preset | whole configurations: the instrument and every setting (the velocity curve, the felt, the morph, the tuning file among them); picking one switches to it. Save as… keeps the current one under a name (typed in place, Enter); your own preset shown gets a Delete (a second click within 3 s confirms). Shipped: **Default** (every control and state at its default, the instrument the menu's first; Reset keeps the instrument, the felt, the morph's partners and the Scala file), **Production, bright** (Grand A at Close 1, Hammer hardness +12 dB, Room −12 dB: present and dry, like a GM soundfont's bright piano) and **Production, warm** (Grand B with Dynamics 25 dB: full low mids and even levels); each sets every other control to its default. LV2 hosts list them too, in their own preset menus (DPF gives CLAP and VST3 hosts no preset list) |
+| Preset | whole configurations: the instrument and every setting but Detail (the velocity curve, the felt, the morph, the tuning file among them); picking one switches to it. Save as… keeps the current one under a name (typed in place, Enter); your own preset shown gets a Delete (a second click within 3 s confirms). Shipped: **Default** (every control and state at its default, the instrument the menu's first; Reset keeps the instrument, the felt, the morph's partners and the Scala file), **Production, bright** (Grand A at Close 1, Hammer hardness +12 dB, Room −12 dB: present and dry, like a GM soundfont's bright piano) and **Production, warm** (Grand B with Dynamics 25 dB: full low mids and even levels); each sets every other control to its default. LV2 hosts list them too, in their own preset menus (DPF gives CLAP and VST3 hosts no preset list) |
 | Mallet | the instrument's mallets (the marimba's yarn, cord, rubber; the xylophone's rosewood, hard rubber; …) |
 | Hammer hardness | −24 … +24 dB, from the next note. Below 0 a softer felt, down to old, dull hammers; harder, compressed felt is the condition's hammer wear. On the hammer pianos every key keeps its loudness: the change is measured in the background, as the Felt tab's (below), and heard once that is done. On a harpsichord the quill's lowpass. Named for what strikes or plucks: "Quill brightness" (the harpsichords), "Tangent brightness" (the clavichord), "Finger brightness" (the harps, the guitars), "Pick brightness" (the zithers), "Mallet hardness" (the bars), "Thumb brightness" (the kalimba) |
 | Bass hardness | −24 … +24 dB, the hammer pianos: Hammer hardness for the bass. The whole amount at the lowest key, less with every key up to C6 (a straight line over the keys), none above it, added to Hammer hardness key by key. Up, the bass and the middle get brighter, the more the harder a key is struck, while the top two octaves stay; down, a rounder bass under a top left as it is. Every key keeps its loudness (measured in the background, as Hammer hardness). Hammer hardness that fades towards C6 (the felt's stiffness and its core alike), as one control a host can automate; the Felt tab's curves are state, which a host cannot automate |
@@ -684,8 +684,8 @@ zones:
 | Light | from 99 to 50 % | fewer; at 50 % down to 60 dB below the strongest, until faded by 70 dB |
 
 At 50 % a Raspberry Pi 4 has 16 % less to do in dense playing with the pedal and 25 % less in chords; no
-band up to 6 kHz moves by more than 0.1 dB in a dense passage (step 281). The strike's part acts from the next
-note. The slider ends at 50 %: a host can go lower, which plays as 50 % and is kept for a simpler
+band up to 6 kHz moves by more than 0.1 dB in a dense passage, and above it Grand A loses 0.3 dB (step 281). The strike's part acts from the next
+note. The slider, a typed value and a MIDI knob end at 50 %: a host can go lower, which plays as 50 % and is kept for a simpler
 sound to come. Detail belongs to the computer, not the sound: presets and Reset leave it alone, a
 session keeps it. (An LV2 host's own preset menu writes every control, Detail at 100 % too.)
 

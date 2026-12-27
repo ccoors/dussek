@@ -5310,7 +5310,9 @@ passage on Grand A, Upright A, Harpsichord A, the harp and the vibraphone, prune
 | −70 dB, taken | −77 dB (Harpsichord A's C4) | 9.3 % |
 | −80 dB | −87 dB | 9.6 % |
 
-In the passage no band from 50 Hz to 6 kHz moves by more than 0.04 dB in any second. Dropping at −60 dB also made
+In the passage no band from 50 Hz to 6 kHz moves by more than 0.04 dB in any second. From 6 to 16 kHz
+Grand A and Upright A lose 0.3 dB over the whole passage (1.7 dB in Grand A's weakest second, seconds
+more than 60 dB below the loudest band left out), the others nothing. Dropping at −60 dB also made
 moving the slider under a held chord a step 41 dB below the peak; at −70 dB it stays more than 50 dB below.
 
 On a Raspberry Pi 4 (Grand A, 256 frames, % of a core, full against 50 %):

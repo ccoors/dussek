@@ -88,6 +88,9 @@ std::string formatValue(uint32_t param, float value)
     return printf1("%.2f", value);
 }
 
+/// a slider's left end: the parameter's minimum, the Detail's where what plays today ends
+static float sliderMin(uint32_t param) { return param == kDetail ? kDetailLight : paramInfo(param).min; }
+
 bool parseValue(uint32_t param, const std::string& text, float& out)
 {
     const ParamInfo& p = paramInfo(param);
@@ -138,7 +141,7 @@ bool parseValue(uint32_t param, const std::string& text, float& out)
     }
     if (!rest.empty() && (p.unit == nullptr || rest != lower(p.unit)))
         return false;
-    out = clampRound(p, (float)std::max(-1e30, std::min(1e30, v)));
+    out = std::max(sliderMin(param), clampRound(p, (float)std::max(-1e30, std::min(1e30, v))));
     return true;
 }
 
@@ -162,9 +165,6 @@ std::string formatMicSpacing(float value, bool hasPair, double effective)
     const std::string s = formatValue(kMicSpacing, cm);
     return std::fabs(cm - value) > 0.5f ? s + " (limited)" : s;
 }
-
-/// a slider's left end: the parameter's minimum, the Detail's where what plays today ends
-static float sliderMin(uint32_t param) { return param == kDetail ? kDetailLight : paramInfo(param).min; }
 
 float toNormalized(uint32_t param, float value)
 {
