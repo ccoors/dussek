@@ -3,6 +3,7 @@
 //!
 //! Usage: bench <instrument dir> [buffer frames, default 64]
 //! BENCH_STOPS: the stops bitmask (instruments with registers; default 1, the 8′).
+//! BENCH_DETAIL=D: the detail (`Params::detail`, 0 … 1; default 1).
 //! BENCH_TELEMETRY=1: instead of the scenarios, a pedalled dense chord with the diagnostics
 //! on and off: median/max of `telemetry_frame` and the p99 and max block time.
 //! BENCH_ONLY=TEXT: only the scenarios whose name holds it; BENCH_SECONDS=S: each cut to S seconds (a
@@ -155,6 +156,9 @@ struct Run {
 fn run(inst: Instrument, sr: f64, sc: &Scenario, frames: usize, mic: dussek::mic::MicPosition) -> Result<Run, Box<dyn std::error::Error>> {
     let tuning = dussek::Tuning { mic, ..Default::default() };
     let mut engine = Engine::with_tuning(inst, sr, tuning)?;
+    if let Some(detail) = std::env::var("BENCH_DETAIL").ok().and_then(|v| v.parse::<f32>().ok()) {
+        engine.set_params(dussek::Params { detail, ..engine.params() });
+    }
     if let Some(stops) = std::env::var("BENCH_STOPS").ok().and_then(|v| v.parse::<u32>().ok()) {
         engine.set_params(dussek::Params { stops, ..engine.params() });
     }

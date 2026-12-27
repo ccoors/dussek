@@ -40,6 +40,9 @@ pub struct KeyState {
 pub struct Bank {
     // per resonator id (keys in order, `first[key]..first[key + 1]`)
     first: Vec<usize>,
+    freq: Vec<f32>,
+    /// the strings ring along up to here, Hz (`set_limit`)
+    limit: f32,
     b: Vec<(f32, f32)>,
     pole: [Vec<(f32, f32)>; 2],
     /// per id: the resting damper's loss (1/sample), for partial damping
@@ -93,6 +96,7 @@ impl Bank {
     pub fn new(inst: &Instrument, sr: f64) -> Self {
         let mut first = vec![0];
         let mut b = Vec::new();
+        let mut freq = Vec::new();
         let mut pole = [Vec::new(), Vec::new()];
         let mut damper_loss = Vec::new();
         let mut buff_loss = Vec::new();
@@ -106,6 +110,7 @@ impl Bank {
                 }
                 let bb = s.kappa[i] * (-2.0 * inst.transfer / sr);
                 b.push((bb.re as f32, bb.im as f32));
+                freq.push(s.f[i] as f32);
                 let pad = s.buff_sigma.get(i).copied().unwrap_or(0.0);
                 for (d, extra) in [0.0, s.damper_sigma[i]].into_iter().enumerate() {
                     let p = Complex64::new(-(s.sigma[i] + extra) / sr, 2.0 * std::f64::consts::PI * s.f[i] / sr).exp();
@@ -126,6 +131,8 @@ impl Bank {
         let pack = std::array::from_fn(|_| vec![[0.0f32; LANES]; kernel::padded(widest) / LANES]);
         Bank {
             first,
+            freq,
+            limit: f32::INFINITY,
             b,
             pole,
             damper_loss,
@@ -159,8 +166,37 @@ impl Bank {
         }
     }
 
+    /// Whether the other strings drive resonator `id`: its key is free and it lies below the limit.
+    fn driven(&self, id: usize) -> bool {
+        self.state[self.key_of[id] as usize].driven && self.freq[id] <= self.limit
+    }
+
+    /// Start resonator `id` at rest, its drive faded in as far as `share`.
+    fn start(&mut self, id: usize, share: f32) {
+        let p = self.n;
+        self.n += 1;
+        self.id[p] = id as u32;
+        self.pos[id] = p as u32;
+        self.share[p] = share;
+        self.put(p, id);
+    }
+
+    /// The strings ring along up to `hz` only (infinite: all their partials). A driven resonator above
+    /// it loses its drive as under a landing damper and rings out; lowered less, it comes back.
+    pub fn set_limit(&mut self, hz: f64) {
+        self.limit = hz as f32;
+        for id in 0..self.pos.len() {
+            match self.pos[id] {
+                NONE if self.driven(id) => self.start(id, 0.0),
+                NONE => {}
+                p => self.put(p as usize, id),
+            }
+        }
+    }
+
     fn put(&mut self, p: usize, id: usize) {
         let st = self.state[self.key_of[id] as usize];
+        let target = if self.driven(id) { 1.0 } else { 0.0 };
         let pad = if self.buff { self.buff_loss[id] } else { 0.0 };
         let poles = if pad > 0.0 { &self.buff_pole } else { &self.pole };
         let (pr, pi) = if st.engage == 0.0 || st.engage == 1.0 {
@@ -173,11 +209,11 @@ impl Bank {
         };
         if self.ramp_step >= 1.0 {
             // no fade (DRIVE_RAMP_S within a sample): switched at once
-            self.share[p] = if st.driven { 1.0 } else { 0.0 };
+            self.share[p] = target;
         }
         let g = self.share[p];
         let (br, bi) = (self.b[id].0 * self.coupling * g, self.b[id].1 * self.coupling * g);
-        if g != if st.driven { 1.0 } else { 0.0 } {
+        if g != target {
             // on its way to full drive or to none
             if !self.fading[id] {
                 self.fading[id] = true;
@@ -221,14 +257,7 @@ impl Bank {
         self.state[key] = st;
         for id in self.first[key]..self.first[key + 1] {
             match self.pos[id] {
-                NONE if st.driven => {
-                    let p = self.n;
-                    self.n += 1;
-                    self.id[p] = id as u32;
-                    self.pos[id] = p as u32;
-                    self.share[p] = 0.0;
-                    self.put(p, id);
-                }
+                NONE if self.driven(id) => self.start(id, 0.0),
                 NONE => {}
                 p => self.put(p as usize, id),
             }
@@ -255,6 +284,7 @@ impl Bank {
         self.n = 0;
         self.state.copy_from_slice(&old.state);
         self.coupling = old.coupling;
+        self.limit = old.limit;
         self.buff = old.buff;
         for p in 0..old.n {
             let id = old.id[p] as usize;
@@ -274,19 +304,10 @@ impl Bank {
             self.si[c][l] = old.si[oc][ol];
         }
         // driven keys whose resonators had not been running
-        for key in 0..self.state.len() {
-            if self.state[key].driven {
-                for id in self.first[key]..self.first[key + 1] {
-                    if self.pos[id] == NONE {
-                        let q = self.n;
-                        self.n += 1;
-                        self.id[q] = id as u32;
-                        self.pos[id] = q as u32;
-                        // at rest: no forced response to stop or start (the handover's crossfade)
-                        self.share[q] = 1.0;
-                        self.put(q, id);
-                    }
-                }
+        for id in 0..self.pos.len() {
+            if self.pos[id] == NONE && self.driven(id) {
+                // at rest: no forced response to stop or start (the handover's crossfade)
+                self.start(id, 1.0);
             }
         }
     }
@@ -321,7 +342,7 @@ impl Bank {
             bi[tc][tl] = self.bi[c][l];
             if self.fading[id] {
                 // the drive's step as `run` takes it
-                let target = if self.state[key].driven { 1.0 } else { 0.0 };
+                let target = if self.state[key].driven && self.freq[id] <= self.limit { 1.0 } else { 0.0 };
                 let step = (toward(self.share[p], target, self.ramp_step * len) - self.share[p]) / len;
                 dbr[tc][tl] = self.b[id].0 * self.coupling * step;
                 dbi[tc][tl] = self.b[id].1 * self.coupling * step;
@@ -385,7 +406,7 @@ impl Bank {
                 continue;
             }
             let (p, id) = (p as usize, id as usize);
-            let target = if self.state[self.key_of[id] as usize].driven { 1.0 } else { 0.0 };
+            let target = if self.driven(id) { 1.0 } else { 0.0 };
             let g = self.share[p];
             let end = toward(g, target, self.ramp_step * len);
             let (ch, l) = (p / LANES, p % LANES);
@@ -417,7 +438,7 @@ impl Bank {
         while k < self.ramp.len() {
             let id = self.ramp[k] as usize;
             let p = self.pos[id];
-            let target = if self.state[self.key_of[id] as usize].driven { 1.0 } else { 0.0 };
+            let target = if self.driven(id) { 1.0 } else { 0.0 };
             let done = p == NONE || {
                 let p = p as usize;
                 let g = &mut self.share[p];

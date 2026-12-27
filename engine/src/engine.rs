@@ -303,8 +303,10 @@ pub struct Params {
     /// strikes nothing (`Engine::key_event`); 1, the default: every key strikes. On the instruments with
     /// dampers whose hammers or mallets a slow key does not throw (`Instrument::silent_keys`)
     pub silent_below: u32,
-    /// how much of the quiet partials runs (`voice::Limits::of`): 1 all of them, the default; to 0.5
-    /// fewer, for a slower computer; below, reserved for a simpler sound, as 0.5. The brass has none
+    /// how much of the sound is computed, for a slower computer (`voice::Limits::of`): 1 all of it, the
+    /// default; to 0.5 without the quietest partials; below, audibly simpler down to 0: the strings ring
+    /// along in the lower partials only (`voice::ring_hz`), under 0.25 a hammered string swings in one
+    /// direction. The brass has none
     pub detail: f32,
     /// a hammer piano's impact (`knock`) more (+) or less towards the top: dB at C8, a straight line
     /// over the keys to none at `TREBLE_KNOCK_START` and below it; from the next strike
@@ -453,6 +455,9 @@ pub struct Engine {
     inst: Instrument,
     voices: Vec<Voice>,
     bank: Bank,
+    /// the detail's masking (`voice::Limits::mask`), and what it came to at the last block
+    mask: f64,
+    masked: f64,
     /// radiation of the microphone setup, and earlier setups ringing out after a handover
     /// (from the sample `fade_at` on, over `fade_len` samples; the current one over `fade_now`)
     rad: Radiator,
@@ -1122,6 +1127,8 @@ impl Engine {
         let inst_voices = voices.len();
         let mut e = Engine {
             bank: Bank::new(&inst, sr),
+            mask: 0.0,
+            masked: 0.0,
             voices,
             rad,
             fading: Vec::with_capacity(MAX_FADING),
@@ -1257,6 +1264,8 @@ impl Engine {
             return false;
         }
         self.params = old.params;
+        self.mask = old.mask;
+        self.masked = old.masked;
         if let (Some(a), Some(b)) = (&mut self.brass, &mut old.brass) {
             a.take_over(b);
         }
@@ -1392,6 +1401,8 @@ impl Engine {
         if p.detail != self.params.detail {
             let limits = crate::voice::Limits::of(p.detail as f64);
             self.voices.iter_mut().for_each(|v| v.set_limits(limits));
+            self.bank.set_limit(crate::voice::ring_hz(p.detail as f64));
+            self.mask = limits.mask;
         }
         self.bank.set_buff(p.buff);
         let dampers = p.damper_wear != self.params.damper_wear || (p.damper_fall == 0.0 && self.params.damper_fall != 0.0);
@@ -2311,6 +2322,12 @@ impl Engine {
                 // the voice has died away: no force of its own left in the bank's drive
                 self.voices[j].own = false;
             }
+        }
+        // what the loudest partial sounding masks, for the next block (nothing at full detail)
+        let masked = if self.mask > 0.0 { self.mask * self.voices.iter().filter(|v| v.active).fold(0.0f64, |a, v| a.max(v.loudest())) } else { 0.0 };
+        if masked != self.masked {
+            self.masked = masked;
+            self.voices.iter_mut().for_each(|v| v.set_masked(masked));
         }
         self.bank.cull();
         self.telemetry_tick(tele_on);
