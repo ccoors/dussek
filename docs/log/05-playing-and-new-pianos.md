@@ -5338,29 +5338,29 @@ Raspberry Pi 4, the first 3 s: 144 % of a core in full, 122 % at 50 %), each on 
 | partials 50 dB below the loudest sounding left out | 80 % | taken |
 | no ringing along above 1 kHz | 97 % | taken |
 | no ringing along at all | 87 % | dropped: 2 to 3 dB less below 2 kHz |
-| one polarization | 86 % | taken, for hammers: Harpsichord A loses 3.7 dB in the low mids |
+| one polarization | 86 % | tried for hammers, taken out again (below); Harpsichord A loses 3.7 dB in the low mids |
 | at most 16 voices | 65 % | dropped: 6 dB and more of the bass gone |
 | no room | 110 % | dropped: it has its own control |
 
 So below 100 % a mode is also dropped where the loudest mode over all the voices covers it (`Limits::mask`): 60 dB below it at
 50 %, 50 dB at 0. From 50 % down the free strings are driven up to 5 kHz (where the banks end) falling to 1 kHz (`ring_hz`),
-a resonator above the limit fading out as under a landing damper. Under 25 % a hammer's contact moves the
-strings in the bridge's direction alone (`Limits::one_way`), its own force in the other included, which would stop with a step;
-plucks, tangents and bars never pass there and keep both. 100 % is the same to the bit (seven instruments).
+a resonator above the limit fading out as under a landing damper. 100 % is the same to the bit (seven instruments).
 
 | Detail | dense, mean | p99 of a buffer | 8-note mf chords, mean | p99 |
 |---|---|---|---|---|
 | 100 % | 217 | 268 | 56 | 88 |
 | 50 % | 145 | 183 | 38 | 63 |
 | 25 % | 113 | 150 | 33 | 57 |
-| 24 % | 74 | 106 | 19 | 39 |
-| 0 % | 59 | 89 | 17 | 37 |
+| 0 % | 92 | 127 | 30 | 53 |
 
 These are the whole scenarios (20 and 16 s). Their first 3 s, measured at first, came out a third too low in the dense
-passage (90 % at 50 %, 37 % at 0): its strings are still building up then.
+passage (90 % at 50 %): its strings are still building up then.
 
-@datyoma asked whether the single direction is worth it, and pointed at the microphone position and the buffer. With both
-directions 0 % takes 92 % and 30 % instead of 59 % and 17 %, so it is the largest saving below 50 %. The table is at the
+Under 25 % a hammer at first also moved the strings in the bridge's direction alone. It was the largest saving below 50 % (0 %
+took 59 % and 17 % of a core), and it is out again: it changes the physics, how a note dies away, where the rest only leaves out
+what is quiet. @datyoma objected to it, and by ear it was plain to hear below 25 %.
+
+@datyoma also pointed at the microphone position and the buffer. The table is at the
 Recording position; at Player, the default, 50 % takes 210 % and 88 %. From 256 to 1024 frames the mean stays, the worst
 buffer of the chords in full falls from 162 % to 95 %.
 
@@ -5370,8 +5370,8 @@ The change in level by band in a dense passage, dB:
 |---|---|---|---|---|---|
 | Grand A, 50 % | 0.0 | 0.0 | 0.0 | 0.0 | −0.5 |
 | Upright A, 50 % | 0.0 | 0.0 | 0.0 | 0.0 | −1.0 |
-| Grand A, 0 % | −0.5 | −0.6 | −1.1 | −0.9 | −1.2 |
-| Upright A, 0 % | −0.6 | −0.7 | −2.5 | −1.3 | −5.2 |
+| Grand A, 0 % | −0.4 | −0.5 | −0.4 | −0.6 | −1.0 |
+| Upright A, 0 % | −0.4 | −0.4 | −2.3 | −0.5 | −4.5 |
 
 The harpsichord, the harp and the vibraphone stay within 0.6 dB, the clavichord within 0.8 dB. A soft melody over a ringing ff bass
 loses 6 to 11 dB of its own above 6 kHz already at 50 % (the whole band 1.6 dB on Grand A), its lower partials nothing. A strike
@@ -5379,4 +5379,4 @@ starts every partial within 40 dB of its strongest whatever else sounds. Holding
 as well cost 16 points of load at 50 % and changed that melody by nothing to measure, so the masking has the ring to itself. Moving
 the slider from 100 to 50 % under a held chord takes away what is covered at once, 43 dB below the peak, without a click.
 
-Nobody has listened to it yet: set by measurement alone.
+The limits were set by measurement; a listening test of them on their own is still to come.

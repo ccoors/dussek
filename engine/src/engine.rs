@@ -305,8 +305,7 @@ pub struct Params {
     pub silent_below: u32,
     /// how much of the sound is computed, for a slower device (`voice::Limits::of`): 1 all of it, the
     /// default; to 0.5 without the quietest partials; below, audibly simpler down to 0: the strings ring
-    /// along in the lower partials only (`voice::ring_hz`), under 0.25 a hammered string swings in one
-    /// direction. The brass has none
+    /// along in the lower partials only (`voice::ring_hz`). The brass has none
     pub detail: f32,
     /// a hammer piano's impact (`knock`) more (+) or less towards the top: dB at C8, a straight line
     /// over the keys to none at `TREBLE_KNOCK_START` and below it; from the next strike

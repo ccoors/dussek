@@ -682,7 +682,7 @@ zones:
 |---|---|---|
 | Full | 100 %, the default | every partial down to 80 dB below a strike's strongest, until it has faded by 100 dB |
 | Light | from 99 to 50 % | fewer; at 50 % down to 60 dB below the strongest, until faded by 70 dB or 60 dB below the loudest partial sounding, which covers it |
-| Simple | from 49 to 0 % | audibly plainer: partials are covered from 50 dB below the loudest at 0 %, and the free strings ring along in ever lower partials only, up to 1 kHz at 0 %; under 25 % a hammered string also swings in one direction instead of two, which changes how a note dies away |
+| Simple | from 49 to 0 % | audibly plainer: partials are covered from 50 dB below the loudest at 0 %, and the free strings ring along in ever lower partials only, up to 1 kHz at 0 % |
 
 On a Raspberry Pi 4 (Grand A at the Recording position, one core; over 100 % does not play in real time):
 
@@ -691,16 +691,17 @@ On a Raspberry Pi 4 (Grand A at the Recording position, one core; over 100 % doe
 | 100 % | 217 % | 56 % |
 | 50 % | 145 % | 38 % |
 | 25 % | 113 % | 33 % |
-| 24 % | 74 % | 19 % |
-| 0 % | 59 % | 17 % |
+| 0 % | 92 % | 30 % |
 
 Single buffers take up to about twice the average. In a dense passage no band up to 6 kHz moves by more than 0.1 dB at 50 %, and above
-it the pianos lose 0.5 to 1 dB; at 0 % they lose 0.5 to 2.5 dB up to 6 kHz and 1 to 5 dB above, more in soft notes
-over a loud bass (step 282). The strike's part and the single direction act from the next note.
+it the pianos lose 0.5 to 1 dB; at 0 % they lose 0.4 to 2.3 dB up to 6 kHz and 1 to 4.5 dB above, more in soft notes
+over a loud bass (step 282). The strike's part acts from the next note.
 
 Two more ways to a lower load. The **Recording** microphone position computes no microphones: at 50 % Detail the Player
 position takes 210 % and 88 % instead of 145 % and 38 %. A larger buffer (512 or 1024 frames) leaves the average
-as it is and evens out the peaks, for more latency.
+as it is and evens out the peaks, for more latency. Where that is not enough, a lower sample rate helps, for the
+highest frequencies: PipeWire resamples by itself. @datyoma plays on a Raspberry Pi 3B at a clock rate of 33075 Hz, 512 frames,
+the Recording position and 50 % Detail, or 36000 Hz at 25 %.
 
 Detail belongs to the device, not the sound: presets and Reset leave it alone, a
 session keeps it. (An LV2 host's own preset menu writes every control, Detail at 100 % too.)

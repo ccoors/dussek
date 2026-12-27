@@ -276,8 +276,8 @@ ParamInfo make(uint32_t i)
     case kDetail: set("Detail", "detail", "%", 100, 0, 100);
         p.description = "Less CPU for a slower device. Full (100 %) plays everything; Light (to 50 %) leaves out the "
                         "quietest partials and those louder notes cover, a third of the load in dense playing; "
-                        "Simple (below) is audibly plainer: a duller top, less ringing along and, under 25 %, a "
-                        "simpler decay on the pianos, down to a quarter of the load. It belongs to the device, not the "
+                        "Simple (below) is audibly plainer: a duller top and less ringing along, down to under "
+                        "half the load. It belongs to the device, not the "
                         "sound: presets and Reset leave it alone.";
         p.integer = true;
         break;

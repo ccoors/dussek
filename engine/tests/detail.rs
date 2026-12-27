@@ -152,7 +152,7 @@ fn a_soft_note_over_a_loud_one_keeps_its_main_partials() {
     let full = added(1.0).unwrap();
     let d = difference(&full, &light, 0.2, 0.6);
     assert!(d < -25.0, "light: the soft note differs by {d:.1} dB");
-    // the simple sound changes it (one direction, less ringing along), but it is there
+    // the simple sound changes it (less ringing along), but it is there
     let simple = added(0.0).unwrap();
     let level = |x: &[f32]| db(x[(0.2 * SR) as usize..(0.6 * SR) as usize].iter().map(|&v| v as f64));
     assert!((level(&simple) - level(&full)).abs() < 2.0, "simple: {:.1} dB, full {:.1}", level(&simple), level(&full));

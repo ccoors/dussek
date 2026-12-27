@@ -142,8 +142,6 @@ const MASK_DB: [f64; 3] = [-100.0, -60.0, -50.0];
 /// but a strike starts every mode within this of its strongest, whatever else sounds: a soft note over
 /// a loud bass keeps its attack
 const MASK_KEEPS: f64 = 1e-2;
-/// below this detail the hammered strings swing in the bridge's direction only
-const ONE_WAY: f64 = 0.25;
 /// the strings ring along up to here at the light end (every export's bank ends there) and at 0, Hz
 /// (`ring_hz`)
 const RING_HZ: [f64; 2] = [5000.0, 1000.0];
@@ -156,12 +154,10 @@ pub struct Limits {
     cull: f64,
     /// re the loudest mode sounding (0: nothing is masked)
     pub mask: f64,
-    /// a hammer's strikes move the strings in the bridge's direction only (from the next strike)
-    one_way: bool,
 }
 
 impl Limits {
-    pub const FULL: Limits = Limits { prune: PRUNE, cull: CULL, mask: 0.0, one_way: false };
+    pub const FULL: Limits = Limits { prune: PRUNE, cull: CULL, mask: 0.0 };
 
     /// The limits at a detail of 0 … 1: in dB on a line from full (1) to the light end (`LIGHT`), the
     /// masking's from there on to the simple end (0). Not a number: full.
@@ -172,7 +168,7 @@ impl Limits {
         let (light, simple) = zones(detail);
         let at = |full: f64, light_db: f64| full * 10f64.powf(light * (light_db / 20.0 - full.log10()));
         let mask_db = MASK_DB[0] + light * (MASK_DB[1] - MASK_DB[0]) + simple * (MASK_DB[2] - MASK_DB[1]);
-        Limits { prune: at(PRUNE, LIGHT_PRUNE_DB), cull: at(CULL, LIGHT_CULL_DB), mask: 10f64.powf(mask_db / 20.0), one_way: detail < ONE_WAY }
+        Limits { prune: at(PRUNE, LIGHT_PRUNE_DB), cull: at(CULL, LIGHT_CULL_DB), mask: 10f64.powf(mask_db / 20.0) }
     }
 }
 
@@ -312,8 +308,6 @@ struct Contact {
     weight: Vec<f64>,
     /// a finger on the string at the node of this harmonic: only its multiples move (1: all)
     harm: usize,
-    /// the strings swing in the bridge's direction only (`Limits::one_way`)
-    one_way: bool,
     /// this strike's mode shapes at its strike point (the note's `phi_h`, or drawn anew)
     phi: Vec<f64>,
     /// per string: how much later the hammer meets it, as the distance it travels meanwhile (m; the
@@ -363,7 +357,6 @@ impl Contact {
             dp: 0.0,
             weight: vec![1.0; note.s],
             harm: 1,
-            one_way: false,
             phi: note.phi_h.clone(),
             offset: vec![0.0; note.s],
             x0: vec![0.0; note.s * note.k],
@@ -399,7 +392,6 @@ impl Contact {
         let s = self.force.len();
         self.weight.copy_from_slice(&o.weight);
         self.harm = o.harm;
-        self.one_way = o.one_way;
         self.offset.copy_from_slice(&o.offset);
         let (k, ko) = (self.x0.len() / s, o.x0.len() / s);
         let m = k.min(ko);
@@ -1303,12 +1295,10 @@ fn insert_partial(out: &mut [Partial; MAX_PARTIALS], n: &mut usize, p: Partial) 
 }
 
 /// A strike's free decay into both polarizations and the resonator's bank (synchronized).
-/// `one_way`: into the bridge's (vertical) alone. `amp` is partial-major: partial j, string i at `amp[j * note.s + i]`.
-fn add_modes([vert, horiz, tube]: [&mut Modes; 3], harm: &[usize], note: &Note, amp: &[Complex64], kn: usize, one_way: bool) {
+/// `amp` is partial-major: partial j, string i at `amp[j * note.s + i]`.
+fn add_modes([vert, horiz, tube]: [&mut Modes; 3], harm: &[usize], note: &Note, amp: &[Complex64], kn: usize) {
     vert.add(note, &note.vert, amp, 1.0, kn);
-    if !one_way {
-        horiz.add(note, &note.horiz, amp, note.horiz_gain, kn);
-    }
+    horiz.add(note, &note.horiz, amp, note.horiz_gain, kn);
     if kn > 0 && note.tube.is_some() {
         tube.add_tube(note, &note.vert, amp[0], harm);
     }
@@ -1537,7 +1527,6 @@ impl Voice {
             c.level = self.strike_gain;
             c.impact = self.impact_next;
             c.harm = self.harmonic;
-            c.one_way = self.vert.limits.one_way;
             if note.s > 1 {
                 c.weight[note.s - 1] = 1.0 - miss.clamp(0.0, 1.0);
             }
@@ -1606,7 +1595,7 @@ impl Voice {
                 self.amps[j * note.s + i] = amp(i, j);
             }
         }
-        add_modes([&mut self.vert, &mut self.horiz, &mut self.tube], &self.harm, note, &self.amps, self.kn, false);
+        add_modes([&mut self.vert, &mut self.horiz, &mut self.tube], &self.harm, note, &self.amps, self.kn);
         let real = |c: Complex64| if p.bar { -c.im } else { c.re };
         self.peak = (0..self.kn).map(|j| real(amp(0, j)) * note.bridge[j]).sum::<f64>().abs() * note.s as f64;
         if p.bar && self.membrane_ref > 0.0 {
@@ -1816,9 +1805,7 @@ impl Voice {
                     }
                     let out = out * self.contacts[ci].level;
                     out_v[t] += out;
-                    if !c.one_way {
-                        out_h[t] += note.horiz_gain * out;
-                    }
+                    out_h[t] += note.horiz_gain * out;
                     self.peak = self.peak.max(out.abs());
                     if done {
                         if !finished {
@@ -1837,7 +1824,7 @@ impl Voice {
                                 self.amps[j * s + i] = c.amplitude(i * note.k + j) * c.level;
                             }
                         }
-                        add_modes([&mut self.vert, &mut self.horiz, &mut self.tube], &self.harm, note, &self.amps, self.kn, c.one_way);
+                        add_modes([&mut self.vert, &mut self.horiz, &mut self.tube], &self.harm, note, &self.amps, self.kn);
                         if c.level > 0.0 {
                             self.mode_level = c.level;
                         }
@@ -2113,7 +2100,7 @@ mod tests {
     #[test]
     fn the_limits_by_the_detail() {
         // full: the constants themselves, so that nothing changes by a bit
-        assert_eq!(Limits::of(1.0), Limits { prune: PRUNE, cull: CULL, mask: 0.0, one_way: false });
+        assert_eq!(Limits::of(1.0), Limits { prune: PRUNE, cull: CULL, mask: 0.0 });
         assert_eq!(Limits::of(f64::NAN), Limits::of(1.0));
         assert_eq!(Limits::of(2.0), Limits::of(1.0));
         assert!((Limits::of(0.5).prune / 1e-3 - 1.0).abs() < 1e-9);
@@ -2123,7 +2110,6 @@ mod tests {
         assert!((Limits::of(0.0).mask / 10f64.powf(-2.5) - 1.0).abs() < 1e-9);
         // the simpler sound leaves the strike's own limits where they are
         assert_eq!((Limits::of(0.0).prune, Limits::of(0.0).cull), (Limits::of(0.5).prune, Limits::of(0.5).cull));
-        assert!(!Limits::of(0.25).one_way && Limits::of(0.24).one_way);
         assert_eq!(Limits::of(-1.0), Limits::of(0.0));
         for k in 0..100 {
             let (a, b) = (Limits::of(k as f64 / 100.0), Limits::of((k + 1) as f64 / 100.0));
@@ -2135,34 +2121,20 @@ mod tests {
     }
 
     #[test]
-    fn one_way_leaves_out_a_hammers_other_direction_alone() {
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../instruments/");
-        for (name, hammered) in [("grand_a", true), ("harpsichord", false)] {
-            let Ok(inst) = crate::Instrument::load(format!("{dir}{name}")) else { continue };
-            let note = inst.notes.iter().find(|n| n.note == 48).unwrap();
-            let run = |one_way: bool| {
-                let mut v = Voice::new(note, 48000.0, inst.reference_sr, inst.contact_max_s, inst.contact_separation_s, 64);
-                v.set_limits(Limits { one_way, ..Limits::FULL });
-                if hammered { v.strike(note, 2.0, 1.0, 0.0, 0.0) } else { v.pluck(note, 1.0, 1.0) }
-                let mut force = 0.0f64;
-                for _ in 0..40 {
-                    let z = || vec![[0.0f32; LANES]; 64];
-                    let (mut out_v, mut out_h) = (vec![0.0; 64], vec![0.0; 64]);
-                    v.render(note, &mut z(), &mut z(), &mut z(), &mut out_v, &mut out_h);
-                    v.end_block();
-                    force = out_h.iter().fold(force, |a, x| a.max(x.abs()));
-                }
-                (v.vert.n, v.horiz.n, force)
-            };
-            let (both, one) = (run(false), run(true));
-            assert!(both.0 > 0 && both.1 > 0, "{name}: {both:?}");
-            assert_eq!(one.0, both.0, "{name}: the bridge's direction as before");
-            if hammered {
-                // neither its modes nor the contact's own force: it would stop with a step
-                assert_eq!((one.1, one.2), (0, 0.0), "{name}");
-            } else {
-                assert_eq!(one, both, "{name}");
+    fn every_detail_keeps_both_directions() {
+        // the two polarizations' decays are the string's physics, never what is left out
+        let Ok(inst) = crate::Instrument::load(concat!(env!("CARGO_MANIFEST_DIR"), "/../instruments/grand_a")) else { return };
+        let note = inst.notes.iter().find(|n| n.note == 48).unwrap();
+        for detail in [1.0, 0.5, 0.24, 0.0] {
+            let mut v = Voice::new(note, 48000.0, inst.reference_sr, inst.contact_max_s, inst.contact_separation_s, 64);
+            v.set_limits(Limits::of(detail));
+            v.strike(note, 2.0, 1.0, 0.0, 0.0);
+            for _ in 0..40 {
+                let z = || vec![[0.0f32; LANES]; 64];
+                v.render(note, &mut z(), &mut z(), &mut z(), &mut [0.0; 64], &mut [0.0; 64]);
+                v.end_block();
             }
+            assert!(v.vert.n > 0 && v.horiz.n > 0, "at {detail}: {} and {} modes", v.vert.n, v.horiz.n);
         }
     }
 
