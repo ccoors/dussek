@@ -47,7 +47,7 @@ const char* const kMenuTitle = "Menu";
 const char* const kMenuDescription = "Zoom: the window's size. Copy CLI: a command line (the standalone's render) for the current "
                                      "settings to the clipboard (the instrument, the sample rate and every setting "
                                      "that differs from the default; replace in.mid and out.wav with your files). "
-                                     "Reset: every parameter but the instrument back to its default, the velocity "
+                                     "Reset: every parameter but the instrument and the Detail back to its default, the velocity "
                                      "curve straight (click twice).";
 const char* const kCurveTitle = "Velocity curve";
 const char* const kProgramChangeTitle = "Program change selects the instrument";

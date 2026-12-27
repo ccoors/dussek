@@ -96,6 +96,16 @@ bool conditionZoneValue(const std::string& name, float& out)
     return false;
 }
 
+const char* detailZone(double percent) { return percent >= 100.0 ? "Full" : percent >= kDetailLight ? "Light" : "as 50 %"; }
+
+bool detailZoneValue(const std::string& name, float& out)
+{
+    if (name != "full" && name != "light")
+        return false;
+    out = name == "full" ? 100.0f : kDetailLight;
+    return true;
+}
+
 float dbGain(float db) { return db <= kOffDb ? 0.0f : std::pow(10.0f, db / 20.0f); }
 
 PeParams engineParams(const float* values)
@@ -143,6 +153,7 @@ PeParams engineParams(const float* values)
         v[kBassLevel],
         v[kTrebleLevel],
         (uint32_t)std::max(1L, rounded(v[kSilentBelow])),
+        1.0f - v[kDetail] / 100.0f,
         (uint32_t)std::max(0L, rounded(v[kBrassMute])),
         v[kGrowl] / 100.0f,
         v[kFlutter] / 100.0f,

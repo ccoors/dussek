@@ -65,6 +65,8 @@ std::string formatValue(uint32_t param, float value)
         return value <= 0.0f ? "Off" : printf1("%.0f %%", value);
     if (param == kCondition)
         return printf1("%.0f %%", value) + " · " + conditionZone(std::round(value));
+    if (param == kDetail)
+        return printf1("%.0f %%", value) + " · " + detailZone(std::round(value));
     const char* unit = p.unit ? p.unit : "";
     if (std::strcmp(unit, "dB") == 0)
         return p.min >= 0 ? printf1("%.1f dB", value) // a range (the Dynamics), not a gain
@@ -121,7 +123,7 @@ bool parseValue(uint32_t param, const std::string& text, float& out)
         out = 0.0f;
         return true;
     }
-    if (param == kCondition && conditionZoneValue(t, out))
+    if ((param == kCondition && conditionZoneValue(t, out)) || (param == kDetail && detailZoneValue(t, out)))
         return true;
     char* end = nullptr;
     const double v = std::strtod(t.c_str(), &end);
@@ -129,7 +131,7 @@ bool parseValue(uint32_t param, const std::string& text, float& out)
         return false;
     // after the number only the parameter's own unit
     std::string rest = trim(end);
-    if (param == kCondition) { // the shown text: "10 % · Normal"
+    if (param == kCondition || param == kDetail) { // the shown text: "10 % · Normal"
         const size_t dot = rest.find("·");
         if (dot != std::string::npos)
             rest = trim(rest.substr(0, dot));
@@ -161,16 +163,21 @@ std::string formatMicSpacing(float value, bool hasPair, double effective)
     return std::fabs(cm - value) > 0.5f ? s + " (limited)" : s;
 }
 
+/// a slider's left end: the parameter's minimum, the Detail's where what plays today ends
+static float sliderMin(uint32_t param) { return param == kDetail ? kDetailLight : paramInfo(param).min; }
+
 float toNormalized(uint32_t param, float value)
 {
     const ParamInfo& p = paramInfo(param);
-    return p.max > p.min ? std::min(1.0f, std::max(0.0f, (value - p.min) / (p.max - p.min))) : 0.0f;
+    const float lo = sliderMin(param);
+    return p.max > lo ? std::min(1.0f, std::max(0.0f, (value - lo) / (p.max - lo))) : 0.0f;
 }
 
 float fromNormalized(uint32_t param, float norm)
 {
     const ParamInfo& p = paramInfo(param);
-    return clampRound(p, p.min + std::min(1.0f, std::max(0.0f, norm)) * (p.max - p.min));
+    const float lo = sliderMin(param);
+    return clampRound(p, lo + std::min(1.0f, std::max(0.0f, norm)) * (p.max - lo));
 }
 
 

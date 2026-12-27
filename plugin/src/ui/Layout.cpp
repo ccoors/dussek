@@ -125,7 +125,8 @@ const std::vector<TabGroup>& tabGroups(Tab t)
         { { "Noises", { kKnock, kTrebleKnock, kKnockTone, kRelease, kPedalNoise, kPedalRing, kSympathetic, kAudioInput, kDamperFall } },
           { "Defects", { kHammerGrooves, kDamperBuzz, kRattle, kPhantom } },
           { "Preparation", { kPrepMode, kPluckPosition, kPluckBrightness, kMuteStrength, kHarmonicNumber, kBoltMass,
-                               kBoltPosition, kPaperBuzz } } },
+                               kBoltPosition, kPaperBuzz } },
+          { "CPU load", { kDetail } } },
         {}, // MIDI: MIDI learn's ties, no parameters
         {}, // About: the plugin's and the instrument's text, no parameters
         { { nullptr, { kVirtualPlayer, kBrassSolo, kGlideMode, kGlideHold, kGlideTime, kAirSet, kAir, kAirAdded, kAftertouchTo } } }, // Player: brass

@@ -952,7 +952,8 @@ fn params_from(p: &PeParams) -> Params {
         bass_level_db: within(p.bass_level_db, crate::engine::KEY_LEVEL_RANGE, 0.0),
         treble_level_db: within(p.treble_level_db, crate::engine::KEY_LEVEL_RANGE, 0.0),
         silent_below: p.silent_below.clamp(1, 127),
-        detail: if p.detail_cut.is_finite() { 1.0 - p.detail_cut.clamp(0.0, 1.0) } else { 1.0 },
+        // (to 1e-4: 1 − 0.4 is 0.6 in the copied line)
+        detail: if p.detail_cut.is_finite() { ((1.0 - p.detail_cut.clamp(0.0, 1.0)) * 1e4).round() / 1e4 } else { 1.0 },
         brass: crate::brass::BrassParams {
             mute: p.brass_mute,
             growl: if p.growl.is_finite() { p.growl.clamp(0.0, 1.0) } else { 0.0 },

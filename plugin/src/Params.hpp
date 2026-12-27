@@ -43,6 +43,8 @@ enum Param : uint32_t {
     kMidHardness,
     // and the velocity below which a key lifts its damper and strikes nothing
     kSilentBelow,
+    // and how much of the quiet partials runs, for a slower computer (`ofTheComputer`)
+    kDetail,
     kParamCount
 };
 // per microphone pattern, yaw, pitch are consecutive: kMicLPattern + 3 * i + { 0, 1, 2 }
@@ -52,6 +54,9 @@ static_assert(kParamCount <= 128, "MIDI learn's tables hold 128 parameters");
 static_assert(kMicLYaw == kMicLPattern + 1 && kMicLPitch == kMicLPattern + 2 && kMicRPattern == kMicLPattern + 3
         && kMicRYaw == kMicLPattern + 4 && kMicRPitch == kMicLPattern + 5,
     "pattern, yaw, pitch per microphone");
+
+/// The parameter describes the computer, not the sound: presets and Reset leave it alone, sessions keep it.
+constexpr bool ofTheComputer(uint32_t param) { return param == kDetail; }
 
 enum Group : uint32_t { kGroupInstrument, kGroupMics, kGroupTuning, kGroupNoises, kGroupCondition, kGroupDefects, kGroupPrepared, kGroupBrass, kGroupCount };
 

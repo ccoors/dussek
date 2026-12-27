@@ -227,6 +227,8 @@ bool paramActive(uint32_t param, const InstrumentEntry& e, uint32_t micPosition,
         return i.motor;
     if (param == kMallet)
         return entryMallets(e) > 0;
+    if (param == kDetail) // the brass players have no partials to leave out
+        return !i.brass;
     if (param == kSilentBelow)
         return i.silent_keys;
     if (param == kBassHardness || param == kMidHardness) // the felt's, bent at the build: a hammer piano's

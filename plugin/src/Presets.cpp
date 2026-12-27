@@ -410,6 +410,16 @@ std::vector<std::pair<uint32_t, float>> presetParams(PluginKind k, const Preset&
         else
             out.push_back({ (uint32_t)i, x });
     }
+    out.erase(std::remove_if(out.begin(), out.end(), [](const auto& q) { return ofTheComputer(q.first); }), out.end());
+    return out;
+}
+
+std::vector<std::pair<uint32_t, float>> computerParams(PluginKind k, const Preset& p)
+{
+    std::vector<std::pair<uint32_t, float>> out;
+    for (const auto& [symbol, v] : p.values)
+        if (const int i = symbolIndex(symbol); i >= 0 && ofTheComputer((uint32_t)i) && hasPort(k, (uint32_t)i))
+            out.push_back({ (uint32_t)i, std::clamp(v, paramInfo((uint32_t)i).min, paramInfo((uint32_t)i).max) });
     return out;
 }
 
@@ -483,12 +493,21 @@ Preset presetFrom(PluginKind k, const std::string& name, PresetScope scope, uint
     p.scope = scope;
     p.body = body;
     for (uint32_t i = 0; i < kParamCount; ++i)
-        if (hasPort(k, i) && (scope == PresetScope::All || micScoped(i)))
+        if (hasPort(k, i) && !ofTheComputer(i) && (scope == PresetScope::All || micScoped(i)))
             p.values.push_back({ paramInfo(i).symbol, values[i] });
     if (scope == PresetScope::All)
         for (const auto& [k, v] : states)
             if (presetState(k))
                 p.states.push_back({ k, v });
+    return p;
+}
+
+Preset sessionPreset(PluginKind k, uint32_t body, const float* values, const std::vector<std::pair<std::string, std::string>>& states)
+{
+    Preset p = presetFrom(k, "Session", PresetScope::All, body, values, states);
+    for (uint32_t i = 0; i < kParamCount; ++i)
+        if (ofTheComputer(i) && hasPort(k, i))
+            p.values.push_back({ paramInfo(i).symbol, values[i] });
     return p;
 }
 

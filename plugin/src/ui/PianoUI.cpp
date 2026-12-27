@@ -1501,7 +1501,7 @@ private:
     StandaloneSession captureStandaloneSession() const
     {
         StandaloneSession s;
-        s.preset = presetFrom(kKind, "Session", PresetScope::All, bodyNow(), fValues, currentStates());
+        s.preset = sessionPreset(kKind, bodyNow(), fValues, currentStates());
         s.ui = formatUiState(fState);
         s.hasUi = true;
         s.feltOriginal = fFeltOriginal;
@@ -1555,6 +1555,11 @@ private:
         StandaloneSession s;
         if (loadStandaloneSession(kKind, dataDirs().config, s)) {
             applyPreset(s.preset);
+            for (const auto& [i, v] : computerParams(kKind, s.preset)) {
+                editParameter(i, true);
+                setParam(i, v);
+                editParameter(i, false);
+            }
             if (s.feltOriginal != fFeltOriginal) {
                 fFeltOriginal = s.feltOriginal;
                 setDiag(kDiagFeltOriginalIn, panicNext(fValues[kDiagFeltOriginalIn]));

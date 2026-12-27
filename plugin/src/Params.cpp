@@ -37,7 +37,7 @@ namespace {
 Group groupOf(uint32_t i)
 {
     return i == kTrebleKnock || i == kKnockTone ? kGroupNoises
-        : i == kBassHardness || i == kMidHardness || i == kSilentBelow || i == kBassLevel || i == kTrebleLevel || i <= kMorphY ? kGroupInstrument
+        : i == kBassHardness || i == kMidHardness || i == kSilentBelow || i == kDetail || i == kBassLevel || i == kTrebleLevel || i <= kMorphY ? kGroupInstrument
         : i <= kRoom ? kGroupMics
         : i <= kUnisonWidth ? kGroupTuning
         : i <= kDamperFall ? kGroupNoises
@@ -271,6 +271,13 @@ ParamInfo make(uint32_t i)
                         "pressed very slowly: hold a chord silently and its strings ring along with what you play. It "
                         "counts the velocity your keyboard sends, before the velocity curve; the bars under the curve show it. "
                         "The left end is off: every key strikes.";
+        p.integer = true;
+        break;
+    case kDetail: set("Detail", "detail", "%", 100, 0, 100);
+        p.description = "Less CPU for a slower computer: the quietest partials are left out earlier. Full (100 %) runs them "
+                        "all; Light (to 50 %) leaves out what is hardly ever heard, about a sixth of the load in dense "
+                        "playing. Below 50 % is kept for a simpler sound to come and plays as 50 %. It belongs to the "
+                        "computer, not the sound: presets and Reset leave it alone.";
         p.integer = true;
         break;
     case kDynamics: set("Dynamics", "dynamics", "dB", 45, 10, 70);

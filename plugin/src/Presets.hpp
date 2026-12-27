@@ -71,6 +71,7 @@ std::vector<const Preset*> presetsFor(PluginKind k, PresetScope scope, uint32_t 
 
 /// a preset's values as (parameter index, value), its unknown symbols and the parameters outside the
 /// plugin's ports skipped; a full preset's are every parameter's, the plugin's default where the file has none
+/// (but the computer's own, `ofTheComputer`: never a preset's)
 std::vector<std::pair<uint32_t, float>> presetParams(PluginKind k, const Preset& p);
 /// a full preset's states, every one it carries, the default (empty) where the file has none (a mic
 /// preset: none)
@@ -104,6 +105,10 @@ struct StandaloneSession {
     bool hasUi = false;
     bool feltOriginal = false;
 };
+/// a session's preset: `presetFrom`'s, everything, and the computer's own parameters
+Preset sessionPreset(PluginKind k, uint32_t body, const float* values, const std::vector<std::pair<std::string, std::string>>& states);
+/// the computer's own parameters a session's preset carries, which `presetParams` leaves out
+std::vector<std::pair<uint32_t, float>> computerParams(PluginKind k, const Preset& p);
 std::string standaloneSessionPath(PluginKind k, const std::string& config);
 std::string formatStandaloneSession(PluginKind k, const StandaloneSession& s);
 bool parseStandaloneSession(PluginKind k, const std::string& text, StandaloneSession& out);

@@ -30,6 +30,14 @@ const char* conditionZone(double percent);
 /// a zone's name (any case) as the Condition value at its upper edge; false if `name` is none
 bool conditionZoneValue(const std::string& name, float& out);
 
+/// the zone a Detail value lies in: "Full" (100 %), "Light" (from 50 %), "as 50 %" (below:
+/// what it plays as, until a simpler sound fills it)
+const char* detailZone(double percent);
+/// the Detail value a zone's name (lower case) stands for: "full" 100, "light" 50; false if `name` is none
+bool detailZoneValue(const std::string& name, float& out);
+/// where Light ends, the left end of the plugin's slider while nothing plays below it
+constexpr float kDetailLight = 50.0f;
+
 /// the live parameters
 PeParams engineParams(const float* values);
 

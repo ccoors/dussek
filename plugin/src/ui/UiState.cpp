@@ -141,7 +141,8 @@ std::vector<uint32_t> resetParams()
 {
     std::vector<uint32_t> r;
     for (uint32_t i = 0; i < kParamCount; ++i)
-        r.push_back(i);
+        if (!ofTheComputer(i))
+            r.push_back(i);
     return r;
 }
 

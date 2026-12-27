@@ -37,7 +37,7 @@ bool saveZoom(const std::string& config, int zoom); // the folder made if missin
 UiState initialUiState(const std::string& config);
 /// Minimum size in pixels; zoomed content scrolls rather than raising this limit.
 void minimumWindowSize(double hostScale, uint32_t& width, uint32_t& height);
-/// Parameters reset by the Reset button.
+/// Parameters reset by the Reset button (all but the computer's own, `ofTheComputer`).
 std::vector<uint32_t> resetParams();
 /// Minimum height with the diagnostics shown: their scaled height plus a controls viewport (240 px),
 /// but never below the normal minimum window size.
