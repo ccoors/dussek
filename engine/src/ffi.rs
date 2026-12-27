@@ -118,6 +118,8 @@ pub struct PeParams {
     /// a key played below this velocity lifts its damper and strikes nothing (1, or 0 as a zeroed struct
     /// has it: none; `Params::silent_below`)
     pub silent_below: u32,
+    /// 1 − the detail (`Params::detail`), so a zeroed struct plays in full
+    pub detail_cut: f32,
     /// brass (`brass::BrassParams`; others ignore them): the mute's place in the instrument's
     pub brass_mute: u32,
     pub growl: f32,
@@ -950,6 +952,7 @@ fn params_from(p: &PeParams) -> Params {
         bass_level_db: within(p.bass_level_db, crate::engine::KEY_LEVEL_RANGE, 0.0),
         treble_level_db: within(p.treble_level_db, crate::engine::KEY_LEVEL_RANGE, 0.0),
         silent_below: p.silent_below.clamp(1, 127),
+        detail: if p.detail_cut.is_finite() { 1.0 - p.detail_cut.clamp(0.0, 1.0) } else { 1.0 },
         brass: crate::brass::BrassParams {
             mute: p.brass_mute,
             growl: if p.growl.is_finite() { p.growl.clamp(0.0, 1.0) } else { 0.0 },
@@ -1949,6 +1952,7 @@ mod tests {
             bass_level_db: 0.0,
             treble_level_db: 0.0,
             silent_below: 1,
+            detail_cut: 0.0,
             brass_mute: 0,
             growl: 0.0,
             flutter: 0.0,
@@ -2098,6 +2102,7 @@ mod tests {
             bass_level_db: 0.0,
             treble_level_db: 0.0,
             silent_below: 1,
+            detail_cut: 0.0,
             brass_mute: 0,
             growl: 0.0,
             flutter: 0.0,
@@ -2171,6 +2176,7 @@ mod tests {
             bass_level_db: 0.0,
             treble_level_db: 0.0,
             silent_below: 1,
+            detail_cut: 0.0,
             brass_mute: 0,
             growl: 0.0,
             flutter: 0.0,
@@ -2347,6 +2353,14 @@ mod tests {
     fn zeroed_params() -> PeParams {
         // SAFETY: PeParams is plain numbers; all-zero is a valid value
         unsafe { std::mem::zeroed() }
+    }
+
+    #[test]
+    fn the_detail_through_the_c_api() {
+        let of = |detail_cut: f32| params_from(&PeParams { detail_cut, ..zeroed_params() }).detail;
+        // a zeroed struct plays in full
+        assert_eq!((of(0.0), of(0.5), of(1.0)), (1.0, 0.5, 0.0));
+        assert_eq!((of(f32::NAN), of(-1.0), of(7.0)), (1.0, 1.0, 0.0));
     }
 
     #[test]

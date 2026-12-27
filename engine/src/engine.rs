@@ -303,6 +303,9 @@ pub struct Params {
     /// strikes nothing (`Engine::key_event`); 1, the default: every key strikes. On the instruments with
     /// dampers whose hammers or mallets a slow key does not throw (`Instrument::silent_keys`)
     pub silent_below: u32,
+    /// how much of the quiet partials runs (`voice::Limits::of`): 1 all of them, the default; to 0.5
+    /// fewer, for a slower computer; below, reserved for a simpler sound, as 0.5. The brass has none
+    pub detail: f32,
     /// a hammer piano's impact (`knock`) more (+) or less towards the top: dB at C8, a straight line
     /// over the keys to none at `TREBLE_KNOCK_START` and below it; from the next strike
     pub treble_knock_db: f32,
@@ -357,6 +360,7 @@ impl Default for Params {
             variation: VARIATION_DEFAULT,
             restrike: 0.0,
             silent_below: 1,
+            detail: 1.0,
             treble_knock_db: 0.0,
             knock_tone: 1.0,
             bass_level_db: 0.0,
@@ -1384,6 +1388,10 @@ impl Engine {
         }
         if p.sympathetic != self.params.sympathetic {
             self.bank.set_coupling(p.sympathetic as f64);
+        }
+        if p.detail != self.params.detail {
+            let limits = crate::voice::Limits::of(p.detail as f64);
+            self.voices.iter_mut().for_each(|v| v.set_limits(limits));
         }
         self.bank.set_buff(p.buff);
         let dampers = p.damper_wear != self.params.damper_wear || (p.damper_fall == 0.0 && self.params.damper_fall != 0.0);

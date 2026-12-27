@@ -112,6 +112,7 @@ fn playing_allocates_nothing() {
                 let speed = e.hammer_speed(key, 40.0 + 12.0 * k as f64);
                 e.queue(t + 32 * k as u64, Event::NoteOn { key, speed });
             }
+            e.set_params(dussek::Params { detail: if round % 2 == 0 { 0.5 } else { 1.0 }, ..e.params() });
             e.queue(t + 300, if round % 2 == 0 { Event::PedalDown } else { Event::PedalUp });
             e.queue(t + 400, Event::Pedal { depth: 0.5 });
             e.queue(t + 500, if round % 3 == 0 { Event::SostenutoDown } else { Event::SostenutoUp });

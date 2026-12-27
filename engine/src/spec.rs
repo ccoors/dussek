@@ -33,6 +33,7 @@ pub const PARAM_KEYS: &[(&str, &str)] = &[
     ("bass_level", "a hammer piano's level towards the bass (dB at A0, a line to none at C4; −12 … 12)"),
     ("treble_level", "a hammer piano's level towards the top (dB at C8, a line to none at C6; −12 … 12)"),
     ("silent_below", "keys played below this velocity lift the damper and strike nothing (1: none; pianos, bars with dampers)"),
+    ("detail", "how much of the quiet partials runs (1 all … 0.5 fewer, for a slower computer; below, as 0.5)"),
     ("brass_mute", "brass: the mute by kind (0 open, 1 straight, 2 cup, 3 wah, 4 wah with its stem, 5 bucket, 6 plunger; one the instrument lacks plays open), from the next tongued note"),
     ("growl", "brass: 0 ... 1"),
     ("flutter", "brass: 0 ... 1"),
@@ -256,6 +257,7 @@ pub fn params(mut p: Params, spec: &str) -> Result<Params> {
             "bass_level" => p.bass_level_db = f.clamp(crate::engine::KEY_LEVEL_RANGE.0, crate::engine::KEY_LEVEL_RANGE.1),
             "treble_level" => p.treble_level_db = f.clamp(crate::engine::KEY_LEVEL_RANGE.0, crate::engine::KEY_LEVEL_RANGE.1),
             "silent_below" => p.silent_below = x.clamp(1.0, 127.0) as u32,
+            "detail" => p.detail = f.clamp(0.0, 1.0),
             "brass_mute" => p.brass.mute = f as u32,
             "growl" => p.brass.growl = f,
             "flutter" => p.brass.flutter = f,
@@ -353,6 +355,7 @@ pub fn format(p: &Params, curve: &crate::velocity::VelocityCurve, t: &Tuning, a4
         ("knock_tone", p.knock_tone, d.knock_tone),
         ("bass_level", p.bass_level_db, d.bass_level_db),
         ("treble_level", p.treble_level_db, d.treble_level_db),
+        ("detail", p.detail, d.detail),
         ("growl", p.brass.growl, d.brass.growl),
         ("flutter", p.brass.flutter, d.brass.flutter),
         ("brass_vibrato", p.brass.vibrato, d.brass.vibrato),
@@ -592,6 +595,7 @@ mod format_tests {
                 bass_level_db: r.or(d.bass_level_db, |x| (x * 24.0 - 12.0) as f32),
                 treble_level_db: r.or(d.treble_level_db, |x| (x * 24.0 - 12.0) as f32),
                 silent_below: r.or(d.silent_below, |x| 1 + (x * 126.0) as u32),
+                detail: r.or(d.detail, |x| x as f32),
                 // no key: a MIDI render has no audio input
                 input: d.input,
                 brass: crate::brass::BrassParams {

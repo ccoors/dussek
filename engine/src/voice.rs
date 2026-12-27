@@ -132,6 +132,33 @@ const PRUNE: f64 = 1e-4;
 /// few ms longer)
 const CULL: f64 = 1e-5;
 const CULL_EVERY: u32 = 4;
+/// the light end of the detail (`Limits::of`): the same two limits there, dB
+const LIGHT: f64 = 0.5;
+const LIGHT_PRUNE_DB: f64 = -60.0;
+const LIGHT_CULL_DB: f64 = -70.0;
+
+/// How quiet a mode is left out at a strike and dropped while it rings (`PRUNE`, `CULL` at full detail).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Limits {
+    prune: f64,
+    cull: f64,
+}
+
+impl Limits {
+    pub const FULL: Limits = Limits { prune: PRUNE, cull: CULL };
+
+    /// The limits at a detail of 0 … 1: in dB on a line from full (1) to the light end (`LIGHT`);
+    /// below it, reserved for a simpler sound, as there. Not a number: full.
+    pub fn of(detail: f64) -> Limits {
+        if detail.is_nan() || detail >= 1.0 {
+            return Limits::FULL;
+        }
+        let x = (1.0 - detail.max(LIGHT)) / (1.0 - LIGHT);
+        let at = |full: f64, light_db: f64| full * 10f64.powf(x * (light_db / 20.0 - full.log10()));
+        Limits { prune: at(PRUNE, LIGHT_PRUNE_DB), cull: at(CULL, LIGHT_CULL_DB) }
+    }
+}
+
 /// The runaway guard: a voice whose mode state passes this × the largest single strike it got
 /// since it was last silent (or is not finite) is silenced at the end of the block (`end_block`).
 /// Strikes in random phase pile up about √N (a roll of 20 a second on a long-ringing bar: ~12 dB),
@@ -548,6 +575,7 @@ struct Modes {
     buff_pole: [Vec<(f32, f32)>; 2],
     buff_block: [Vec<Complex64>; 2],
     reference: f64,
+    limits: Limits,
     dt: f64,
     block: usize,
     /// per mode id: the new strike's state (scratch for `add`)
@@ -695,6 +723,7 @@ impl Modes {
             engage: 0.0,
             buff: false,
             reference: 0.0,
+            limits: Limits::FULL,
             dt,
             block,
             scratch: vec![Complex64::new(0.0, 0.0); n_ids],
@@ -1023,7 +1052,7 @@ impl Modes {
     fn apply(&mut self, id: usize, w: Complex64, reference_sq: f64) {
         match self.pos[id] {
             NONE => {
-                if w.norm_sqr() < (PRUNE * PRUNE) * reference_sq || w == Complex64::new(0.0, 0.0) {
+                if w.norm_sqr() < (self.limits.prune * self.limits.prune) * reference_sq || w == Complex64::new(0.0, 0.0) {
                     return;
                 }
                 let p = self.n;
@@ -1051,6 +1080,7 @@ impl Modes {
     fn adopt(&mut self, old: &mut Modes, s: usize) {
         old.sync();
         self.reference = old.reference;
+        self.limits = old.limits;
         self.ceiling = old.ceiling;
         for p in 0..old.n {
             let id = old.id[p] as usize;
@@ -1071,7 +1101,7 @@ impl Modes {
         }
     }
 
-    /// Drop modes below CULL re the reference (synchronized states only).
+    /// Drop modes below the limit (`CULL` at full detail) re the reference (synchronized states only).
     /// Drop every mode (allocation-free).
     fn clear(&mut self) {
         for p in 0..self.n {
@@ -1092,7 +1122,7 @@ impl Modes {
     }
 
     fn cull(&mut self) {
-        let lim = (CULL * self.reference).powi(2);
+        let lim = (self.limits.cull * self.reference).powi(2);
         let mut p = 0;
         while p < self.n {
             let a = self.exact[p].norm_sqr();
@@ -1607,6 +1637,13 @@ impl Voice {
         self.impact_next = g;
     }
 
+    /// How early the quiet modes are left out (from the next strike) and dropped (from the next look).
+    pub fn set_limits(&mut self, limits: Limits) {
+        for m in [&mut self.vert, &mut self.horiz, &mut self.tube] {
+            m.limits = limits;
+        }
+    }
+
     /// How much the next strikes vary (0 none, 1 as measured): the strike point, the unison's
     /// strings' timing and felt shares drawn per strike (`STRIKE_*`).
     /// A re-strike's felt meets the strings where they ring, a bar's mallet the bar where it swings
@@ -2013,6 +2050,22 @@ impl Voice {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_limits_by_the_detail() {
+        // full: the constants themselves, so that nothing changes by a bit
+        assert_eq!(Limits::of(1.0), Limits { prune: PRUNE, cull: CULL });
+        assert_eq!(Limits::of(f64::NAN), Limits::of(1.0));
+        assert_eq!(Limits::of(2.0), Limits::of(1.0));
+        assert!((Limits::of(0.5).prune / 1e-3 - 1.0).abs() < 1e-9);
+        // below the light end: reserved, as the light end
+        assert_eq!(Limits::of(0.49), Limits::of(0.5));
+        assert_eq!(Limits::of(0.0), Limits::of(0.5));
+        for k in 50..100 {
+            let (a, b) = (Limits::of(k as f64 / 100.0), Limits::of((k + 1) as f64 / 100.0));
+            assert!(a.prune > b.prune && a.cull > b.cull && a.cull <= a.prune, "at {k} %");
+        }
+    }
 
     #[test]
     fn contact_ratio_counts_the_core() {
