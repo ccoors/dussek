@@ -5289,3 +5289,37 @@ not measured with either.
 
 A first version of the switch computed only one chunk of each run and looked twice as fast; the kernels' test passed on
 x86-64, which never took that path. It covers both paths on every processor now.
+
+<a id="step-281"></a>
+## 281. Detail: fewer quiet partials for a slower computer
+
+@datyoma asked for the two limits on the quiet partials as parameters (issue 13): `PRUNE`, 80 dB below a strike's
+strongest partial, under which one is not started, and `CULL`, 100 dB, under which a ringing one is dropped. They
+make sense only together, so there is one control, **Detail**, in zones as the Condition's: Full (100 %, the
+default, the same to the bit) and Light (to 50 %, `voice::Limits`), linear in dB between. A released range is locked, so the
+port runs from 0 to 100 % at once; below 50 % is reserved for an audibly simpler sound and plays as 50 % until
+then. It describes the computer and not the sound: presets and Reset leave it alone (`ofTheComputer`), a session
+keeps it.
+
+The light end was set by measurement, not by ear. Single ff notes left to ring (C2, C4, C6) and a dense pedaled
+passage on Grand A, Upright A, Harpsichord A, the harp and the vibraphone, pruned at −60 dB:
+
+| dropped at | the earliest a note falls 6 dB short of its full tail, re its peak | load on Grand A (full: 10.6 %) |
+|---|---|---|
+| −60 dB | −55 dB (Upright A's C6) | 8.9 % |
+| −70 dB, taken | −77 dB (Harpsichord A's C4) | 9.3 % |
+| −80 dB | −87 dB | 9.6 % |
+
+In the passage no band from 50 Hz to 6 kHz moves by more than 0.04 dB in any second. Dropping at −60 dB also made
+moving the slider under a held chord a step 41 dB below the peak; at −70 dB it stays more than 50 dB below.
+
+On a Raspberry Pi 4 (Grand A, 256 frames, % of a core, full against 50 %):
+
+| | mean | p99 of a buffer |
+|---|---|---|
+| 32 ff notes/s with the pedal | 143 → 120 | 204 → 172 |
+| 8-note mf chords | 54 → 40 | 81 → 59 |
+
+A soft note struck on a string still ringing from a loud one is measured against the loud ring. Holding it against
+its own strike was tried and left out: over eight cases on Grand A the difference from full detail in its first 0.1 s
+was 47 dB down or more without it, and over 0.9 s the same with and without (37 dB down or more).

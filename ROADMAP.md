@@ -108,8 +108,9 @@ Nothing in progress; the next item comes from below.
 - **Sharing instruments.** A documented instrument format and a published recipe, so that
   others can make instruments from their own sets. The editor is the start of it (its wizard asks
   for the recordings' credit, step 260).
-- **Cost.** A low-CPU mode (fewer partials, a simpler soundboard) and a polyphony or quality
-  setting, for weaker machines and the ARM/Raspberry Pi case (and a phone with its screen off: the
+- **Cost.** Detail's lower half (reserved, step 281): an audibly simpler sound for less CPU (the sympathetic
+  resonance is the largest part, a quarter of a dense passage; the room and shorter responses save little)
+  and perhaps a cap on the voices, for weaker machines and the ARM/Raspberry Pi case (and a phone with its screen off: the
   Android app below).
 - **An Android app.** A MIDI player (and later a live instrument) on a phone. The spike (in the archive repository, branch
   `worktree-agent-ab1ed2ffbf05f2af3`, `android/`: the engine unchanged through a small Rust JNI

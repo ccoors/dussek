@@ -142,6 +142,7 @@ strike at the mallet's speed, as bright as one at u [171].
   and before every event.
 - A mode quieter than −80 dB at the strike is not started, and a running mode below −100 dB is
   dropped [2].
+  With less `Params::detail` both limits rise, to −60 and −70 dB at 0.5 (`voice::Limits`; step 281).
 - The exciter: a hammer's contact runs in the audio thread, with sub-steps for stiff treble felt
   [28]; where a part's `[felt_core]` sets one, the felt has a stiff core under its soft layer,
   K_c·max(δ − d_c, 0)^p on top of K·δ^p, set by ear and read by the export only [134]. The player's

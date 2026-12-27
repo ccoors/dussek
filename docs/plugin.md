@@ -206,7 +206,8 @@ The header's buttons:
     parameters to the engine's values.
   - **Reset** (click twice within 3 s; the menu stays open for the second click) sets every
     parameter but the instrument back to its default, and the velocity curve straight. The felt's
-    points, the morph's partners and the Scala file stay (the Default preset clears them too).
+    points, the morph's partners and the Scala file stay (the Default preset clears them too). So does
+    the Extras tab's Detail.
 
 The selected tab, the zoom and the bottom's panel are saved with the session. The zoom last picked
 is kept for the next window (`window.txt` in the config folder, beside the MIDI map; the standalone
@@ -673,6 +674,20 @@ fortissimo bass note gets about 3–5 dB louder.
 | Harmonic: a finger at the node of the 2nd to 8th partial while the hammer strikes | the partial |
 | Bolt on the strings | its mass and position: a point mass that lowers each partial by where it sits. Compiled like the tuning, so a change rebuilds the engine |
 | Paper on the strings | how much it buzzes |
+
+**CPU load**: **Detail** trades the quietest partials for CPU time, for a slower computer (a Raspberry Pi). Its
+zones:
+
+| Zone | Slider | What runs |
+|---|---|---|
+| Full | 100 %, the default | every partial down to 80 dB below a strike's strongest, until it has faded by 100 dB |
+| Light | from 99 to 50 % | fewer; at 50 % down to 60 dB below the strongest, until faded by 70 dB |
+
+At 50 % a Raspberry Pi 4 has 16 % less to do in dense playing with the pedal and 25 % less in chords; no
+band up to 6 kHz moves by more than 0.1 dB in a dense passage (step 281). The strike's part acts from the next
+note. The slider ends at 50 %: a host can go lower, which plays as 50 % and is kept for a simpler
+sound to come. Detail belongs to the computer, not the sound: presets and Reset leave it alone, a
+session keeps it. (An LV2 host's own preset menu writes every control, Detail at 100 % too.)
 
 ## MIDI
 
