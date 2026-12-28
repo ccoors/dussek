@@ -22,6 +22,7 @@ struct DiagHost {
     std::function<void(float depth, bool begin, bool end)> soft;    // and the soft pedal
     std::function<void()> repaint;
     std::function<void()> changed; // level or panel settings changed: persist and relayout
+    std::function<void()> detail;  // the lowered Detail's reminder was clicked
 };
 
 class DiagView {
@@ -46,6 +47,7 @@ public:
     void setPartialsOffered(bool on) { fPanel.setPartialsOffered(on); } // the Analysis panel's Partials and voices (none on a bell)
     void setReversedKeys(bool on);    // dark naturals and light sharps (many harpsichords)
     void setWorking(bool on) { fWorking = on; } // "updating…" in the bar (the caller repaints)
+    void setDetail(float percent); // under 100: its reminder in the bar (before `draw`)
     void draw(DGL_NAMESPACE::NanoVG& vg);
     bool mouse(bool press, float x, float y); // true: the event is ours
     bool motion(float x, float y);
@@ -60,7 +62,10 @@ private:
     DiagHost fHost;
     int fLevel = 0;
     float fWidth = 0, fTop = 0;
-    Rect fKeyboardTab, fAnalysisTab, fVizTab, fWorkingRect;
+    Rect fKeyboardTab, fAnalysisTab, fVizTab, fWorkingRect, fDetailRect;
+    float fDetail = 100;
+    std::string fDetailLabel;
+    bool fPedalNames = true;
     bool fWorking = false;
     StripGeometry fStrip;
     float fWords[8] = {};

@@ -32,6 +32,7 @@ struct StripHost {
     std::function<void()> levelToggle;                            // the "Keyboard" tab
     std::function<void()> analysisToggle;                         // the "Analysis" tab
     std::function<void()> vizToggle;                              // the "Visualization" tab (none where the layout has no tab)
+    std::function<void()> detailClicked;                          // the lowered Detail's reminder
 };
 
 /// where the parts are: the view starts at `top`, with a panel open it fills `panelH` below it,
@@ -39,6 +40,7 @@ struct StripHost {
 struct StripLayout {
     float top = 0, panelH = 0;
     Rect keyboardTab, analysisTab, vizTab;
+    Rect detail; // the lowered Detail's reminder (w 0: none)
     StripGeometry strip;
 };
 

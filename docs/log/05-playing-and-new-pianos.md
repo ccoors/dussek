@@ -5379,4 +5379,8 @@ starts every partial within 40 dB of its strongest whatever else sounds. Holding
 as well cost 16 points of load at 50 % and changed that melody by nothing to measure, so the masking has the ring to itself. Moving
 the slider from 100 to 50 % under a held chord takes away what is covered at once, 43 dB below the peak, without a click.
 
-The limits were set by measurement; a listening test of them on their own is still to come.
+The limits were set by measurement. By ear the lower end is noticeably plainer, and fine for what it is.
+
+Lowered by accident it would stay so unnoticed, since presets and Reset leave it alone and a session keeps it. So the
+bottom bar shows it under 100 % on every tab (`diagBar`; in a narrow window without the zone's name, or in the place of the
+pedals' names), a click opening its row; hosts cannot automate it; and its tooltip begins with leaving it at 100 %.

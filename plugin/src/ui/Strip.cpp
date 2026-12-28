@@ -1,4 +1,5 @@
 #include "Strip.hpp"
+#include "EngineValues.hpp"
 #include "Working.hpp"
 
 #include <algorithm>
@@ -19,13 +20,14 @@ bool isBlackKey(int key)
     }
 }
 
-DiagBar diagBar(float width, float y, float h, bool open, const StripGeometry& strip)
+DiagBar diagBar(float width, float y, float h, bool open, const StripGeometry& strip, float detail)
 {
     DiagBar b;
     b.keyboard = { 8, y + 3, 96, h - 6 };
     b.analysis = { 112, y + 3, 84, h - 6 };
     b.viz = { 204, y + 3, 108, h - 6 };
-    const float x = b.viz.x + b.viz.w + 8, w = textWidth(kWorkingLabel) + 8; // the tabs show with the strip shut too
+    float x = b.viz.x + b.viz.w + 8;
+    const float w = textWidth(kWorkingLabel) + 8; // the tabs show with the strip shut too
     // the pedals' names are centered over their columns: clear of the leftmost pedal's
     float end = width;
     if (open)
@@ -33,6 +35,22 @@ DiagBar diagBar(float width, float y, float h, bool open, const StripGeometry& s
             if (r->w > 0)
                 end = std::min(end, r->x);
     end -= 8;
+    if (std::round(detail) < 100.0f) { // always there: shorter, then in the place of the pedals' names
+        const std::string brief = "Detail " + std::to_string((int)std::round(detail)) + " %";
+        const auto place = [&](const std::string& label, float right) {
+            const float need = textWidth(label.c_str()) + 8;
+            if (x + need > right) return false;
+            b.detail = { x, y + 3, need, h - 6 };
+            b.detailLabel = label;
+            return true;
+        };
+        if (!place(brief + " · " + detailZone(std::round(detail)), end) && !place(brief, end)) {
+            b.pedalNames = false;
+            end = width - 8;
+            place(brief, end);
+        }
+        x = b.detail.x + b.detail.w + 8;
+    }
     if (x + w <= end)
         b.working = { x, y + 3, w, h - 6 };
     return b;

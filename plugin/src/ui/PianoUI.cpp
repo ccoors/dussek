@@ -358,6 +358,7 @@ protected:
         save();
         scale(s, s);
         fontFaceId(0);
+        fDiag.setDetail(paramVisible(kDetail, ctx()) ? fValues[kDetail] : 100.0f);
         fDiag.draw(*this);
         restore();
     }
@@ -943,7 +944,8 @@ private:
             if (end) editParameter(kDiagSoftIn, false);
         },
         [this] { repaint(); },
-        [this] { diagChanged(); } } };
+        [this] { diagChanged(); },
+        [this] { showDetail(); } } };
     void diagChanged()
     {
         fState.diag = fDiag.level();
@@ -968,6 +970,15 @@ private:
         saveState();
         relayout();
         askShippedFelt();
+        repaint();
+    }
+
+    /// the lowered Detail's reminder in the bottom bar: its row, the last of the Extras tab
+    void showDetail()
+    {
+        selectTab(kTabExtras);
+        fScroll = maxScroll(fLayout);
+        relayout(); // what is under the pointer moved
         repaint();
     }
 

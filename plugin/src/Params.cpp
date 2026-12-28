@@ -273,12 +273,13 @@ ParamInfo make(uint32_t i)
                         "The left end is off: every key strikes.";
         p.integer = true;
         break;
-    case kDetail: set("Detail", "detail", "%", 100, 0, 100);
-        p.description = "Less CPU for a slower device. Full (100 %) plays everything; Light (to 50 %) leaves out the "
+    case kDetail: set("Detail", "detail", "%", 100, 0, 100); p.automatable = false;
+        p.description = "Leave this at 100 % unless the sound crackles: lower settings sound plainer. Less CPU for a "
+                        "slower device. Full (100 %) plays everything; Light (to 50 %) leaves out the "
                         "quietest partials and those louder notes cover, a third of the load in dense playing; "
                         "Simple (below) is audibly plainer: a duller top and less ringing along, down to under "
                         "half the load. It belongs to the device, not the "
-                        "sound: presets and Reset leave it alone.";
+                        "sound: presets and Reset leave it alone. Below 100 % the bar at the bottom shows it.";
         p.integer = true;
         break;
     case kDynamics: set("Dynamics", "dynamics", "dB", 45, 10, 70);

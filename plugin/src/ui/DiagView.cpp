@@ -9,6 +9,8 @@ using DGL_NAMESPACE::Color;
 using DGL_NAMESPACE::NanoVG;
 
 namespace {
+const Color kAmber(204, 150, 84); // extrapolated keys, a lowered Detail
+
 Color mix(const Color& a, const Color& b, float t)
 {
     return Color(a.red + (b.red - a.red) * t, a.green + (b.green - a.green) * t, a.blue + (b.blue - a.blue) * t, 1.0f);
@@ -36,7 +38,8 @@ DiagView::DiagView(DiagHost host)
           [this](float depth, bool begin, bool end) { fHost.soft(depth, begin, end); fHost.repaint(); },
           [this] { setLevel(toggleStrip(fLevel)); fHost.changed(); },
           [this] { setLevel(toggleAnalysis(fLevel)); fHost.changed(); },
-          [this] { setLevel(toggleViz(fLevel)); fHost.changed(); } }),
+          [this] { setLevel(toggleViz(fLevel)); fHost.changed(); },
+          [this] { fHost.detail(); } }),
       fPanel([this] { fHost.repaint(); }, [this] { fHost.changed(); }),
       fViz([this] { fHost.repaint(); })
 {
@@ -79,14 +82,24 @@ void DiagView::layout(float width, float windowHeight)
     // the panel on top, then the header, then the strip (its geometry also when shut: the panels' key columns)
     const float header = fTop + (diagPanel(fLevel) != 0 ? kPanelH : 0.0f);
     fStrip = computeStrip({ 0, header + kHeaderH, width, kStripH }, fPedals);
-    const DiagBar bar = diagBar(width, header, kHeaderH, diagStrip(fLevel), fStrip);
+    const DiagBar bar = diagBar(width, header, kHeaderH, diagStrip(fLevel), fStrip, fDetail);
     fKeyboardTab = bar.keyboard;
     fAnalysisTab = bar.analysis;
     fVizTab = bar.viz;
     fWorkingRect = bar.working;
-    fInput.setLayout({ fTop, kPanelH, fKeyboardTab, fAnalysisTab, fVizOffered ? fVizTab : Rect {}, fStrip });
+    fDetailRect = bar.detail;
+    fDetailLabel = bar.detailLabel;
+    fPedalNames = bar.pedalNames;
+    fInput.setLayout({ fTop, kPanelH, fKeyboardTab, fAnalysisTab, fVizOffered ? fVizTab : Rect {}, fDetailRect, fStrip });
     fPanel.layout({ 0, fTop, width, kPanelH }, fStrip);
     fViz.layout({ 0, fTop, width, kPanelH }, fStrip);
+}
+
+void DiagView::setDetail(float percent)
+{
+    if (percent == fDetail) return;
+    fDetail = percent;
+    layout(fWidth, fTop + height());
 }
 
 void DiagView::setKeyWords(const float words[8])
@@ -147,7 +160,7 @@ void DiagView::setVizOffered(bool on)
     if (on == fVizOffered) return;
     fVizOffered = on;
     if (!on && diagPanel(fLevel) == 2) setLevel(diagLevel(diagStrip(fLevel), 0)); // through setLevel: the input and the panel follow
-    fInput.setLayout({ fTop, kPanelH, fKeyboardTab, fAnalysisTab, fVizOffered ? fVizTab : Rect {}, fStrip });
+    fInput.setLayout({ fTop, kPanelH, fKeyboardTab, fAnalysisTab, fVizOffered ? fVizTab : Rect {}, fDetailRect, fStrip });
     fHost.repaint();
 }
 
@@ -179,13 +192,21 @@ void DiagView::draw(NanoVG& vg)
     }
     drawTab(vg, fAnalysisTab, panel == 1 ? "Analysis  \xE2\x96\xBE" : "Analysis  \xE2\x96\xB8", panel == 1);
     if (fVizOffered) drawTab(vg, fVizTab, panel == 2 ? "Visualization  \xE2\x96\xBE" : "Visualization  \xE2\x96\xB8", panel == 2);
+    if (fDetailRect.w > 0) { // a plainer sound than the instrument's: never unnoticed
+        vg.beginPath();
+        vg.roundedRect(fDetailRect.x, fDetailRect.y, fDetailRect.w, fDetailRect.h, theme::radius);
+        vg.fillColor(theme::bg);
+        vg.fill();
+        vg.fillColor(kAmber);
+        vg.textAlign(NanoVG::Align(NanoVG::ALIGN_CENTER | NanoVG::ALIGN_MIDDLE));
+        vg.text(fDetailRect.x + fDetailRect.w / 2, fDetailRect.y + fDetailRect.h / 2, fDetailLabel.c_str(), nullptr);
+    }
     if (!strip) return;
 
     // reversed (many harpsichords): ebony naturals, bone sharps
     const Color white = fReversedKeys ? Color(76, 68, 60) : Color(220, 222, 225);
     const Color black = fReversedKeys ? Color(226, 218, 200) : Color(34, 36, 40);
     // extrapolated keys (beyond the recorded ones): an amber tint on either color
-    const Color amber(204, 150, 84);
     for (int pass = 0; pass < 2; ++pass) // white keys, then black on top
         for (int k = 0; k < kKeys; ++k) {
             const KeyShape& s = fStrip.keys[(size_t)k];
@@ -193,7 +214,7 @@ void DiagView::draw(NanoVG& vg)
             const KeyLight l = keyLight(fWords, k);
             // held: the accent; ringing after release: a dim tint; otherwise the key's own color
             Color c = s.black ? black : white;
-            if (k + 21 < fRecordedLo || k + 21 > fRecordedHi) c = mix(c, amber, s.black ? 0.4f : 0.45f);
+            if (k + 21 < fRecordedLo || k + 21 > fRecordedHi) c = mix(c, kAmber, s.black ? 0.4f : 0.45f);
             // keys that do not play: gray, apart from the amber, on either color
             if (k + 21 < fPlaysLo || k + 21 > fPlaysHi) c = s.black ? Color(84, 86, 90) : Color(128, 130, 134);
             if (l.held) c = mix(c, theme::accent, 0.85f);
@@ -208,6 +229,7 @@ void DiagView::draw(NanoVG& vg)
         const float y = r.y + 6 + (r.h - 12) * depth;
         vg.beginPath(); vg.roundedRect(r.x, y - 6, r.w, 12, 3);
         vg.fillColor(depth > 0.02f ? theme::accent : theme::marker); vg.fill();
+        if (!fPedalNames) return; // a narrow window: the Detail's reminder is there
         vg.fillColor(theme::dim);
         vg.textAlign(NanoVG::Align(NanoVG::ALIGN_CENTER | NanoVG::ALIGN_MIDDLE));
         vg.text(r.x + r.w / 2, fKeyboardTab.y + fKeyboardTab.h / 2, name, nullptr);

@@ -1644,6 +1644,31 @@ TEST(updating_has_its_place_in_the_bottom_bar)
         }
 }
 
+TEST(a_lowered_detail_always_shows_in_the_bottom_bar)
+{
+    for (float w : { kMinWidth, 480.0f, 520.0f, 640.0f, kDefaultWidth, 1600.0f })
+        for (bool open : { false, true }) {
+            const StripGeometry g = computeStrip({ 0, 524, w, 46 });
+            for (float full : { 100.0f, 99.7f }) { // as shown: rounded
+                const DiagBar b = diagBar(w, 500, 24, open, g, full);
+                CHECK(b.detail.w == 0 && b.detailLabel.empty() && b.pedalNames);
+                CHECK(b.working.x == diagBar(w, 500, 24, open, g).working.x);
+            }
+            for (float lowered : { 99.0f, 50.0f, 0.0f }) {
+                const DiagBar b = diagBar(w, 500, 24, open, g, lowered);
+                CHECK(b.detail.w >= textWidth(b.detailLabel.c_str()) && b.detail.x + b.detail.w <= w - 8);
+                CHECK(b.detail.y == b.viz.y && !b.detail.overlaps(b.viz));
+                CHECK(b.detailLabel.rfind("Detail " + std::to_string((int)lowered) + " %", 0) == 0);
+                CHECK(b.working.w == 0 || (!b.working.overlaps(b.detail) && b.working.x + b.working.w <= w - 8));
+                if (open && b.pedalNames) // clear of the pedals' names, or in their place
+                    CHECK(b.detail.x + b.detail.w <= g.soft.x);
+            }
+        }
+    const StripGeometry g = computeStrip({ 0, 524, kDefaultWidth, 46 });
+    const DiagBar b = diagBar(kDefaultWidth, 500, 24, true, g, 40.0f);
+    CHECK(b.detailLabel == "Detail 40 % · Simple" && b.pedalNames && b.working.w > 0);
+}
+
 TEST(updating_shows_only_for_work_that_lasts)
 {
     // the DSP's flag: a request not built yet, a felt still to measure, an engine not taken yet
@@ -1942,7 +1967,9 @@ TEST(diagnostic_parameters_extend_the_table)
 TEST(the_detail_shows_its_zone)
 {
     const ParamInfo& p = paramInfo(kDetail);
-    CHECK(std::string(p.symbol) == "detail" && p.integer && p.def == 100.0f && p.min == 0.0f && p.max == 100.0f && p.automatable);
+    CHECK(std::string(p.symbol) == "detail" && p.integer && p.def == 100.0f && p.min == 0.0f && p.max == 100.0f);
+    CHECK(!p.automatable); // a CPU setting: no stray lane or generic mapping of the host moves it
+    CHECK(std::string(p.description).rfind("Leave this at 100 % unless the sound crackles", 0) == 0);
     CHECK(formatValue(kDetail, 100.0f) == "100 % · Full" && formatValue(kDetail, 99.0f) == "99 % · Light");
     CHECK(formatValue(kDetail, 50.0f) == "50 % · Light" && formatValue(kDetail, 49.0f) == "49 % · Simple" && formatValue(kDetail, 0.0f) == "0 % · Simple");
     float x = 0;
@@ -2912,7 +2939,7 @@ struct FakeStrip {
     int maxBrackets = 0;
     std::set<int> sounding;
     int stuckOrDouble = 0;        // a noteOn of a sounding key, or a noteOff of a silent one
-    int levelToggles = 0, analysisToggles = 0, vizToggles = 0;
+    int levelToggles = 0, analysisToggles = 0, vizToggles = 0, detailClicks = 0;
     float lastPedal = -1;
     int sostenutoBrackets = 0, sostenutoState = -1; // open sostenuto gestures; the last value sent
     int softBrackets = 0;
@@ -2942,6 +2969,7 @@ struct FakeStrip {
         h.levelToggle = [this] { ++levelToggles; log.push_back("levelToggle"); };
         h.analysisToggle = [this] { ++analysisToggles; log.push_back("analysisToggle"); };
         h.vizToggle = [this] { ++vizToggles; log.push_back("vizToggle"); };
+        h.detailClicked = [this] { ++detailClicks; };
         return h;
     }
 };
@@ -3081,6 +3109,18 @@ TEST(diag_bar_stops_at_the_leftmost_pedal_present)
     const float e = [] { const Rect r = diagBar(2000, 10, 24, true, computeStrip({ 0, 40, 2000, 44 })).working; return r.x + r.w; }();
     const float w = e + 8 + 60 + 2;
     CHECK(diagBar(w, 10, 24, true, computeStrip({ 0, 40, w, 44 }, Pedals { false, true, true })).working.w > 0);
+}
+
+TEST(strip_interaction_the_detail_reminder_takes_a_click)
+{
+    StripRig r;
+    const float y = r.l.vizTab.y + 5;
+    r.in.press(330, y);
+    CHECK(r.fake.detailClicks == 0); // none shown: the header's empty part
+    r.l.detail = { 320, r.l.vizTab.y, 120, 18 };
+    r.in.setLayout(r.l);
+    CHECK(r.in.press(330, y) == StripInteraction::Press::Ours && r.fake.detailClicks == 1);
+    CHECK(!r.in.dragging() && r.fake.log.empty());
 }
 
 TEST(strip_interaction_a_missing_pedal_is_a_key)

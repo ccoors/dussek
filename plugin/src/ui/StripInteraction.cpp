@@ -67,6 +67,7 @@ StripInteraction::Press StripInteraction::press(float x, float y)
     if (l.keyboardTab.contains(x, y)) { fHost.levelToggle(); return Press::Ours; }
     if (l.analysisTab.contains(x, y)) { fHost.analysisToggle(); return Press::Ours; }
     if (l.vizTab.contains(x, y)) { fHost.vizToggle(); return Press::Ours; }
+    if (l.detail.contains(x, y)) { fHost.detailClicked(); return Press::Ours; }
     const bool strip = diagStrip(fLevel);
     if (strip && l.strip.pedal.contains(x, y)) {
         fPedalDrag = true;

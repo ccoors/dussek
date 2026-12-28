@@ -675,8 +675,8 @@ fortissimo bass note gets about 3–5 dB louder.
 | Bolt on the strings | its mass and position: a point mass that lowers each partial by where it sits. Compiled like the tuning, so a change rebuilds the engine |
 | Paper on the strings | how much it buzzes |
 
-**CPU load**: **Detail** makes the sound cheaper to compute, for a slower device (a Raspberry Pi, a phone). Its
-zones:
+**CPU load**: **Detail** makes the sound cheaper to compute, for a slower device (a Raspberry Pi, a phone). Leave it
+at 100 % unless the sound crackles. Its zones:
 
 | Zone | Slider | What runs |
 |---|---|---|
@@ -704,7 +704,8 @@ highest frequencies: PipeWire resamples by itself. @datyoma plays on a Raspberry
 the Recording position and 50 % Detail, or 36000 Hz at 25 %.
 
 Detail belongs to the device, not the sound: presets and Reset leave it alone, a
-session keeps it. (An LV2 host's own preset menu writes every control, Detail at 100 % too.)
+session keeps it. While it is under 100 %, the bar at the bottom shows it on every tab ("Detail 40 % · Simple"; a click
+opens its row), so that a plainer sound does not go unnoticed. Hosts cannot automate it; MIDI learn ties it. (An LV2 host's own preset menu writes every control, Detail at 100 % too.)
 
 ## MIDI
 

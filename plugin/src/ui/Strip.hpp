@@ -5,6 +5,7 @@
 #include "Layout.hpp"
 
 #include <functional>
+#include <string>
 #include <vector>
 
 namespace pe {
@@ -29,8 +30,14 @@ StripGeometry computeStrip(const Rect& area, Pedals pedals = {});
 /// with the strip open the Analysis and Visualization toggles, then "updating…" (Working.hpp) beside
 /// the last one shown. With the strip open the pedals' names stand in the row above their columns
 /// (`strip`): where "updating…" would reach them (a window under 487 px), its w is 0.
-struct DiagBar { Rect keyboard, analysis, viz, working; };
-DiagBar diagBar(float width, float y, float h, bool open, const StripGeometry& strip);
+struct DiagBar {
+    Rect keyboard, analysis, viz, working;
+    Rect detail; // a lowered Detail's reminder (w 0 at 100 %)
+    std::string detailLabel; // "Detail 40 % · Simple", without its zone where that does not fit
+    bool pedalNames = true;  // false: in a narrow window the reminder takes the room of the pedals' names
+};
+/// `detail`: the Detail in %
+DiagBar diagBar(float width, float y, float h, bool open, const StripGeometry& strip, float detail = 100.0f);
 
 /// the key under (x, y), or -1; `velocity` 1…127: softer at the top of a key, harder at the bottom
 int hitKey(const StripGeometry& g, float x, float y, int& velocity);
