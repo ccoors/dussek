@@ -9,6 +9,9 @@ set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "the chips the macOS bui
 # the plugin's version: the hosts' (getVersion) and the About tab's
 project(dussek-plugin VERSION 0.6.0 LANGUAGES C CXX)
 
+# the OpenGL UI needs X11 and OpenGL; -DPE_UI=OFF builds the DSP alone (headless servers, LV2 hosts without UI support)
+option(PE_UI "Build the OpenGL UI" ON)
+
 set(CMAKE_CXX_STANDARD 17)
 # MinGW: its C and C++ runtimes linked in (libstdc++, libgcc, winpthread), so the builds run on a
 # Windows without MSYS2; the system's DLLs stay shared (CI checks the imports: platforms.yml)
@@ -52,10 +55,19 @@ if(APPLE AND CMAKE_OSX_ARCHITECTURES)
     USES_TERMINAL
     COMMENT "cargo build (engine: ${CMAKE_OSX_ARCHITECTURES})")
 else()
-  set(ENGINE_LIB ${ENGINE_DIR}/target/release/${CMAKE_STATIC_LIBRARY_PREFIX}dussek${CMAKE_STATIC_LIBRARY_SUFFIX})
+  # cross builds name the Rust target (e.g. -DPE_RUST_TARGET=aarch64-unknown-linux-gnu)
+  set(PE_RUST_TARGET "" CACHE STRING "Rust target triple for the engine (empty: host)")
+  if(PE_RUST_TARGET)
+    set(_engine_target_dir ${ENGINE_DIR}/target/${PE_RUST_TARGET}/release)
+    set(_engine_cargo_target --target ${PE_RUST_TARGET})
+  else()
+    set(_engine_target_dir ${ENGINE_DIR}/target/release)
+    set(_engine_cargo_target)
+  endif()
+  set(ENGINE_LIB ${_engine_target_dir}/${CMAKE_STATIC_LIBRARY_PREFIX}dussek${CMAKE_STATIC_LIBRARY_SUFFIX})
   add_custom_target(engine_cargo
     COMMAND ${CMAKE_COMMAND} -E env MACOSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}
-            ${CARGO} build --release --lib --manifest-path ${ENGINE_DIR}/Cargo.toml
+            ${CARGO} build --release --lib ${_engine_cargo_target} --manifest-path ${ENGINE_DIR}/Cargo.toml
     BYPRODUCTS ${ENGINE_LIB}
     USES_TERMINAL
     COMMENT "cargo build (engine)")
@@ -79,13 +91,18 @@ set(PE_TARGETS lv2 vst3 clap jack)
 if(APPLE)
   list(APPEND PE_TARGETS au)
 endif()
+set(PE_UI_ARGS)
+if(PE_UI)
+  set(PE_UI_ARGS
+    UI_TYPE opengl
+    FILES_UI src/ui/PianoUI.cpp src/ui/Widgets.cpp src/ui/Panel.cpp src/ui/DiagView.cpp src/ui/DiagPanel.cpp src/ui/VizPanel.cpp src/ui/MicView.cpp)
+endif()
 foreach(p ${PE_PLUGINS})
   dpf_add_plugin(${p}
     TARGETS ${PE_TARGETS}
-    UI_TYPE opengl
     USE_FILE_BROWSER
-    FILES_DSP src/PianoPlugin.cpp
-    FILES_UI src/ui/PianoUI.cpp src/ui/Widgets.cpp src/ui/Panel.cpp src/ui/DiagView.cpp src/ui/DiagPanel.cpp src/ui/VizPanel.cpp src/ui/MicView.cpp)
+    ${PE_UI_ARGS}
+    FILES_DSP src/PianoPlugin.cpp)
   target_include_directories(${p} PUBLIC src src/plugins/${p})
   target_link_libraries(${p} PUBLIC Threads::Threads ${CMAKE_DL_LIBS} m)
   # the standalone's `render` command (midi2wav's code through pe_cli), before DPF's main, and
@@ -105,6 +122,7 @@ foreach(p ${PE_PLUGINS})
   endif()
 endforeach()
 
+if(PE_UI)
 # each plugin its own DGL, under its own namespace: DPF builds one for every plugin of a build, and its
 # Objective-C classes (pugl's window and views, named after DGL_NAMESPACE) are global to a process, so a
 # macOS host with Dussek and Weidinger loaded had two of each and used one plugin's for both. The copy takes
@@ -147,6 +165,8 @@ elseif(WIN32)
          "1 ICON \"${CMAKE_CURRENT_SOURCE_DIR}/../packaging/icon/${p}.ico\"\n")
     target_sources(${p}-jack PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated/WindowIcon-${p}.rc)
   endforeach()
+endif()
+
 endif()
 
 # pure logic shared by the DSP and the UI, and its tests (no window)
@@ -200,6 +220,8 @@ target_compile_definitions(ui_tests PRIVATE PE_INSTRUMENTS_DIR="${CMAKE_CURRENT_
 target_compile_definitions(ui_tests PRIVATE PE_TESTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests")
 add_test(NAME ui_tests COMMAND ui_tests)
 
-foreach(p ${PE_PLUGINS})
-  target_link_libraries(${p}-ui PUBLIC pe_common)
-endforeach()
+if(PE_UI)
+  foreach(p ${PE_PLUGINS})
+    target_link_libraries(${p}-ui PUBLIC pe_common)
+  endforeach()
+endif()
