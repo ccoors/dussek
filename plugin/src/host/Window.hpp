@@ -47,6 +47,8 @@ public:
     virtual void startTimer(uint32_t ms) = 0;
     virtual void stopTimer() = 0;
 
+    virtual uintptr_t handle() const = 0; // the system's own: an X11 window, an NSView, an HWND
+
     // ---- floating
     virtual void setVisible(bool visible) = 0;
     virtual bool visible() const = 0;

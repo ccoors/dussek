@@ -5445,3 +5445,32 @@ after a resize.
 
 `check.py` holds these, with a careless host (no extensions, unknown parameters, more events than a block has room for, broken
 streams, the wrong channels) and a window opened, clicked, resized, closed and opened again under Xvfb.
+
+<a id="step-285"></a>
+### 285. Our own LV2
+
+The LV2 is the second format without DPF's plugin side (issue 16), in `plugin/src/host/lv2/`: `Lv2Plugin.cpp` the sound
+side, `Lv2Ui.cpp` the window, two files as before that speak to each other through the host, and `Lv2Turtle.cpp`, a small program
+the build runs to write what a host reads first. DPF's exported a function of its own for that; ours exports what LV2 asks for and
+nothing else.
+
+**What stayed.** The turtle files are DPF's byte for byte, for both plugins: the URIs, the ports, the presets, the extensions. With
+0.6.0's sessions, default and changed, DPF's LV2 and ours play the same samples and save the same values. REAPER projects go
+from one to the other and back. The windows are the same pixels in REAPER, jalv, Carla and a host of our own. `lv2_validate`
+says the same about both, lv2lint one thing less (the extra function).
+
+**One difference in a session.** With no Scala file chosen DPF's saved an empty path, which lilv reads back as the session's own file.
+Ours leaves it out, and reads the session's own file as none. A preset leaves the player's file alone, as before.
+
+**What DPF's LV2 got wrong**, found by reading and by a careless host:
+
+- The audio thread read the states' texts, for the window, while another thread wrote them. Now the other thread makes the whole
+  message and leaves it in a slot (`StateOutbox.hpp`); the audio thread takes it out, copies it and hands it back to be freed.
+- A state too long for the event buffer was tried and reported on the console in every block. It waits silently now.
+- It crashed when the event ports were not connected and on cut-off messages or states, wrote past an event buffer without room,
+  hid a store's error, and forgot the window's question for the states when the worker was busy.
+- Blocks longer than the nominal length, which a host may send if it names a longer maximum, went without the audio input and
+  without the crossfade to a new engine.
+
+`lv2host.cpp` is that host, and one with a window under Xvfb; `check.py` runs both. Not checked: Ardour, and a real host on Windows or
+macOS.

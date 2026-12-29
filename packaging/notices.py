@@ -71,7 +71,7 @@ def dpf_parts(platform: str) -> list[tuple[str, str]]:
          (DPF / "dgl/src/resources/LICENSE-DejaVuSans.ttf.txt").read_text()),
         ("RtAudio (the standalones)", (DPF / "distrho/src/jackbridge/rtaudio/LICENSE").read_text()),
         ("RtMidi (the standalones)", (DPF / "distrho/src/jackbridge/rtmidi/LICENSE").read_text()),
-        ("The LV2 headers (the LV2 plugins)", leading_comment(DPF / "distrho/src/lv2/lv2.h")),
+        ("The LV2 headers (the LV2 plugins)", (HERE / "lv2.txt").read_text()),
         ("The CLAP headers (the CLAP plugins)", (HERE / "clap.txt").read_text()),
     ]
     if platform in ("linux", "all"):

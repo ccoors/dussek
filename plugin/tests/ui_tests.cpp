@@ -43,6 +43,7 @@
 #include "Ports.hpp"
 #include "StateVersion.hpp"
 #include "host/EditQueue.hpp"
+#include "host/lv2/StateOutbox.hpp"
 #include "host/SessionText.hpp"
 #include "GlCheck.hpp"
 
@@ -8153,6 +8154,70 @@ TEST(edits_cross_to_the_audio_thread_whole)
     stop = true;
     audio.join();
     CHECK(good && next == n);
+}
+
+TEST(the_window_gets_the_newest_state_once)
+{
+    host::StateOutbox box(3);
+    const auto put = [&](uint32_t i, uint8_t v) { box.post(i, [&] { return std::vector<uint8_t>(4, v); }); };
+    std::vector<int> got;
+    const auto take = [&](const std::vector<uint8_t>& m) { got.push_back(m.at(3)); return true; };
+    put(2, 7);
+    put(0, 1);
+    put(0, 2);
+    box.drain([&](const std::vector<uint8_t>& m) { return m[0] != 2 && take(m); }); // no room for the first
+    CHECK(got == std::vector<int>({ 7 }));
+    box.drain(take);
+    box.drain(take);
+    CHECK(got == std::vector<int>({ 7, 2 }));
+    box.drain([&](const std::vector<uint8_t>&) { put(1, 9); return true; }); // nothing waits
+    put(1, 3);
+    box.drain([&](const std::vector<uint8_t>&) { put(1, 4); return false; }); // a newer one comes while it finds no room
+    box.drain(take);
+    CHECK(got == std::vector<int>({ 7, 2, 4 }));
+}
+
+TEST(states_cross_to_the_audio_thread_whole)
+{
+    host::StateOutbox box(2);
+    constexpr uint32_t n = 50000;
+    std::atomic<int> writing { 2 };
+    std::array<uint32_t, 2> last {};
+    bool good = true;
+    std::thread audio([&] {
+        uint32_t round = 0;
+        const auto take = [&](const std::vector<uint8_t>& m) {
+            uint32_t slot, v;
+            good = good && m.size() == 208;
+            std::memcpy(&slot, m.data(), 4);
+            std::memcpy(&v, m.data() + 204, 4);
+            good = good && slot < 2 && v > last[slot];
+            if (++round % 3 == 0)
+                return false;
+            last[slot] = v;
+            return true;
+        };
+        while (writing.load() != 0)
+            box.drain(take);
+        for (int i = 0; i < 3; ++i)
+            box.drain(take);
+    });
+    std::vector<std::thread> writers;
+    for (uint32_t slot = 0; slot < 2; ++slot)
+        writers.emplace_back([&, slot] {
+            for (uint32_t v = 1; v <= n; ++v)
+                box.post(slot, [&] {
+                    std::vector<uint8_t> m(208);
+                    std::memcpy(m.data(), &slot, 4);
+                    std::memcpy(m.data() + 204, &v, 4);
+                    return m;
+                });
+            --writing;
+        });
+    for (auto& w : writers)
+        w.join();
+    audio.join();
+    CHECK(good && last[0] == n && last[1] == n);
 }
 
 TEST(events_are_read_in_order)

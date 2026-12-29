@@ -16,8 +16,8 @@ break is allowed but listed under "Breaking" (`docs/compatibility.md`).
 
 ### Changed
 
-- The CLAP plugins are built on our own code instead of the framework's; projects open as before. A
-  control moved in the window reaches the host, and its session, also while the host is not processing
+- The CLAP and LV2 plugins are built on our own code instead of the framework's; projects open as before.
+  In CLAP a control moved in the window reaches the host, and its session, also while the host is not processing
   audio, and one moved by a MIDI controller shows in the host and in the window.
 - Less CPU load while dampers fall and at half pedal, most on slow machines (a Raspberry Pi). The
   sound is the same.

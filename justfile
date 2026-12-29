@@ -31,7 +31,7 @@ editor:
 # DPF (DISTRHO Plugin Framework, ISC license) and the CLAP headers (MIT), submodules at the commits this repository pins (a no-op when they are there)
 [group('build')]
 dpf:
-    git submodule update --init --recursive plugin/dpf plugin/third_party/clap
+    git submodule update --init --recursive plugin/dpf plugin/third_party/clap plugin/third_party/lv2
 
 # What only the plugin's test hosts need, submodules too: parts of the VST3 SDK (MIT)
 [group('build')]

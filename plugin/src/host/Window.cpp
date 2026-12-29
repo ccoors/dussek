@@ -169,6 +169,8 @@ public:
     void setSize(WindowSize s) override { fWindow.setSize(s.width, s.height); }
     double scale() const override { return fWindow.getScaleFactor(); }
 
+    uintptr_t handle() const override { return fWindow.getNativeWindowHandle(); }
+
     void startTimer(uint32_t ms) override
     {
         if (!fTimer)

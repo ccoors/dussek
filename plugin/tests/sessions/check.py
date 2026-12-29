@@ -29,14 +29,14 @@ COMMA = "de_DE.UTF-8"
 SETTLES = ("1", "4", "16")  # seconds an instrument gets to load: the next where the machine is too busy
 
 
-def compare(fmt: str, path: Path, before: tuple, after: tuple, lock: list[dict], first: str) -> list[str]:
+def compare(fmt: str, before: tuple, after: tuple, lock: list[dict], first: str) -> list[str]:
     """what differs, one line each; `first`: the menu's first instrument"""
     out = []
     (states, params), (states2, params2) = before, after
     for k, v in states.items():
         got = states2.get(k)
-        # an empty path in an LV2 state is read as the state file's own (lilv resolves it against the file)
-        own = fmt == "lv2" and k == "scale_file" and v == "" and got == path.resolve().as_uri()
+        # an LV2 session names no file by leaving it out (0.6.0 wrote an empty path, which is read as the session's own file)
+        own = fmt == "lv2" and k == "scale_file" and v == "" and got is None
         # no instrument chosen yet: the plugin writes the menu's first into the state once it loads it
         chosen = k == "instrument" and v == "" and got == first
         if got != v and not own and not chosen:
@@ -70,27 +70,39 @@ def peak(wav: Path) -> float:
     return max((abs(v) for (v,) in struct.iter_unpack("<f", data)), default=0.0)
 
 
-# a slider in the window as it opens, and its parameter's ID
-SLIDER = {"dussek": ("740,122", 8), "weidinger": ("650,36", 0)}
+# a slider in the window as it opens, and its parameter's ID and symbol
+SLIDER = {"dussek": ("740,122", 8, "hammer_hardness"), "weidinger": ("650,36", 0, "volume")}
 
 
-def window(b, plugin: str) -> list[str]:
-    """the window in a host of its own: what the host sees of it, and that it looks the same opened again"""
-    at, slider = SLIDER[plugin]
+def said_in_a_window(b, plugin: str, fmt: str) -> dict[str, str]:
+    """what the test host prints of the plugin's window, on a display of its own"""
+    host = [b.host("clap"), b.folder / f"{plugin}.clap", s.PLUGINS[plugin]["clap"]] if fmt == "clap" else [s.BUILD / "lv2host", s.uri(plugin)]
     shown = subprocess.Popen(["Xvfb", "-displayfd", "1", "-screen", "0", "1400x1000x24"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     try:
-        env = {**b.env, "DISPLAY": ":" + shown.stdout.readline().strip(), "LC_ALL": "C", "WAYLAND_DISPLAY": ""}
-        said = subprocess.run([b.host("clap"), b.folder / f"{plugin}.clap", s.PLUGINS[plugin]["clap"], "--window", b.work / "w", "--click", at],
+        env = {**b.env, "LV2_PATH": b.folder, "DISPLAY": ":" + shown.stdout.readline().strip(), "LC_ALL": "C", "WAYLAND_DISPLAY": ""}
+        said = subprocess.run([*host, "--window", b.work / "w", "--click", SLIDER[plugin][0]],
                               env={**os.environ, **{k: str(v) for k, v in env.items()}}, capture_output=True, text=True, timeout=120)
     finally:
         shown.kill()
         shown.wait()
     if said.returncode != 0:
-        return [f"exit {said.returncode}: {said.stderr[-300:]}"]
-    got = dict(l.split(": ", 1) for l in said.stdout.splitlines() if ": " in l)
-    edit = rf" begin {slider} set {slider}=\S+ end {slider}"
-    want = {"opened": "900x624, inside 900x624, timers 1", "a click, not active": edit, "a click before the host comes": "saved",
-            "a click, playing": edit, "resized": "1100x800", "timers hidden, shown twice": "0, 1", "timers closed": "0", "timers, destroyed with its window open": "0", "again": "900x624"}
+        return {"exit": f"{said.returncode}: {said.stderr[-300:]}"}
+    return dict(l.split(": ", 1) for l in said.stdout.splitlines() if ": " in l)
+
+
+def window(b, plugin: str, fmt: str) -> list[str]:
+    """the window in a host of its own: what the host sees of it, and that it looks the same opened again"""
+    _, slider, symbol = SLIDER[plugin]
+    got = said_in_a_window(b, plugin, fmt)
+    if "exit" in got:
+        return [f"exit {got['exit']}"]
+    if fmt == "clap":
+        edit = rf" begin {slider} set {slider}=\S+ end {slider}"
+        want = {"opened": "900x624, inside 900x624, timers 1", "a click, not active": edit, "a click before the host comes": "saved",
+                "a click, playing": edit, "resized": "1100x800", "timers hidden, shown twice": "0, 1", "timers closed": "0", "timers, destroyed with its window open": "0", "again": "900x624"}
+    else:
+        want = {"opened": "900x624, the widget it names", "a click": rf" begin {symbol} set {symbol}=\S+ end {symbol}", "resized": "1100x800", "closed": "none",
+                "on its own": "shown", "closed by the player": "the host is told", "shown again": "yes"}
     if plugin == "weidinger":  # CC 21 moves the growl there
         want["a MIDI knob"] = "seen in the window"
     wrong = [f"{k}: {got.get(k)!r}" for k, v in want.items() if not re.fullmatch(v, got.get(k, ""))]
@@ -98,6 +110,12 @@ def window(b, plugin: str) -> list[str]:
     if len(set(picture[20:])) < 20:
         wrong.append("the window is empty")
     return wrong
+
+
+def windowed(fmt: str) -> bool:
+    """the test host was built with a window (X11), and there is a display to be had"""
+    host = s.BUILD / ("claphost" if fmt == "clap" else "lv2host")
+    return shutil.which("Xvfb") is not None and host.exists() and b"XOpenDisplay" in host.read_bytes()
 
 
 def jobs(folder: Path, formats: list[str], work: Path, locales: list[str]):
@@ -122,7 +140,7 @@ def jobs(folder: Path, formats: list[str], work: Path, locales: list[str]):
                         def session(b=b, fmt=fmt, plugin=plugin, fixture=fixture, lock=lock, first=c["first"]):
                             out = b.work / f"out.{s.EXT[fmt]}"
                             b.session(fmt, plugin, fixture, out)
-                            return compare(fmt, fixture, s.read_session(fmt, fixture), s.read_session(fmt, out), lock, first)
+                            return compare(fmt, s.read_session(fmt, fixture), s.read_session(fmt, out), lock, first)
                         yield f"{release.name} {plugin} {fmt} {kind}{' ' + locale if locale else ''}", session
 
                 def ids(b=bundle(), fmt=fmt, plugin=plugin, release=release):
@@ -139,8 +157,13 @@ def jobs(folder: Path, formats: list[str], work: Path, locales: list[str]):
                        max(HERE.glob(f"*/{plugin}/changed.clap-state"))], **b.env)
                 return []
             yield f"{plugin} clap a careless host", careless
-            if shutil.which("Xvfb") and "--window" in subprocess.run([s.BUILD / "claphost"], capture_output=True, text=True).stderr:
-                yield f"{plugin} clap its window", lambda b=bundle(), plugin=plugin: window(b, plugin)
+        if "lv2" in formats:
+            def careless_lv2(b=bundle(), plugin=plugin):
+                s.run([s.BUILD / "lv2host", s.uri(plugin), "--hostile"], **{**b.env, "LV2_PATH": b.folder})
+                return []
+            yield f"{plugin} lv2 a careless host", careless_lv2
+        for fmt in (f for f in ("clap", "lv2") if f in formats and windowed(f)):
+            yield f"{plugin} {fmt} its window", lambda b=bundle(), plugin=plugin, fmt=fmt: window(b, plugin, fmt)
 
         for fmt in formats:
             newest = max((p for p in HERE.iterdir() if re.match(r"\d", p.name)), key=lambda p: [int(x) for x in p.name.split(".")])
@@ -150,7 +173,7 @@ def jobs(folder: Path, formats: list[str], work: Path, locales: list[str]):
                 given, out = b.work / f"given.{s.EXT[fmt]}", b.work / f"out.{s.EXT[fmt]}"
                 s.edited(fmt, fixture, given, {"instrument": "no_such_piano", "morph": ""}, {})
                 b.session(fmt, plugin, given, out)
-                wrong = compare(fmt, given, s.read_session(fmt, given), s.read_session(fmt, out), lock, first)
+                wrong = compare(fmt, s.read_session(fmt, given), s.read_session(fmt, out), lock, first)
                 if fmt == "clap":
                     there, wav = b.work / f"there.{s.EXT[fmt]}", b.work / "out.wav"
                     s.edited(fmt, fixture, there, {"morph": ""}, {})
@@ -177,7 +200,7 @@ def jobs(folder: Path, formats: list[str], work: Path, locales: list[str]):
                     b.session(fmt, plugin, given, out)
                     after = s.read_session(fmt, out)
                     after[0]["_state_version"] = states["_state_version"]  # today's plugin writes its own
-                    return compare(fmt, given, (states, params), after, lock, first)
+                    return compare(fmt, (states, params), after, lock, first)
                 yield f"{plugin} {fmt} a newer release's session", newer
 
 

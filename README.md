@@ -175,7 +175,7 @@ change goes in.
 | `proto/` | the offline model, its fits and the exports (Python) |
 | `instruments/` | the exported instruments |
 | `engine/` | the real-time engine (Rust) and its tools |
-| `plugin/` | the plugin (C++) and its UI; `plugin/dpf`: DPF, a git submodule; `plugin/third_party`: the CLAP headers and what only the test hosts use, submodules too |
+| `plugin/` | the plugin (C++) and its UI; `plugin/dpf`: DPF, a git submodule; `plugin/third_party`: the CLAP and LV2 headers and what only the test hosts use, submodules too |
 | `editor/` | the instrument editor (Rust, egui) |
 | `albums/demos/` | original demo pieces (CC0) and the scripts that compose and mix them |
 | `data/` | the datasets (not in git; `data/SOURCES.md`) and test MIDI files |

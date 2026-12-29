@@ -266,7 +266,7 @@ at -126.0 dB on a phrase with slurs, a key in the fade, a chord, a steal, the ai
 
 ## The plugin
 
-`plugin/` is C++17, its LV2, VST3, AudioUnit and standalone made by DPF, its CLAP our own [284]: LV2 and the JACK standalone are the main targets; CLAP and
+`plugin/` is C++17, its VST3, AudioUnit and standalone made by DPF, its CLAP [284] and LV2 [285] our own: LV2 and the JACK standalone are the main targets; CLAP and
 VST3 are tested on Linux and Windows too. The same sources build two plugins [239]: Dussek (the
 keyboard instruments) and Weidinger (the brass; a preview, in the same releases). Each target's
 `src/plugins/<name>/DistrhoPluginInfo.h` defines `PE_PLUGIN_KIND`; `PluginKind.hpp` holds what tells
@@ -281,7 +281,9 @@ instrument with a `brass` block is Weidinger's, every other Dussek's.
 Our code meets the plugin format in `plugin/src/host/` alone [283]. `Plugin.hpp` is the DSP side's
 interface: `PianoPlugin.cpp` implements `pe::host::Plugin` (parameters, groups, programs, states, `run`)
 and asks a `pe::host::Host` for the sample rate, the resources' folder and the like; `DpfPlugin.cpp` holds
-one for DPF, `clap/ClapPlugin.cpp` one for CLAP. `Editor.hpp` gives the UI its base class, itself the drawn widget: DPF's
+one for DPF, `clap/ClapPlugin.cpp` one for CLAP, `lv2/Lv2Plugin.cpp` one for LV2 (its window, `Lv2Ui.cpp`, is a file of its own
+and speaks to it through the host; `Lv2Turtle.cpp`, run by the build, writes the bundle's description; the states reach the window
+through the audio thread by `StateOutbox.hpp`, without a lock). `Editor.hpp` gives the UI its base class, itself the drawn widget: DPF's
 UI class, or for a format of our own (`PE_OWN_EDITOR`) one on DPF's drawing library alone, which `Window.cpp` opens in
 the host's window. That window's edits reach the audio thread through `EditQueue`, and a session saved before they are taken has
 them already; `SessionText` is the session's text, the one DPF writes.

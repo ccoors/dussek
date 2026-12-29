@@ -24,8 +24,7 @@
 #include <dlfcn.h>
 #endif
 #ifdef PE_HOST_X11
-#include <X11/Xlib.h>
-#include <X11/Xutil.h>
+#include "x11window.hpp"
 #include <map>
 #endif
 
@@ -377,12 +376,10 @@ void hostile(const clap_plugin_factory_t* factory, const char* id, const std::st
 
 #ifdef PE_HOST_X11
 /// a host with a window: one thread, its timers run by hand
-struct WindowHost {
+struct WindowHost : X11Window {
     clap_host_t host {};
     const clap_plugin_t* p = nullptr;
     const clap_plugin_gui_t* gui = nullptr;
-    Display* const d = XOpenDisplay(nullptr);
-    ::Window w = 0;
     std::map<clap_id, uint32_t> timers;
     clap_id nextTimer = 1;
     int flushes = 0;
@@ -395,8 +392,6 @@ struct WindowHost {
     static WindowHost& self(const clap_host_t* h) { return *(WindowHost*)h->host_data; }
     WindowHost(const clap_plugin_factory_t* factory, const char* id)
     {
-        if (d == nullptr)
-            fail("no X11 display");
         static const clap_host_gui_t hostGui = { [](const clap_host_t*) {},
             [](const clap_host_t* h, uint32_t x, uint32_t y) {
                 WindowHost& s = self(h);
@@ -425,7 +420,6 @@ struct WindowHost {
         p = nullptr;
         return timers.size();
     }
-    ~WindowHost() { XCloseDisplay(d); }
 
     clap_output_events_t sink()
     {
@@ -436,7 +430,7 @@ struct WindowHost {
             return true; } };
     }
     /// the host's loop for a while: timers, a flush where one was asked for and nothing plays, else blocks
-    void run(double seconds)
+    void run(double seconds) override
     {
         const auto* const timer = (const clap_plugin_timer_support_t*)p->get_extension(p, CLAP_EXT_TIMER_SUPPORT);
         const auto* const params = (const clap_plugin_params_t*)p->get_extension(p, CLAP_EXT_PARAMS);
@@ -474,9 +468,7 @@ struct WindowHost {
     {
         if (!gui->create(p, CLAP_WINDOW_API_X11, false) || !gui->get_size(p, &x, &y))
             fail("the window was not created");
-        w = XCreateSimpleWindow(d, DefaultRootWindow(d), 0, 0, x, y, 0, 0, 0);
-        XMapWindow(d, w);
-        XSync(d, False);
+        make(x, y);
         clap_window_t cw {};
         cw.api = CLAP_WINDOW_API_X11;
         cw.x11 = w;
@@ -487,56 +479,7 @@ struct WindowHost {
     void close()
     {
         gui->destroy(p);
-        XDestroyWindow(d, w);
-        XSync(d, False);
-    }
-    ::Window child() const
-    {
-        ::Window root, parent, *kids = nullptr, first = 0;
-        unsigned n = 0;
-        if (XQueryTree(d, w, &root, &parent, &kids, &n) != 0 && n > 0)
-            first = kids[0];
-        if (kids != nullptr)
-            XFree(kids);
-        return first;
-    }
-    std::string place() const
-    {
-        XWindowAttributes a {};
-        const ::Window c = child();
-        return c != 0 && XGetWindowAttributes(d, c, &a) ? std::to_string(a.width) + "x" + std::to_string(a.height) : std::string("none");
-    }
-    void click(int x, int y)
-    {
-        const auto now = [] { return (Time)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
-        XEvent e {};
-        e.xmotion = { MotionNotify, 0, True, d, child(), DefaultRootWindow(d), None, now(), x, y, x, y, 0, NotifyNormal, True };
-        XSendEvent(d, child(), True, PointerMotionMask, &e);
-        run(0.1);
-        for (const int type : { ButtonPress, ButtonRelease }) {
-            e = {};
-            e.xbutton = { type, 0, True, d, child(), DefaultRootWindow(d), None, now(), x, y, x, y, type == ButtonRelease ? Button1Mask : 0u, Button1, True };
-            XSendEvent(d, child(), True, type == ButtonPress ? ButtonPressMask : ButtonReleaseMask, &e);
-            run(0.1);
-        }
-    }
-    /// the window as a PPM
-    std::string picture() const
-    {
-        XWindowAttributes a {};
-        XGetWindowAttributes(d, w, &a);
-        XImage* const im = XGetImage(d, w, 0, 0, a.width, a.height, AllPlanes, ZPixmap);
-        if (im == nullptr)
-            fail("no picture");
-        std::string s = "P6 " + std::to_string(a.width) + " " + std::to_string(a.height) + " 255\n";
-        for (int y = 0; y < a.height; ++y)
-            for (int x = 0; x < a.width; ++x) {
-                const unsigned long c = XGetPixel(im, x, y);
-                for (const int shift : { 16, 8, 0 })
-                    s.push_back((char)(c >> shift));
-            }
-        XDestroyImage(im);
-        return s;
+        unmake();
     }
     std::string session() const
     {
