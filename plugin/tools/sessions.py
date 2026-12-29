@@ -2,6 +2,7 @@
 """The sessions a release saves, as test data (plugin/tests/sessions/<version>/, check.py reads them).
 
     python3 plugin/tools/sessions.py make <the release's folder> <its version, e.g. 0.6.0> [--formats clap,lv2]
+    ... --formats au: on a Mac, with the release's AudioUnits installed (<folder> is not read)
 
 Every format and both plugins: `default` (a new instance, saved) and `changed` (every parameter away from its
 default, every state set (Weidinger has no partner to morph with), given to the release's plugin and saved by it again), and the parameters as a host
@@ -9,8 +10,10 @@ sees them. The parameters' names and ranges come from the locks at the tag v<ver
 standard library only; the hosts are plugin/build's.
 """
 import os
+import plistlib
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -22,10 +25,10 @@ SESSIONS = ROOT / "plugin/tests/sessions"
 BUILD = ROOT / "plugin/build"
 # other: an instrument that is not the first, morph: a partner that may join it (the plugin drops another)
 PLUGINS = {
-    "dussek": dict(clap="de.ccoors.dussek", lock="params.lock", first="grand_a", other="grand_c", morph="grand_b"),
-    "weidinger": dict(clap="de.ccoors.weidinger", lock="params-weidinger.lock", first="trumpet", other="horn", morph=""),
+    "dussek": dict(clap="de.ccoors.dussek", au="Dsek", lock="params.lock", first="grand_a", other="grand_c", morph="grand_b"),
+    "weidinger": dict(clap="de.ccoors.weidinger", au="Wdgr", lock="params-weidinger.lock", first="trumpet", other="horn", morph=""),
 }
-EXT = {"clap": "clap-state", "vst3": "vst3-state", "lv2": "ttl"}
+EXT = {"clap": "clap-state", "vst3": "vst3-state", "lv2": "ttl", "au": "aupreset"}
 DPF_URN = "urn:distrho:"
 VST3_FIRST = 2084  # the first parameter's VST3 ID: DPF's own four and 2080 MIDI controllers come before it
 
@@ -120,7 +123,7 @@ class Bundle:
                     "DUSSEK_INSTRUMENTS": str(ROOT / "instruments"), **env}
 
     def host(self, fmt: str) -> Path:
-        return BUILD / {"clap": "claphost", "vst3": "vst3host", "lv2": "lv2render"}[fmt]
+        return BUILD / {"clap": "claphost", "vst3": "vst3host", "lv2": "lv2render", "au": "austate"}[fmt]
 
     def session(self, fmt: str, plugin: str, load: Path | None, save: Path, ids: Path | None = None) -> None:
         """a new instance, `load` given to it, saved to `save`"""
@@ -136,6 +139,10 @@ class Bundle:
                 run([self.host(fmt), uri(plugin), empty, "/dev/null", "0"], **env)
                 shutil.copy(f"{d}/s/state.ttl", save)
             return
+        if fmt == "au":  # the installed AudioUnit: `folder` says nothing here
+            run([self.host(fmt), "aumu", PLUGINS[plugin]["au"], "Ccrs", "--save", save]
+                + (["--load", load] if load else []) + (["--ids", ids] if ids else []), **self.env)
+            return
         cmd = [self.host(fmt), self.folder / f"{plugin}.{fmt}", PLUGINS[plugin]["clap"] if fmt == "clap" else "-", "--save", save]
         if load:
             cmd += ["--load", load]
@@ -145,12 +152,22 @@ class Bundle:
 
 
 def read_session(fmt: str, path: Path) -> tuple[dict[str, str], dict[str, float]]:
+    if fmt == "au":  # DPF's: arrays of dictionaries with one entry each
+        data = plistlib.loads(path.read_bytes())["data"]
+        return tuple({k: v for d in data[name] for k, v in d.items()} for name in ("states", "params"))
     return parse_turtle(path.read_text()) if fmt == "lv2" else parse_text(path.read_bytes())
 
 
 def edited(fmt: str, default: Path, out: Path, states: dict[str, str], params: dict[str, float]) -> None:
     """the session `default` with these states and parameters in it"""
-    if fmt == "lv2":
+    if fmt == "au":
+        whole = plistlib.loads(default.read_bytes())
+        for name, new in (("states", states), ("params", params)):
+            whole["data"][name] = [{k: new.get(k, v)} for d in whole["data"][name] for k, v in d.items()]
+        # as a host keeps them: 32-bit floats (DPF 0.6.0's restore stops at a value that is not one)
+        whole["data"]["params"] = [{k: struct.unpack("f", struct.pack("f", v))[0]} for d in whole["data"]["params"] for k, v in d.items()]
+        out.write_bytes(plistlib.dumps(whole, fmt=plistlib.FMT_BINARY))
+    elif fmt == "lv2":
         text = default.read_text()
         for k, v in params.items():
             text, n = re.subn(rf'(lv2:symbol "{re.escape(k)}"\s*;\s*pset:value )[^\s;\]]+', rf"\g<1>{float(v)!r}", text)

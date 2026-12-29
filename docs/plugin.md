@@ -832,6 +832,7 @@ The last tab says what plays:
 `plugin/tools/lv2render.c` is an offline LV2 host for tests, `claphost.cpp` a CLAP one and `vst3host.cpp` a VST3 one.
 They read MIDI from a text file, with timed parameter changes (`@t symbol=value`; for CLAP and VST3 the
 parameter's ID), and load and save a session; the LV2 one has random block sizes too. Two runs with the same time
-to load (`--settle`) give the same file. A cross build leaves them out (`-DPE_TEST_HOSTS=OFF`). The
+to load (`--settle`) give the same file. `austate.cpp` (macOS) loads and saves
+an installed AudioUnit's session. A cross build leaves them out (`-DPE_TEST_HOSTS=OFF`). The
 plugin matches the engine's own render bit for bit, up to float32 FFT rounding when the pre-roll
 shifts the block grid.

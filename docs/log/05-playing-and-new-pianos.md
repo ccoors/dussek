@@ -5405,6 +5405,8 @@ phrase into a file, the same file at every run with the same time to load: the e
 phrase. An instrument that is not installed, a newer release's keys and a locale with decimal commas are
 checked as well.
 
+The AudioUnits' sessions are kept too, saved on a Mac by `austate`, for when another AudioUnit has to read them; no test does yet.
+
 Measured before and after the change: the phrase is the same bytes in all three formats, in both plugins, with the
 default and the changed session, and the three formats give the same file as each other. The saved sessions and LV2's
 turtle files are the same bytes, and six tabs of each standalone's window the same pixels.

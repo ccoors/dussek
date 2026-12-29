@@ -5,7 +5,9 @@ session and save the same values, and hosts find the parameters under the same I
 
 `<version>/<plugin>/`: `default` (a new instance) and `changed` (every parameter away from its default, every
 state set; Weidinger has no partner to morph with), as a CLAP session (`.clap-state`), an LV2 state (`.ttl`) and a VST3 component state
-(`.vst3-state`); `ids-<format>.txt`, the parameters as a host sees them. No file is edited by hand:
+(`.vst3-state`); `ids-<format>.txt`, the parameters as a host sees them.
+The AudioUnit's (`.aupreset`, `ids-au.txt`) were saved on a Mac by `plugin/tools/austate.cpp`; `check.py` does not
+read them yet, that comes with an AudioUnit of our own. No file is edited by hand:
 
     python3 plugin/tools/sessions.py make <the unpacked release> <version>
 
