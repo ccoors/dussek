@@ -1,0 +1,111 @@
+6	lv2_latency	Latency	0	0	0
+7	stop_8	Stop 8'	0	1	1
+8	stop_4	Stop 4'	0	1	0
+9	stop_8b	8' II	0	1	0
+10	lute	Lute	0	1	0
+11	buff	Buff	0	1	0
+12	motor	Motor	0	1	1
+13	sustain_latch	Sustain latch	0	1	0
+14	volume	Volume	-40	24	0
+15	hammer_hardness	Hammer hardness	-24	24	0
+16	motor_speed	Motor speed	1	12	7
+17	motor_depth	Motor depth	0	100	70
+18	mallet	Mallet	0	7	0
+19	bebung	Bebung	0	100	30
+20	bend_range	Bend range	0	12	2
+21	dynamics	Dynamics	10	70	45
+22	sustain	Sustain	50	400	100
+23	board_bass	Bass	-12	24	0
+24	variation	Strike variation	0	400	0
+25	restrike	Live re-strike	0	1	0
+26	morph_x	Morph X	-1	1	0
+27	morph_y	Morph Y	-1	1	1
+28	mic_position	Mic position	0	5	1
+29	mic_distance	Mic distance	0	20	0
+30	mic_spacing	Mic spacing	0	1000	50
+31	mic_l_x	Left mic x	-20	20	-0.25
+32	mic_l_y	Left mic y	-20	20	-1.25
+33	mic_l_z	Left mic z	-0.7	3	0.45
+34	mic_r_x	Right mic x	-20	20	0.25
+35	mic_r_y	Right mic y	-20	20	-1.25
+36	mic_r_z	Right mic z	-0.7	3	0.45
+37	mic_wall	Wall distance	0.15	2	0.15
+38	mic_l_pattern	Left mic pattern	0	100	0
+39	mic_l_yaw	Left mic aim	-180	180	0
+40	mic_l_pitch	Left mic tilt	-90	90	0
+41	mic_r_pattern	Right mic pattern	0	100	0
+42	mic_r_yaw	Right mic aim	-180	180	0
+43	mic_r_pitch	Right mic tilt	-90	90	0
+44	lid	Lid	0	100	100
+45	lid_off	Lid removed	0	1	0
+46	pillow	Pillow	0	100	0
+47	spread_keys	Spread all keys	0	1	1
+48	distance_level	Distance level	0	1	0
+49	room	Room	-40	12	0
+50	concert_pitch	Concert pitch	415	466	440
+51	temperament	Temperament	0	9	0
+52	temperament_key	Temperament key	0	11	0
+53	stretch	Stretch	-1	10	0
+54	unison_width	Unison width	0	400	100
+55	knock	Action knock	-40	12	0
+56	release	Release noise	-40	24	-10
+57	pedal_noise	Pedal noise	-40	12	-20
+58	pedal_ring	Pedal ring	-40	12	-10
+59	sympathetic	Sympathetic resonance	0	300	100
+60	audio_input	Audio input	-40	12	-40
+61	damper_fall	Damper fall	0	400	100
+62	condition	Condition	0	100	10
+63	wear_variant	Wear: variant	1	99	1
+64	wear_hammers	Wear: hammers	-100	100	0
+65	wear_voicing	Wear: voicing	-100	100	0
+66	wear_action	Wear: action noise	-100	100	0
+67	wear_dampers	Wear: dampers	-100	100	0
+68	wear_unisons	Wear: unisons	-100	100	0
+69	wear_tuning	Wear: tuning	-100	100	0
+70	wear_false_beats	Wear: false beats	-100	100	0
+71	wear_strings	Wear: strings	-100	100	0
+72	wear_soundboard	Wear: soundboard	-100	100	0
+73	hammer_grooves	Hammer grooves	0	100	0
+74	damper_buzz	Damper buzz	0	100	0
+75	rattle	Rattle	0	100	0
+76	phantom	Phantom partials	0	100	0
+77	preparation	Preparation	0	5	0
+78	pluck_position	Pluck position	5	50	20
+79	pluck_brightness	Pluck brightness	25	400	100
+80	mute	Mute	0	100	60
+81	harmonic	Harmonic	2	8	2
+82	bolt_mass	Bolt mass	0	100	50
+83	bolt_position	Bolt position	5	50	31
+84	paper_buzz	Paper buzz	0	100	50
+85	bass_hardness	Bass hardness	-24	24	0
+86	treble_knock	Treble knock	-24	24	0
+87	knock_tone	Knock tone	-2	2	0
+88	bass_level	Bass level	-12	12	0
+89	treble_level	Treble level	-12	12	0
+90	mid_hardness	Mid hardness	-24	24	0
+91	silent_below	Silent keys below	1	30	1
+92	diag_pedal_in	UI sustain pedal	0	1	0
+93	diag_sostenuto_in	UI sostenuto pedal	0	1	0
+94	diag_soft_in	UI soft pedal	0	1	0
+95	diag_panic_in	UI panic	0	1	0
+96	diag_learn_in	UI MIDI learn	0	103	0
+97	diag_map_seq_in	UI MIDI map	0	1.67772e+07	0
+98	diag_felt_original_in	UI felt original	0	1	0
+99	diag_keys_0	Keys 1	0	1.67772e+07	0
+100	diag_keys_1	Keys 2	0	1.67772e+07	0
+101	diag_keys_2	Keys 3	0	1.67772e+07	0
+102	diag_keys_3	Keys 4	0	1.67772e+07	0
+103	diag_keys_4	Keys 5	0	1.67772e+07	0
+104	diag_keys_5	Keys 6	0	1.67772e+07	0
+105	diag_keys_6	Keys 7	0	1.67772e+07	0
+106	diag_keys_7	Keys 8	0	1.67772e+07	0
+107	diag_pedal	Pedal depth	0	1	0
+108	diag_sostenuto	Sostenuto	0	1	0
+109	diag_soft	Soft pedal	0	1	0
+110	diag_voices	Voices	0	176	0
+111	diag_token	Diagnostics token	0	1.67772e+07	0
+112	diag_learned	MIDI learned	0	4096	0
+113	diag_instrument	MIDI instrument	0	1.67772e+07	0
+114	diag_building	Building	0	1	0
+115	diag_felt_original	Felt original	0	1	0
+116	diag_working	Working	0	1	0

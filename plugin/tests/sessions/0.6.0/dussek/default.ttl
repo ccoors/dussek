@@ -1,0 +1,297 @@
+@prefix atom: <http://lv2plug.in/ns/ext/atom#> .
+@prefix lv2: <http://lv2plug.in/ns/lv2core#> .
+@prefix pset: <http://lv2plug.in/ns/ext/presets#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix state: <http://lv2plug.in/ns/ext/state#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<>
+	a pset:Preset ;
+	lv2:appliesTo <https://ccoors.de/plugins/dussek> ;
+	lv2:port [
+		lv2:symbol "audio_input" ;
+		pset:value -40.0
+	] , [
+		lv2:symbol "bass_hardness" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "bass_level" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "bebung" ;
+		pset:value 30.0
+	] , [
+		lv2:symbol "bend_range" ;
+		pset:value 2.0
+	] , [
+		lv2:symbol "board_bass" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "bolt_mass" ;
+		pset:value 50.0
+	] , [
+		lv2:symbol "bolt_position" ;
+		pset:value 31.0
+	] , [
+		lv2:symbol "buff" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "concert_pitch" ;
+		pset:value 440.0
+	] , [
+		lv2:symbol "condition" ;
+		pset:value 10.0
+	] , [
+		lv2:symbol "damper_buzz" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "damper_fall" ;
+		pset:value 100.0
+	] , [
+		lv2:symbol "diag_felt_original_in" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "diag_learn_in" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "diag_map_seq_in" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "diag_panic_in" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "diag_pedal_in" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "diag_soft_in" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "diag_sostenuto_in" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "distance_level" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "dynamics" ;
+		pset:value 45.0
+	] , [
+		lv2:symbol "hammer_grooves" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "hammer_hardness" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "harmonic" ;
+		pset:value 2.0
+	] , [
+		lv2:symbol "knock" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "knock_tone" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "lid" ;
+		pset:value 100.0
+	] , [
+		lv2:symbol "lid_off" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "lute" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "mallet" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "mic_distance" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "mic_l_pattern" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "mic_l_pitch" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "mic_l_x" ;
+		pset:value -0.25
+	] , [
+		lv2:symbol "mic_l_y" ;
+		pset:value -1.25
+	] , [
+		lv2:symbol "mic_l_yaw" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "mic_l_z" ;
+		pset:value 0.44999999
+	] , [
+		lv2:symbol "mic_position" ;
+		pset:value 1.0
+	] , [
+		lv2:symbol "mic_r_pattern" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "mic_r_pitch" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "mic_r_x" ;
+		pset:value 0.25
+	] , [
+		lv2:symbol "mic_r_y" ;
+		pset:value -1.25
+	] , [
+		lv2:symbol "mic_r_yaw" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "mic_r_z" ;
+		pset:value 0.44999999
+	] , [
+		lv2:symbol "mic_spacing" ;
+		pset:value 50.0
+	] , [
+		lv2:symbol "mic_wall" ;
+		pset:value 0.15000001
+	] , [
+		lv2:symbol "mid_hardness" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "morph_x" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "morph_y" ;
+		pset:value 1.0
+	] , [
+		lv2:symbol "motor" ;
+		pset:value 1.0
+	] , [
+		lv2:symbol "motor_depth" ;
+		pset:value 70.0
+	] , [
+		lv2:symbol "motor_speed" ;
+		pset:value 7.0
+	] , [
+		lv2:symbol "mute" ;
+		pset:value 60.0
+	] , [
+		lv2:symbol "paper_buzz" ;
+		pset:value 50.0
+	] , [
+		lv2:symbol "pedal_noise" ;
+		pset:value -20.0
+	] , [
+		lv2:symbol "pedal_ring" ;
+		pset:value -10.0
+	] , [
+		lv2:symbol "phantom" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "pillow" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "pluck_brightness" ;
+		pset:value 100.0
+	] , [
+		lv2:symbol "pluck_position" ;
+		pset:value 20.0
+	] , [
+		lv2:symbol "preparation" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "rattle" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "release" ;
+		pset:value -10.0
+	] , [
+		lv2:symbol "restrike" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "room" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "silent_below" ;
+		pset:value 1.0
+	] , [
+		lv2:symbol "spread_keys" ;
+		pset:value 1.0
+	] , [
+		lv2:symbol "stop_4" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "stop_8" ;
+		pset:value 1.0
+	] , [
+		lv2:symbol "stop_8b" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "stretch" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "sustain" ;
+		pset:value 100.0
+	] , [
+		lv2:symbol "sustain_latch" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "sympathetic" ;
+		pset:value 100.0
+	] , [
+		lv2:symbol "temperament" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "temperament_key" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "treble_knock" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "treble_level" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "unison_width" ;
+		pset:value 100.0
+	] , [
+		lv2:symbol "variation" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "volume" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "wear_action" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "wear_dampers" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "wear_false_beats" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "wear_hammers" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "wear_soundboard" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "wear_strings" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "wear_tuning" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "wear_unisons" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "wear_variant" ;
+		pset:value 1.0
+	] , [
+		lv2:symbol "wear_voicing" ;
+		pset:value 0.0
+	] ;
+	state:state [
+		<https://ccoors.de/plugins/dussek#scale_file> <> ;
+		<urn:distrho:_state_version> "1" ;
+		<urn:distrho:ui> "tab=0;zoom=100;diag=0;view=0;lo=27.5;hi=16000;floor=-90" ;
+		<urn:distrho:instrument> "" ;
+		<urn:distrho:velocity_curve> "" ;
+		<urn:distrho:morph> "" ;
+		<urn:distrho:felt> ""
+	] .

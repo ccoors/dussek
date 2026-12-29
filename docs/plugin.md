@@ -829,7 +829,8 @@ The last tab says what plays:
 
 ## For tests
 
-`plugin/tools/lv2render.c` is an offline LV2 host for tests. It reads MIDI from a text file and
-uses random block sizes, with timed parameter changes (`@t symbol=value`, `LV2RENDER_PACE`). The
+`plugin/tools/lv2render.c` is an offline LV2 host for tests, `claphost.cpp` a CLAP one. They read MIDI
+from a text file, with timed parameter changes (`@t symbol=value`; for CLAP the parameter's ID), and
+load and save a session; the LV2 one has random block sizes too. Two runs give the same file. The
 plugin matches the engine's own render bit for bit, up to float32 FFT rounding when the pre-roll
 shifts the block grid.

@@ -9,10 +9,15 @@
  * LV2RENDER_PACE=<factor>: sleep so the render runs at most <factor> × real time (the
  * worker thread then has time to rebuild after parameter changes).
  * Blocks: random sizes 1…max block (default: fixed 256) to exercise the event splitting.
- * The instrument loads in the plugin's worker thread, so the host first runs 2 s (wall
- * time) of silent blocks; event times count from the end of that pre-roll. The output
- * is not latency-compensated.
- * Build: cc -O2 lv2render.c $(pkg-config --cflags --libs lilv-0) -o lv2render
+ * The instrument loads in the plugin's worker thread, so the host first runs four single
+ * blocks over LV2RENDER_SETTLE seconds (4) and 0.5 s of silent ones (the engine arrives in the
+ * same block each time: two runs give the same file); event times count from the end of that
+ * pre-roll. The output is not latency-compensated.
+ * LV2RENDER_LOAD=<state.ttl>: a state restored first. LV2RENDER_SAVE=<dir>: the state after the
+ * run, as a bundle's state.ttl. LV2RENDER_PORTS=<file>: the control ports, one per line: index, symbol,
+ * name, minimum, maximum, default. <seconds> 0: no pre-roll, no WAV (these three only).
+ * Build: plugin/CMakeLists.txt, where lilv is; or
+ * cc -O2 lv2render.c $(pkg-config --cflags --libs lilv-0) -o lv2render
  */
 #include <lilv/lilv.h>
 #include <lv2/atom/atom.h>
@@ -20,6 +25,7 @@
 #include <lv2/buf-size/buf-size.h>
 #include <lv2/midi/midi.h>
 #include <lv2/options/options.h>
+#include <lv2/state/state.h>
 #include <lv2/parameters/parameters.h>
 #include <lv2/urid/urid.h>
 #include <lv2/worker/worker.h>
@@ -101,6 +107,43 @@ static LV2_Worker_Status worker_schedule(LV2_Worker_Schedule_Handle h, uint32_t 
 {
     (void)h;
     return g_worker ? g_worker->work(g_handle, worker_respond, NULL, size, data) : LV2_WORKER_ERR_UNKNOWN;
+}
+
+/* the control ports by symbol, for lilv's state */
+typedef struct {
+    LilvWorld* world;
+    const LilvPlugin* plugin;
+    float* controls;
+    LV2_URID t_float, t_int;
+} Ports;
+
+static float* port_of(Ports* p, const char* sym)
+{
+    LilvNode* s = lilv_new_string(p->world, sym);
+    const LilvPort* port = lilv_plugin_get_port_by_symbol(p->plugin, s);
+    lilv_node_free(s);
+    return port ? &p->controls[lilv_port_get_index(p->plugin, port)] : NULL;
+}
+
+static const void* get_port(const char* sym, void* data, uint32_t* size, uint32_t* type)
+{
+    Ports* p = data;
+    *size = sizeof(float);
+    *type = p->t_float;
+    return port_of(p, sym);
+}
+
+static void set_port(const char* sym, void* data, const void* value, uint32_t size, uint32_t type)
+{
+    Ports* p = data;
+    float* to = port_of(p, sym);
+    (void)size;
+    if (!to)
+        fprintf(stderr, "the state's port %s is unknown\n", sym);
+    else if (type == p->t_float)
+        *to = *(const float*)value;
+    else if (type == p->t_int)
+        *to = (float)*(const int32_t*)value;
 }
 
 int main(int argc, char** argv)
@@ -229,12 +272,47 @@ int main(int argc, char** argv)
         return 1;
     }
 
+    Ports ports = { world, plugin, controls, t_float, t_int };
+    const char* const load = getenv("LV2RENDER_LOAD");
+    if (load) {
+        LilvState* st = lilv_state_new_from_file(world, &map, NULL, load);
+        if (!st) {
+            fprintf(stderr, "cannot read the state %s\n", load);
+            return 1;
+        }
+        lilv_state_restore(st, inst, set_port, &ports, 0, features);
+        lilv_state_free(st);
+    }
+    const char* const list = getenv("LV2RENDER_PORTS");
+    if (list) {
+        FILE* f = fopen(list, "w");
+        if (!f) {
+            perror(list);
+            return 1;
+        }
+        for (uint32_t i = 0; i < n_ports; ++i) {
+            const LilvPort* port = lilv_plugin_get_port_by_index(plugin, i);
+            if (!lilv_port_is_a(plugin, port, control))
+                continue;
+            LilvNode *def = NULL, *min = NULL, *max = NULL, *name = lilv_port_get_name(plugin, port);
+            lilv_port_get_range(plugin, port, &def, &min, &max);
+            fprintf(f, "%u\t%s\t%s\t%g\t%g\t%g\n", i, lilv_node_as_string(lilv_port_get_symbol(plugin, port)), lilv_node_as_string(name),
+                    min ? lilv_node_as_float(min) : 0.0, max ? lilv_node_as_float(max) : 0.0, def ? lilv_node_as_float(def) : 0.0);
+            lilv_node_free(name);
+        }
+        fclose(f);
+    }
+
     lilv_instance_activate(inst);
     /* pre-roll in silence while the instrument loads in the plugin's worker thread */
-    {
+    if (total > 0) {
+        const char* const settle_env = getenv("LV2RENDER_SETTLE");
+        const double settle = settle_env ? atof(settle_env) : 4.0;
+        const int silent = 4 + (int)(0.5 * rate / buf_frames + 1.0);
         LV2_Atom_Sequence* seq = (LV2_Atom_Sequence*)atom_buf;
-        const struct timespec ts = { 0, 10 * 1000 * 1000 };
-        for (int i = 0; i < 200; ++i) {
+        const long ns = (long)(settle / 4 * 1e9);
+        const struct timespec ts = { ns / 1000000000L, ns % 1000000000L };
+        for (int i = 0; i < silent; ++i) {
             seq->atom.type = seq_type;
             seq->atom.size = sizeof(LV2_Atom_Sequence_Body);
             seq->body.unit = 0;
@@ -242,7 +320,8 @@ int main(int argc, char** argv)
             ((LV2_Atom*)atom_out)->type = chunk_type;
             ((LV2_Atom*)atom_out)->size = ATOM_BUF - sizeof(LV2_Atom);
             lilv_instance_run(inst, buf_frames);
-            nanosleep(&ts, NULL);
+            if (i < 4)
+                nanosleep(&ts, NULL);
         }
     }
 
@@ -290,7 +369,18 @@ int main(int argc, char** argv)
         pos += n;
     }
     lilv_instance_deactivate(inst);
+    const char* const save = getenv("LV2RENDER_SAVE");
+    if (save) {
+        LilvState* st = lilv_state_new_from_instance(plugin, inst, &map, NULL, NULL, NULL, save, get_port, &ports, 0, features);
+        if (!st || lilv_state_save(world, &map, &unmap, st, NULL, save, "state.ttl") != 0) {
+            fprintf(stderr, "cannot save the state to %s\n", save);
+            return 1;
+        }
+        lilv_state_free(st);
+    }
     lilv_instance_free(inst);
+    if (total == 0)
+        return 0;
     write_wav(argv[3], L, R, total, (uint32_t)rate);
     printf("wrote %s: %.1f s, %zu events\n", argv[3], total / rate, n_evs);
     lilv_world_free(world);

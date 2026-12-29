@@ -1,0 +1,63 @@
+0	Volume	-40	24	0	32
+1	Dynamics	10	70	45	32
+2	Player's variation	0	400	100	32
+3	Mic position	0	5	2	1
+4	Mic distance	0	20	0	0
+5	Mic spacing	0	1000	50	0
+6	Left mic x	-20	20	-0.25	0
+7	Left mic y	-20	20	-1.25	0
+8	Left mic z	-0.7	3	0.45	0
+9	Right mic x	-20	20	0.25	0
+10	Right mic y	-20	20	-1.25	0
+11	Right mic z	-0.7	3	0.45	0
+12	Left mic pattern	0	100	0	0
+13	Left mic aim	-180	180	0	0
+14	Left mic tilt	-90	90	0	0
+15	Right mic pattern	0	100	0	0
+16	Right mic aim	-180	180	0	0
+17	Right mic tilt	-90	90	0	0
+18	Distance level	0	1	0	1
+19	Room	-40	12	0	32
+20	Concert pitch	415	466	440	0
+21	Temperament	0	9	0	1
+22	Temperament key	0	11	0	1
+23	Mute	0	7	0	33
+24	Growl	0	100	0	32
+25	Flutter	0	100	0	32
+26	Vibrato	0	100	0	32
+27	Plunger	0	100	50	32
+28	Plunger by hand	0	1	0	33
+29	Air	0	127	80	32
+30	Air by hand	0	1	0	33
+31	Virtual player	0	1	1	33
+32	Solo	0	1	0	33
+33	Glide	0	2	1	33
+34	Glide held	0	1	0	33
+35	Glide time	40	1200	220	32
+36	Aftertouch to	0	1	0	33
+37	Air added	0	100	0	32
+38	UI sustain pedal	0	1	0	0
+39	UI sostenuto pedal	0	1	0	0
+40	UI soft pedal	0	1	0	0
+41	UI panic	0	1	0	0
+42	UI MIDI learn	0	103	0	1
+43	UI MIDI map	0	1.67772e+07	0	1
+44	UI felt original	0	1	0	1
+45	Keys 1	0	1.67772e+07	0	9
+46	Keys 2	0	1.67772e+07	0	9
+47	Keys 3	0	1.67772e+07	0	9
+48	Keys 4	0	1.67772e+07	0	9
+49	Keys 5	0	1.67772e+07	0	9
+50	Keys 6	0	1.67772e+07	0	9
+51	Keys 7	0	1.67772e+07	0	9
+52	Keys 8	0	1.67772e+07	0	9
+53	Pedal depth	0	1	0	8
+54	Sostenuto	0	1	0	8
+55	Soft pedal	0	1	0	8
+56	Voices	0	176	0	9
+57	Diagnostics token	0	1.67772e+07	0	9
+58	MIDI learned	0	4096	0	9
+59	MIDI instrument	0	1.67772e+07	0	9
+60	Building	0	1	0	9
+61	Felt original	0	1	0	9
+62	Working	0	1	0	9

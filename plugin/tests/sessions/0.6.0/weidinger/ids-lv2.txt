@@ -1,0 +1,64 @@
+4	lv2_latency	Latency	0	0	0
+5	volume	Volume	-40	24	0
+6	dynamics	Dynamics	10	70	45
+7	variation	Player's variation	0	400	100
+8	mic_position	Mic position	0	5	2
+9	mic_distance	Mic distance	0	20	0
+10	mic_spacing	Mic spacing	0	1000	50
+11	mic_l_x	Left mic x	-20	20	-0.25
+12	mic_l_y	Left mic y	-20	20	-1.25
+13	mic_l_z	Left mic z	-0.7	3	0.45
+14	mic_r_x	Right mic x	-20	20	0.25
+15	mic_r_y	Right mic y	-20	20	-1.25
+16	mic_r_z	Right mic z	-0.7	3	0.45
+17	mic_l_pattern	Left mic pattern	0	100	0
+18	mic_l_yaw	Left mic aim	-180	180	0
+19	mic_l_pitch	Left mic tilt	-90	90	0
+20	mic_r_pattern	Right mic pattern	0	100	0
+21	mic_r_yaw	Right mic aim	-180	180	0
+22	mic_r_pitch	Right mic tilt	-90	90	0
+23	distance_level	Distance level	0	1	0
+24	room	Room	-40	12	0
+25	concert_pitch	Concert pitch	415	466	440
+26	temperament	Temperament	0	9	0
+27	temperament_key	Temperament key	0	11	0
+28	brass_mute	Mute	0	7	0
+29	growl	Growl	0	100	0
+30	flutter	Flutter	0	100	0
+31	brass_vibrato	Vibrato	0	100	0
+32	plunger	Plunger	0	100	50
+33	plunger_set	Plunger by hand	0	1	0
+34	air	Air	0	127	80
+35	air_set	Air by hand	0	1	0
+36	virtual_player	Virtual player	0	1	1
+37	brass_solo	Solo	0	1	0
+38	glide_mode	Glide	0	2	1
+39	glide_hold	Glide held	0	1	0
+40	glide_time	Glide time	40	1200	220
+41	aftertouch_to	Aftertouch to	0	1	0
+42	air_added	Air added	0	100	0
+43	diag_pedal_in	UI sustain pedal	0	1	0
+44	diag_sostenuto_in	UI sostenuto pedal	0	1	0
+45	diag_soft_in	UI soft pedal	0	1	0
+46	diag_panic_in	UI panic	0	1	0
+47	diag_learn_in	UI MIDI learn	0	103	0
+48	diag_map_seq_in	UI MIDI map	0	1.67772e+07	0
+49	diag_felt_original_in	UI felt original	0	1	0
+50	diag_keys_0	Keys 1	0	1.67772e+07	0
+51	diag_keys_1	Keys 2	0	1.67772e+07	0
+52	diag_keys_2	Keys 3	0	1.67772e+07	0
+53	diag_keys_3	Keys 4	0	1.67772e+07	0
+54	diag_keys_4	Keys 5	0	1.67772e+07	0
+55	diag_keys_5	Keys 6	0	1.67772e+07	0
+56	diag_keys_6	Keys 7	0	1.67772e+07	0
+57	diag_keys_7	Keys 8	0	1.67772e+07	0
+58	diag_pedal	Pedal depth	0	1	0
+59	diag_sostenuto	Sostenuto	0	1	0
+60	diag_soft	Soft pedal	0	1	0
+61	diag_voices	Voices	0	176	0
+62	diag_token	Diagnostics token	0	1.67772e+07	0
+63	diag_learned	MIDI learned	0	4096	0
+64	diag_instrument	MIDI instrument	0	1.67772e+07	0
+65	diag_building	Building	0	1	0
+66	diag_felt_original	Felt original	0	1	0
+67	diag_working	Working	0	1	0

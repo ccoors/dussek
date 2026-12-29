@@ -19,7 +19,7 @@ engine:
 
 # The plugin (LV2, CLAP, VST3, JACK standalone) into plugin/build/bin; it builds the engine library too
 [group('build')]
-plugin: dpf
+plugin: submodules
     [ -f plugin/build/CMakeCache.txt ] || cmake -S plugin -B plugin/build -DCMAKE_BUILD_TYPE=Release
     cmake --build plugin/build
 
@@ -28,11 +28,11 @@ plugin: dpf
 editor:
     cargo build --release --manifest-path editor/Cargo.toml
 
-# DPF (DISTRHO Plugin Framework, ISC license), a git submodule at plugin/dpf: fetched at the commit
-# this repository pins (a no-op when it is there)
+# The plugin's submodules at the commits this repository pins (a no-op when they are there): DPF (DISTRHO
+# Plugin Framework, ISC license) and, for the test hosts, the CLAP headers and parts of the VST3 SDK (MIT)
 [group('build')]
-dpf:
-    git submodule update --init --recursive plugin/dpf
+submodules:
+    git submodule update --init --recursive plugin/dpf plugin/third_party
 
 # ---------------------------------------------------------------- test
 
@@ -79,10 +79,11 @@ test-editor *args:
 test-engine *args:
     cargo nextest run --release --manifest-path engine/Cargo.toml {{args}}
 
-# The plugin's UI logic tests (builds the plugin first)
+# The plugin's UI logic tests, then 0.6.0's sessions in today's plugins (builds the plugin first)
 [group('test')]
 test-plugin: plugin
     plugin/build/ui_tests
+    python3 plugin/tests/sessions/check.py
 
 # ---------------------------------------------------------------- run
 

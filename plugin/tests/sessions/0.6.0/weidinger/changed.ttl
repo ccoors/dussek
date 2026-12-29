@@ -1,0 +1,156 @@
+@prefix atom: <http://lv2plug.in/ns/ext/atom#> .
+@prefix lv2: <http://lv2plug.in/ns/lv2core#> .
+@prefix pset: <http://lv2plug.in/ns/ext/presets#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix state: <http://lv2plug.in/ns/ext/state#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<>
+	a pset:Preset ;
+	lv2:appliesTo <https://ccoors.de/plugins/weidinger> ;
+	lv2:port [
+		lv2:symbol "aftertouch_to" ;
+		pset:value 1.0
+	] , [
+		lv2:symbol "air" ;
+		pset:value 63.5
+	] , [
+		lv2:symbol "air_added" ;
+		pset:value 50.0
+	] , [
+		lv2:symbol "air_set" ;
+		pset:value 1.0
+	] , [
+		lv2:symbol "brass_mute" ;
+		pset:value 3.0
+	] , [
+		lv2:symbol "brass_solo" ;
+		pset:value 1.0
+	] , [
+		lv2:symbol "brass_vibrato" ;
+		pset:value 50.0
+	] , [
+		lv2:symbol "concert_pitch" ;
+		pset:value 440.5
+	] , [
+		lv2:symbol "diag_felt_original_in" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "diag_learn_in" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "diag_map_seq_in" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "diag_panic_in" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "diag_pedal_in" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "diag_soft_in" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "diag_sostenuto_in" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "distance_level" ;
+		pset:value 1.0
+	] , [
+		lv2:symbol "dynamics" ;
+		pset:value 40.0
+	] , [
+		lv2:symbol "flutter" ;
+		pset:value 50.0
+	] , [
+		lv2:symbol "glide_hold" ;
+		pset:value 1.0
+	] , [
+		lv2:symbol "glide_mode" ;
+		pset:value 2.0
+	] , [
+		lv2:symbol "glide_time" ;
+		pset:value 620.0
+	] , [
+		lv2:symbol "growl" ;
+		pset:value 50.0
+	] , [
+		lv2:symbol "mic_distance" ;
+		pset:value 10.0
+	] , [
+		lv2:symbol "mic_l_pattern" ;
+		pset:value 50.0
+	] , [
+		lv2:symbol "mic_l_pitch" ;
+		pset:value 90.0
+	] , [
+		lv2:symbol "mic_l_x" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "mic_l_y" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "mic_l_yaw" ;
+		pset:value 180.0
+	] , [
+		lv2:symbol "mic_l_z" ;
+		pset:value 1.14999998
+	] , [
+		lv2:symbol "mic_position" ;
+		pset:value 5.0
+	] , [
+		lv2:symbol "mic_r_pattern" ;
+		pset:value 50.0
+	] , [
+		lv2:symbol "mic_r_pitch" ;
+		pset:value 90.0
+	] , [
+		lv2:symbol "mic_r_x" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "mic_r_y" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "mic_r_yaw" ;
+		pset:value 180.0
+	] , [
+		lv2:symbol "mic_r_z" ;
+		pset:value 1.14999998
+	] , [
+		lv2:symbol "mic_spacing" ;
+		pset:value 500.0
+	] , [
+		lv2:symbol "plunger" ;
+		pset:value 100.0
+	] , [
+		lv2:symbol "plunger_set" ;
+		pset:value 1.0
+	] , [
+		lv2:symbol "room" ;
+		pset:value -14.0
+	] , [
+		lv2:symbol "temperament" ;
+		pset:value 4.0
+	] , [
+		lv2:symbol "temperament_key" ;
+		pset:value 5.0
+	] , [
+		lv2:symbol "variation" ;
+		pset:value 200.0
+	] , [
+		lv2:symbol "virtual_player" ;
+		pset:value 0.0
+	] , [
+		lv2:symbol "volume" ;
+		pset:value -8.0
+	] ;
+	state:state [
+		<https://ccoors.de/plugins/weidinger#scale_file> <file:///scales/example.scl> ;
+		<urn:distrho:_state_version> "1" ;
+		<urn:distrho:felt> "s:21=6,48=0;p:;c:;d:" ;
+		<urn:distrho:instrument> "horn" ;
+		<urn:distrho:morph> "" ;
+		<urn:distrho:ui> "tab=0;zoom=100;diag=0;view=0;lo=27.5;hi=16000;floor=-90" ;
+		<urn:distrho:velocity_curve> "1:1,64:90,127:127"
+	] .
