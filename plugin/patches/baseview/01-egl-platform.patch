@@ -1,0 +1,54 @@
+EGL is told that the window is X11's: with EGL_PLATFORM=wayland set (some Wayland desktops do), Mesa took the X11
+connection for a Wayland one and the host crashed.
+
+diff --color -ru a/src/wrappers/egl/display.rs b/src/wrappers/egl/display.rs
+--- a/src/wrappers/egl/display.rs	2026-12-29 21:48:57.737349486 +0100
++++ b/src/wrappers/egl/display.rs	2026-12-29 21:49:16.437464302 +0100
+@@ -81,7 +81,13 @@
+     }
+ 
+     fn create_display_basic(&self, connection: &XlibConnection) -> Option<NonNull<c_void>> {
+-        let result = unsafe { (self.inner.functions.eglGetDisplay)(connection.as_raw().cast()) };
++        let result = unsafe {
++            (self.inner.functions.eglGetPlatformDisplay)(
++                sys::PLATFORM_X11,
++                connection.as_raw().cast(),
++                std::ptr::null(),
++            )
++        };
+         NonNull::new(result)
+     }
+ 
+diff --color -ru a/src/wrappers/egl/sys.rs b/src/wrappers/egl/sys.rs
+--- a/src/wrappers/egl/sys.rs	2026-12-29 21:48:57.737417727 +0100
++++ b/src/wrappers/egl/sys.rs	2026-12-29 21:49:16.437432121 +0100
+@@ -19,7 +19,10 @@
+ pub type eglBindAPI = unsafe extern "system" fn(Enum) -> Boolean;
+ pub type eglQueryAPI = unsafe extern "system" fn() -> Enum;
+ pub type eglQueryString = unsafe extern "system" fn(EGLDisplay, Int) -> *const c_char;
+-pub type eglGetDisplay = unsafe extern "system" fn(NativeDisplayType) -> EGLDisplay;
++/// EGL 1.5: the platform named, not guessed (a set EGL_PLATFORM would win over the guess)
++pub const PLATFORM_X11: Enum = 0x31D5;
++pub type eglGetPlatformDisplay =
++    unsafe extern "system" fn(Enum, NativeDisplayType, *const isize) -> EGLDisplay;
+ pub type eglInitialize =
+     unsafe extern "system" fn(display: EGLDisplay, major: *mut Int, minor: *mut Int) -> Boolean;
+ pub type eglTerminate = unsafe extern "system" fn(display: EGLDisplay) -> Boolean;
+@@ -123,7 +126,7 @@
+     pub eglBindAPI: eglBindAPI,
+     pub eglQueryAPI: eglQueryAPI,
+     pub eglQueryString: eglQueryString,
+-    pub eglGetDisplay: eglGetDisplay,
++    pub eglGetPlatformDisplay: eglGetPlatformDisplay,
+     pub eglInitialize: eglInitialize,
+     pub eglTerminate: eglTerminate,
+     pub eglChooseConfig: eglChooseConfig,
+@@ -145,7 +148,7 @@
+             eglBindAPI: Self::get(library, c"eglBindAPI")?,
+             eglQueryAPI: Self::get(library, c"eglQueryAPI")?,
+             eglQueryString: Self::get(library, c"eglQueryString")?,
+-            eglGetDisplay: Self::get(library, c"eglGetDisplay")?,
++            eglGetPlatformDisplay: Self::get(library, c"eglGetPlatformDisplay")?,
+             eglInitialize: Self::get(library, c"eglInitialize")?,
+             eglTerminate: Self::get(library, c"eglTerminate")?,
+             eglChooseConfig: Self::get(library, c"eglChooseConfig")?,

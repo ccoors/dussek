@@ -1,0 +1,15 @@
+The keyboard's map is given back: every window leaked one.
+
+--- a/src/wrappers/xkbcommon.rs	2026-12-29 22:17:22.316150872 +0100
++++ b/src/wrappers/xkbcommon.rs	2026-12-29 22:17:22.330529561 +0100
+@@ -31,7 +31,9 @@
+                 xkbc::xkb_keymap_compile_flags::XKB_KEYMAP_COMPILE_NO_FLAGS,
+             );
+             // state will be unref on drop
+-            (xkb_x11.xkb_x11_state_new_from_device)(keymap, conn, device_id)
++            let state = (xkb_x11.xkb_x11_state_new_from_device)(keymap, conn, device_id);
++            (xkb_common.xkb_keymap_unref)(keymap); // the state holds its own reference
++            state
+         };
+ 
+         // free the context, it's no longer needed

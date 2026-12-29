@@ -1,0 +1,15 @@
+A window closed before its thread's loop runs: the stop was lost and the host waited for ever.
+
+--- a/src/platform/x11/event_loop.rs	2026-12-29 22:17:22.315386090 +0100
++++ b/src/platform/x11/event_loop.rs	2026-12-29 22:17:22.329688956 +0100
+@@ -181,6 +181,10 @@
+     }
+ 
+     fn handle_idle(&mut self) {
++        // calloop forgets a stop that came before it ran; the wakeup after it is not lost
++        if self.shared.main_thread_shared.is_stop_host_requested() {
++            self.stop_now();
++        }
+         if let Err(e) = self.try_handle_idle() {
+             self.trigger_fatal_error(e.into());
+         }

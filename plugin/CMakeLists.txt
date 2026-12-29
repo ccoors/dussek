@@ -23,6 +23,14 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # the engine, built by cargo
 find_program(CARGO cargo REQUIRED)
 set(ENGINE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../engine)
+# a trial: the window in egui (window/, one tab), the engine in the same library
+option(PE_EGUI "the trial window in egui: the standalones and the CLAPs" OFF)
+set(ENGINE_NAME dussek)
+if(PE_EGUI)
+  set(ENGINE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/window)
+  set(ENGINE_NAME dussek_window)
+  execute_process(COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/window/prepare.sh COMMAND_ERROR_IS_FATAL ANY)
+endif()
 if(APPLE AND CMAKE_OSX_ARCHITECTURES)
   # macOS: the engine once per chip (rustup target add aarch64-apple-darwin x86_64-apple-darwin), then one
   # library with both (lipo)
@@ -59,7 +67,7 @@ else()
     set(_engine_target_dir ${ENGINE_DIR}/target/release)
     set(_engine_cargo_target)
   endif()
-  set(ENGINE_LIB ${_engine_target_dir}/${CMAKE_STATIC_LIBRARY_PREFIX}dussek${CMAKE_STATIC_LIBRARY_SUFFIX})
+  set(ENGINE_LIB ${_engine_target_dir}/${CMAKE_STATIC_LIBRARY_PREFIX}${ENGINE_NAME}${CMAKE_STATIC_LIBRARY_SUFFIX})
   add_custom_target(engine_cargo
     COMMAND ${CMAKE_COMMAND} -E env MACOSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}
             ${CARGO} build --release --lib ${_engine_cargo_target} --manifest-path ${ENGINE_DIR}/Cargo.toml
@@ -168,6 +176,13 @@ endforeach()
 
 # the formats: the plugin behind src/host/Plugin.hpp and, with a window, PianoUI.cpp compiled for each (Editor.hpp asks which)
 function(pe_add_window t p)
+  if(PE_EGUI)
+    target_sources(${t} PRIVATE src/host/EguiWindow.cpp)
+    if(UNIX AND NOT APPLE) # AccessKit's thread outlives the last window: the file stays loaded
+      target_link_options(${t} PRIVATE "LINKER:-z,nodelete")
+    endif()
+    return()
+  endif()
   target_sources(${t} PRIVATE src/host/Window.cpp src/ui/PianoUI.cpp)
   target_link_libraries(${t} PRIVATE ${p}-ui)
 endfunction()

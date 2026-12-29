@@ -1,0 +1,28 @@
+# A trial (PE_EGUI): the plugins' window in egui, on baseview. One static library with the engine in it, since
+# two Rust libraries cannot go into one file.
+[package]
+name = "dussek-window"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "dussek_window"
+crate-type = ["staticlib"]
+
+[dependencies]
+dussek = { path = "../../engine" }
+egui = { version = "0.37.0", default-features = false, features = ["default_fonts"] }
+egui-baseview = { version = "=0.9.0", default-features = false, features = ["opengl", "log"] } # without log or tracing it does not compile
+baseview = { version = "=0.4.2", features = ["opengl"] }
+raw-window-handle = "0.6.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+accesskit = "0.25.2"
+accesskit_unix = "0.24.2"
+
+[workspace]
+exclude = ["baseview"]
+
+[patch.crates-io]
+baseview = { path = "baseview" } # prepare.sh
