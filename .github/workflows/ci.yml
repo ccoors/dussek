@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
-      - name: System packages (DPF's, the editor's audio)
+      - name: System packages (the plugin's, the editor's audio)
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             cmake ninja-build pkg-config \
             libgl-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libdbus-1-dev \
-            libjack-jackd2-dev libasound2-dev libpulse-dev liblilv-dev locales
+            libasound2-dev libpulse-dev liblilv-dev locales
           # a comma-decimal locale: the UI state's and the presets' numbers are tested under it
           sudo locale-gen de_DE.UTF-8
       - uses: dtolnay/rust-toolchain@stable

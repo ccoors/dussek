@@ -45,7 +45,7 @@
 #include <cstring>
 
 #ifdef DGL_X11_WINDOW_ICON_NAME
-// the standalone's window icon on X11, its plugin's: DPF's pugl.cpp sets _NET_WM_ICON from it
+// the standalone's window icon on X11, its plugin's: the drawing library's pugl.cpp sets _NET_WM_ICON from it
 // (plugin/CMakeLists.txt names it)
 #if PE_PLUGIN_KIND == 1
 #include "WindowIcon-weidinger.inc"
@@ -94,8 +94,8 @@ public:
         uint32_t minW, minH;
         updateConstraints(s, minW, minH);
         // the controls keep their default view; the diagnostics' header row comes below it
-        // (in DISTRHO_UI_DEFAULT_HEIGHT, so hosts asking before the UI exists get it right)
-        static_assert(DISTRHO_UI_DEFAULT_HEIGHT == (int)(kDefaultHeight + DiagView::kHeaderH), "default window height");
+        // (in PE_UI_DEFAULT_HEIGHT, so hosts asking before the UI exists get it right)
+        static_assert(PE_UI_DEFAULT_HEIGHT == (int)(kDefaultHeight + DiagView::kHeaderH), "default window height");
         if (s != 1.0 || bottomInset() != 0.0f)
             setSize((uint)(kDefaultWidth * s), (uint)((kDefaultHeight + DiagView::kHeaderH + bottomInset()) * s));
         refreshGeometry();
@@ -126,7 +126,7 @@ public:
     }
 
 protected:
-    // the host's indices are the plugin's ports (Ports.hpp): these hide DPF's own, which take the host's, so
+    // the host's indices are the plugin's ports (Ports.hpp): these hide the base's, which take the host's, so
     // the UI's code names the table's indices throughout; a parameter without a port never reaches the host
     void editParameter(uint32_t index, bool started)
     {
@@ -258,7 +258,7 @@ protected:
         }
         if (std::strcmp(key, "ui") != 0)
             return;
-        // a host's preset (DPF writes every state into the LV2 bundle's presets, this one at its default):
+        // a host's preset (the build writes every state into the LV2 bundle's presets, this one at its default):
         // the window stays as it is, and the plugin gets its state back
         if (value != nullptr && formatUiState(UiState {}) == value) {
             if (formatUiState(fState) != value)
@@ -290,7 +290,7 @@ protected:
     // ---- drawing
     void onNanoDisplay() override
     {
-        // DPF clears color and depth, not the stencil NanoVG fills concave shapes with
+        // the drawing library clears color and depth, not the stencil NanoVG fills concave shapes with
         // (the grand's outline): after a resize it holds garbage that leaks into the fill.
         // NanoVG only flushes its draws at the frame's end, so this clear comes first.
         glClearStencil(0);
@@ -1037,7 +1037,7 @@ private:
         }
         char msg[256];
         if (pe_scale_info(path, msg, sizeof(msg)) == 0) {
-            std::fprintf(stderr, DISTRHO_PLUGIN_NAME ": %s\n", msg);
+            std::fprintf(stderr, PE_PLUGIN_NAME ": %s\n", msg);
             if (const Row* r = rowFor(kTemperament))
                 showNote("Not a scale", msg, shown(r->control, r->scrolls, fScroll), 6000);
             return; // not a scale: the temperament as it was
@@ -1288,7 +1288,7 @@ private:
         const std::string line = midi2wavLine(v.data(), dir, getSampleRate(), &fEdit.curve(), morph, bent ? fFelt.text() : std::string(),
             fScaleFile, program, kKind == PluginKind::Winds ? ccTiesArg(fMap) : std::string());
         if (!setClipboard("text/plain", line.c_str(), line.size())) {
-            std::fprintf(stderr, DISTRHO_PLUGIN_NAME ": the clipboard took nothing; the command line: %s\n", line.c_str());
+            std::fprintf(stderr, PE_PLUGIN_NAME ": the clipboard took nothing; the command line: %s\n", line.c_str());
             return;
         }
         showNote("Copied", std::string("The command line (") + identity(kKind).executable + " render) for the current settings is on the clipboard.", fLayout.menu);
@@ -1306,11 +1306,11 @@ private:
         fLicense = markdownLines(md);
     }
 
-    /// the About tab's Copy link: the project's link to the clipboard (DPF opens no browser)
+    /// the About tab's Copy link: the project's link to the clipboard (the plugin opens no browser)
     void copyLink()
     {
         if (!setClipboard("text/plain", kProjectUrl, std::strlen(kProjectUrl))) {
-            std::fprintf(stderr, DISTRHO_PLUGIN_NAME ": the clipboard took nothing; the link: %s\n", kProjectUrl);
+            std::fprintf(stderr, PE_PLUGIN_NAME ": the clipboard took nothing; the link: %s\n", kProjectUrl);
             return;
         }
         showNote("Copied", "The project's link is on the clipboard.", shown(fLayout.aboutCopy, true, fScroll));
@@ -1415,7 +1415,7 @@ private:
             const std::string name = o[(size_t)cur]->name;
             fDeleteArmedAt = {};
             if (!deleteUserPreset(*o[(size_t)cur]))
-                std::fprintf(stderr, DISTRHO_PLUGIN_NAME ": could not delete the preset %s\n", o[(size_t)cur]->file.c_str());
+                std::fprintf(stderr, PE_PLUGIN_NAME ": could not delete the preset %s\n", o[(size_t)cur]->file.c_str());
             fUserPresets = loadUserPresets(kKind, presetDir(kKind));
             if (const Row* r = rowFor(shownRow(row)))
                 showNote("Deleted", "The preset “" + name + "” is gone.", shown(r->control, r->scrolls, fScroll));
@@ -1587,7 +1587,7 @@ private:
 
     void uiIdle() override
     {
-        // the standalone's window: the plugin's name alone (DPF titles it "maker: name")
+        // the standalone's window: the plugin's name alone (not "maker: name")
         if (!fTitled) {
             fTitled = true;
             if (isStandalone()) {
@@ -1640,7 +1640,7 @@ private:
             fCopiedShown = copiedNote();
             repaint();
         }
-        // DPF does not pass on the pointer leaving the window: a tooltip can still come up 0.6 s
+        // the drawing library does not pass on the pointer leaving the window: a tooltip can still come up 0.6 s
         // after the pointer left from a row (it goes at the next motion or press in the window)
         const int tip = fPointerInControls ? fTip.visible(nowMs(), tipBusy()) : -1;
         if (tip != fTipShown) {
@@ -2560,7 +2560,7 @@ private:
         if (fMap.update(path, edit))
             setDiag(kDiagMapSeqIn, std::fmod(fValues[kDiagMapSeqIn] + 1.0f, 16777216.0f));
         else
-            std::fprintf(stderr, DISTRHO_PLUGIN_NAME ": the MIDI map could not be written to '%s': the change is not kept\n", path.c_str());
+            std::fprintf(stderr, PE_PLUGIN_NAME ": the MIDI map could not be written to '%s': the change is not kept\n", path.c_str());
         relayout(); // the MIDI tab's rows, the tags' room
         repaint();
     }

@@ -269,7 +269,7 @@ at -126.0 dB on a phrase with slurs, a key in the fade, a chord, a steal, the ai
 `plugin/` is C++17, its CLAP [284] and LV2 [285] our own, its VST3 and AudioUnit the CLAP inside clap-wrapper [286], its standalone our own too [287]: LV2 and the JACK standalone are the main targets; CLAP and
 VST3 are tested on Linux and Windows too. The same sources build two plugins [239]: Dussek (the
 keyboard instruments) and Weidinger (the brass; a preview, in the same releases). Each target's
-`src/plugins/<name>/DistrhoPluginInfo.h` defines `PE_PLUGIN_KIND`; `PluginKind.hpp` holds what tells
+`src/plugins/<name>/PluginInfo.h` defines `PE_PLUGIN_KIND`; `PluginKind.hpp` holds what tells
 them apart (names, IDs, the MIDI map's and the presets' files, the standalone), and `pe_common` takes
 the kind as a value. One internal parameter table serves both; `Ports.hpp` decides which of its
 parameters a host sees, in which order and at which default (Dussek's the first 78 rows, as v0.3.2
@@ -280,13 +280,14 @@ instrument with a `brass` block is Weidinger's, every other Dussek's.
 
 Our code meets the plugin format in `plugin/src/host/` alone [283]. `Plugin.hpp` is the DSP side's
 interface: `PianoPlugin.cpp` implements `pe::host::Plugin` (parameters, groups, programs, states, `run`)
-and asks a `pe::host::Host` for the sample rate, the resources' folder and the like; `DpfPlugin.cpp` holds
-one for DPF, `clap/ClapPlugin.cpp` one for CLAP, `lv2/Lv2Plugin.cpp` one for LV2 (its window, `Lv2Ui.cpp`, is a file of its own
+and asks a `pe::host::Host` for the sample rate, the resources' folder and the like; `clap/ClapPlugin.cpp`
+holds one for CLAP, `lv2/Lv2Plugin.cpp` one for LV2 (its window, `Lv2Ui.cpp`, is a file of its own
 and speaks to it through the host; `Lv2Turtle.cpp`, run by the build, writes the bundle's description; the states reach the window
-through the audio thread by `StateOutbox.hpp`, without a lock). `Editor.hpp` gives the UI its base class, itself the drawn widget: DPF's
-UI class, or for a format of our own (`PE_OWN_EDITOR`) one on DPF's drawing library alone, which `Window.cpp` opens in
-the host's window. That window's edits reach the audio thread through `EditQueue`, and a session saved before they are taken has
-them already; `SessionText` is the session's text, the one DPF writes.
+through the audio thread by `StateOutbox.hpp`, without a lock). `Editor.hpp` gives the UI its base class, a widget of the
+drawing library, which `Window.cpp` opens in the host's window. That window's edits reach the audio thread through `EditQueue`, and a session saved before they are taken has
+them already; `SessionText` is the session's text, the one DPF wrote.
+The drawing library is DPF's (DGL: pugl, NanoVG, the file dialog), copied into `plugin/third_party/dgl` unchanged and without DPF's plugin
+side [288] (its README: the commit, what is left out); `plugin/cmake/Dgl.cmake` builds it once for each plugin, each under a namespace of its own.
 The VST3 and the AudioUnit compile `ClapPlugin.cpp` once more (`PE_WRAPPED_VST3`, `PE_WRAPPED_AU`), linked with clap-wrapper into
 one file (`plugin/cmake/Wrappers.cmake`; no CLAP is looked up). What a project keeps is DPF's: the class ID, parameter IDs from 2084 in
 VST3 and from 0 in the AudioUnit, the session's text (`au/AuSession.cpp` reads the dictionaries DPF's AudioUnit saved). What is wrong in

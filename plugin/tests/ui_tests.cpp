@@ -357,7 +357,7 @@ bool readLock(const std::string& path, std::vector<LockRow>& out)
 TEST(the_state_carries_its_version)
 {
     CHECK(pe::kStateVersion == 1 && pe::kFirstStateVersion == 1);
-    // DPF's VST3 and CLAP wrappers keep the state in a std::map: they write and replay it in key
+    // DPF's VST3 and CLAP wrappers (up to 0.6.0) kept the state in a std::map: they wrote and replayed it in key
     // order, so the version's key sorts before every other (LV2 restores in declared order: first)
     CHECK(std::string(pe::kStateVersionKey) == "_state_version");
     for (const char* k : pe::stateKeys())
@@ -6711,7 +6711,7 @@ TEST(a_preset_reads_back_from_its_file)
 TEST(the_plugins_are_named_dussek_and_weidinger)
 {
     // the names and the IDs under ccoors.de (fixed from each plugin's first release on); each target's
-    // DistrhoPluginInfo.h is checked against its identity at compile time (PianoPlugin.cpp)
+    // PluginInfo.h is checked against its identity at compile time (PianoPlugin.cpp)
     const pe::Identity k = pe::identity(pe::PluginKind::Keys), w = pe::identity(pe::PluginKind::Winds);
     CHECK(std::string(k.name) == "Dussek" && std::string(w.name) == "Weidinger");
     CHECK(std::string(k.uri) == "https://ccoors.de/plugins/dussek" && std::string(k.clapId) == "de.ccoors.dussek");
@@ -7051,7 +7051,7 @@ TEST(saving_again_replaces_the_file)
 
 TEST(the_standalones_audio_row_shows_only_on_its_own_audio)
 {
-    // the standalone without JACK (DPF's native audio: CoreAudio, WASAPI) has a row of its own on the
+    // the standalone without JACK (the system's audio: CoreAudio, WASAPI) has a row of its own on the
     // MIDI tab: the buffer size, and a rescan of the MIDI inputs; a host or JACK shows none
     UiContext c = ctxOf(0, 1, 0);
     for (float w : { kMinWidth, kDefaultWidth, 1600.0f }) {
@@ -8238,9 +8238,9 @@ TEST(events_are_read_in_order)
 }
 
 // ---- the plugin formats' side (src/host/)
-TEST(only_the_host_folder_knows_dpf)
+TEST(only_the_host_folder_knows_the_formats)
 {
-    // DPF is reached through host/ alone (DpfPlugin.cpp, Editor.hpp, Window.cpp)
+    // the formats, and what is left of DPF, are reached through host/ alone
     const std::filesystem::path src = std::filesystem::path(PE_TESTS_DIR) / ".." / "src";
     int files = 0;
     for (const auto& e : std::filesystem::recursive_directory_iterator(src)) {
@@ -8250,11 +8250,10 @@ TEST(only_the_host_folder_knows_dpf)
         std::string text;
         CHECK(tool::readFile(e.path().string(), text));
         ++files;
-        for (const char* const word : { "#include \"Distrho", "#include <Distrho", "NAMESPACE_DISTRHO", "d_stderr", "d_stdout" }) {
-            const bool info = std::string(word) == "#include \"Distrho" && name == "PluginTarget.hpp"; // DistrhoPluginInfo.h
-            if (text.find(word) != std::string::npos && !info)
+        for (const char* const word : { "Distrho", "DISTRHO", "d_stderr", "d_stdout", "#include <clap", "#include <lv2", "#include \"host/clap", "#include \"host/lv2" }) {
+            if (text.find(word) != std::string::npos)
                 std::printf("  %s: %s\n", name.c_str(), word);
-            CHECK(text.find(word) == std::string::npos || info);
+            CHECK(text.find(word) == std::string::npos);
         }
     }
     CHECK(files > 50);

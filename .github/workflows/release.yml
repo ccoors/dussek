@@ -44,7 +44,7 @@ jobs:
     runs-on: ubuntu-24.04
     container: ubuntu:22.04   # glibc 2.35, so older systems run the build (its runner image ends in April 2027)
     steps:
-      - name: System packages (the bare image's, then DPF's)
+      - name: System packages (the bare image's, then the plugin's)
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
@@ -53,7 +53,7 @@ jobs:
             build-essential ca-certificates curl git python3 \
             cmake ninja-build pkg-config \
             libgl-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libdbus-1-dev \
-            libjack-jackd2-dev libasound2-dev libpulse-dev
+            libasound2-dev libpulse-dev
           # the checkout is the runner's user's, the steps are root's: git refuses it otherwise
           git config --system --add safe.directory '*'
       - uses: actions/checkout@v7

@@ -157,7 +157,7 @@ def llms_txt(v):
               f"- [Architecture]({GITHUB}/blob/main/docs/architecture.md): how the engine models strings, bars and the room",
               "", "## Optional", "",
               f"- [Credits]({SITE}credits.html): every instrument's license and the recordings it was measured from",
-              f"- [Source]({GITHUB}): Rust engine, C++ plugin (DPF), Python fitting", ""]
+              f"- [Source]({GITHUB}): Rust engine, C++ plugin, Python fitting", ""]
     return "\n".join(lines)
 
 
@@ -452,9 +452,9 @@ performances). {MAESTRO}</p>
 <p>The typefaces: Inter (the Inter Project Authors) and Source Serif 4 (as "Dussek Serif"), both under the SIL Open
 Font License 1.1, served from this site.</p>
 <h2>The software</h2>
-<p>Dussek and Weidinger are free software under the GNU Affero General Public License 3.0. They are built with DPF (the
-DISTRHO Plugin Framework) and what it builds in (pugl, NanoVG, the DejaVu Sans font, RtAudio, RtMidi, the LV2 and CLAP
-headers) and the engine's Rust crates: their licenses are in <a href="third-party-notices.txt">third-party-notices.txt</a>,
+<p>Dussek and Weidinger are free software under the GNU Affero General Public License 3.0. They are built with the drawing library
+of DPF (the DISTRHO Plugin Framework) and what it builds in (pugl, NanoVG, the DejaVu Sans font, libSOFD), RtAudio, RtMidi, the LV2 and CLAP
+headers, clap-wrapper, the VST3 SDK, Apple's AudioUnitSDK and the engine's Rust crates: their licenses are in <a href="third-party-notices.txt">third-party-notices.txt</a>,
 and every download carries its own copy, THIRD-PARTY-NOTICES.txt.</p>'''
     body = header("", "Credits") + f'<main class="doc credits"><h1>Credits</h1><p>Every instrument is measured from freely licensed recordings; each carries its license and the credits of what it was measured from.</p>{"".join(parts)}{site}</main>' + footer("")
     open(os.path.join(out, "credits.html"), "w", encoding="utf-8").write(

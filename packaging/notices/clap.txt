@@ -1,4 +1,4 @@
-The CLAP headers (in DPF: distrho/src/clap), MIT.
+The CLAP headers (plugin/third_party/clap), MIT.
 
 MIT License
 

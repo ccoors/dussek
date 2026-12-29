@@ -102,7 +102,7 @@ public:
             // anything in the setup (the sweep, the region) can throw: go on without diagnostics (the token stays 0)
             fRegion.reset();
             fValues[kDiagToken] = 0.0f;
-            std::fprintf(stderr, DISTRHO_PLUGIN_NAME ": diagnostics region unavailable (the strip and the sound are unaffected)\n");
+            std::fprintf(stderr, PE_PLUGIN_NAME ": diagnostics region unavailable (the strip and the sound are unaffected)\n");
         }
         fRequestRate = fHost.sampleRate();
         fRequest.fetch_add(1);
@@ -169,7 +169,7 @@ public:
     host::GroupDesc group(uint32_t index) const override
     {
         // one per Group (Params.hpp), in its order: a missing one left the group's symbol empty, which
-        // DPF's LV2 export asserted on and skipped (the Preparation group, added later)
+        // an LV2 export asserted on and skipped (the Preparation group, added later)
         static const char* const names[] = { "Instrument", "Microphones", "Tuning", "Noises & resonance",
             "Condition", "Defects", "Preparation", "Brass" };
         static const char* const symbols[] = { "group_instrument", "group_microphones", "group_tuning",
@@ -181,7 +181,7 @@ public:
     }
 
     // the programs: the shipped full presets (Presets.hpp), Default first (the JACK standalone loads
-    // program 0 at its start), so a host lists them in its own preset menu (DPF writes them into the LV2
+    // program 0 at its start), so a host lists them in its own preset menu (the build writes them into the LV2
     // bundle's presets.ttl at the build, every parameter and state)
     std::string programName(uint32_t index) const override
     {
@@ -190,9 +190,8 @@ public:
     }
     // every parameter at the preset's value, then its states (the instrument, the rest at their defaults);
     // the states take locks: an LV2 host restores a preset itself, VST3 and CLAP hosts call this off the
-    // audio thread in practice. On the audio thread it is a MIDI program change a wrapper caught (DPF's JACK standalone
-    // loads program N on channel 1's program change N, the toggle unread, the UI never told): ignored, the MIDI
-    // route reads the same message as the toggle says
+    // audio thread in practice. On the audio thread it is a MIDI program change a wrapper caught (DPF's standalone
+    // did, up to 0.6.0): ignored, the MIDI route reads the same message as the toggle says
     void loadProgram(uint32_t index) override
     {
         if (std::this_thread::get_id() == fAudioThread.load(std::memory_order_relaxed))
@@ -710,8 +709,8 @@ private:
         while (!fQuit) {
             pe_destroy(fHandoff.retired());
             if (!fActivated.load()) {
-                // nothing before the host activates: DPF's VST3 editor side is a second instance that
-                // never plays, and an engine there cost ~115 MB and every build again
+                // nothing before the host activates: a host's scan, or an instance kept but never
+                // played, an engine there cost ~115 MB and every build again
                 fWake.wait_for(lock, std::chrono::milliseconds(50));
                 continue;
             }
@@ -806,9 +805,9 @@ private:
             fBuilding.store(true, std::memory_order_relaxed);
             if (std::find(dirs.begin(), dirs.end(), std::string()) != dirs.end()) {
                 if (const std::string other = otherPluginOf(*sharedCatalog(resources), id, kKind); !other.empty())
-                    std::fprintf(stderr, DISTRHO_PLUGIN_NAME ": instrument '%s' is %s's: open it there\n", id.c_str(), other.c_str());
+                    std::fprintf(stderr, PE_PLUGIN_NAME ": instrument '%s' is %s's: open it there\n", id.c_str(), other.c_str());
                 else
-                    std::fprintf(stderr, DISTRHO_PLUGIN_NAME ": instrument '%s' not found (set DUSSEK_INSTRUMENTS)\n", id.c_str());
+                    std::fprintf(stderr, PE_PLUGIN_NAME ": instrument '%s' not found (set DUSSEK_INSTRUMENTS)\n", id.c_str());
             }
             else {
                 std::vector<const char*> ptrs;
@@ -816,7 +815,7 @@ private:
                     ptrs.push_back(d.c_str());
                 pe_cache_set_quick(cache, !refine); // a felt measured in seconds: first as last measured
                 if ((engine = pe_create_morph(ptrs.data(), weights.data(), (uint32_t)ptrs.size(), rate, &tuning, &felt, cache, err, sizeof(err))) == nullptr)
-                    std::fprintf(stderr, DISTRHO_PLUGIN_NAME ": %s\n", err);
+                    std::fprintf(stderr, PE_PLUGIN_NAME ": %s\n", err);
             }
             refineDue = engine != nullptr && pe_cache_provisional(cache);
             lock.lock();

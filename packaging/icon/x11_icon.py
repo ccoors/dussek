@@ -5,7 +5,7 @@
 
 writes the `_NET_WM_ICON` property's value as a C++ array: for each PNG its width, its height, then its pixels
 row by row as 0xAARRGGBB, one `unsigned long` each (X11's format 32). plugin/src/ui/PianoUI.cpp includes its
-plugin's for DPF's DGL_X11_WINDOW_ICON_NAME; DGL_X11_WINDOW_ICON_SIZE (plugin/CMakeLists.txt) is its length, the
+plugin's for the drawing library's DGL_X11_WINDOW_ICON_NAME; DGL_X11_WINDOW_ICON_SIZE (plugin/cmake/Dgl.cmake) is its length, the
 same for every plugin (the same sizes)."""
 import sys
 

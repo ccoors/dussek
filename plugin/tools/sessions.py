@@ -34,8 +34,8 @@ VST3_FIRST = 2084  # the first parameter's VST3 ID: DPF's own four and 2080 MIDI
 
 
 def uri(plugin: str) -> str:
-    text = (ROOT / f"plugin/src/plugins/{plugin}/DistrhoPluginInfo.h").read_text()
-    return re.search(r'DISTRHO_PLUGIN_URI\s+"([^"]+)"', text).group(1)
+    text = (ROOT / f"plugin/src/plugins/{plugin}/PluginInfo.h").read_text()
+    return re.search(r'PE_PLUGIN_URI\s+"([^"]+)"', text).group(1)
 
 
 def read_lock(text: str) -> list[dict]:

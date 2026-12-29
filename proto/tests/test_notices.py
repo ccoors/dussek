@@ -22,11 +22,12 @@ def load():
 
 
 needs_cargo = pytest.mark.skipif(shutil.which("cargo") is None, reason="no cargo: the crates come from cargo metadata")
-needs_dpf = pytest.mark.skipif(not os.path.exists(f"{P.REPO}/plugin/dpf/LICENSE"), reason="no DPF submodule (just dpf)")
+needs_submodules = pytest.mark.skipif(not os.path.exists(f"{P.REPO}/plugin/third_party/clap-wrapper/LICENSE"),
+                                      reason="no submodules (just submodules)")
 
 
 @needs_cargo
-@needs_dpf
+@needs_submodules
 def test_every_linked_crate_has_its_license_text(tmp_path):
     out = tmp_path / "notices.txt"
     subprocess.run([sys.executable, SCRIPT, "linux", str(out)], check=True)
@@ -44,7 +45,7 @@ def test_every_linked_crate_has_its_license_text(tmp_path):
 
 
 @needs_cargo
-@needs_dpf
+@needs_submodules
 def test_dpf_and_what_it_builds_in_are_named():
     text = load().notices("linux")
     for title in ("DPF, the DISTRHO Plugin Framework", "pugl", "NanoVG", "DejaVu Sans", "RtAudio", "RtMidi",

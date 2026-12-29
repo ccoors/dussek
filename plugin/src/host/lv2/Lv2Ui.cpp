@@ -26,7 +26,7 @@ public:
         , fResources(resourcesIn(bundle != nullptr ? bundle : ""))
         , fFloating(parent == 0)
     {
-        std::string title = DISTRHO_PLUGIN_NAME;
+        std::string title = PE_PLUGIN_NAME;
         uintptr_t transient = 0;
         for (const LV2_Options_Option* o = options; o != nullptr && o->key != 0; ++o) {
             readOption(*o);
@@ -165,8 +165,8 @@ LV2UI_Handle instantiate(const LV2UI_Descriptor*, const char* plugin, const char
 {
     const auto* const map = feature<const LV2_URID_Map>(features, LV2_URID__map);
     const auto* const options = feature<const LV2_Options_Option>(features, LV2_OPTIONS__options);
-    if (plugin == nullptr || std::strcmp(plugin, DISTRHO_PLUGIN_URI) != 0 || write == nullptr || map == nullptr || options == nullptr) {
-        std::fprintf(stderr, "%s's window: the host gives no %s\n", DISTRHO_PLUGIN_NAME, map == nullptr ? LV2_URID__map : options == nullptr ? LV2_OPTIONS__options : "plugin of ours");
+    if (plugin == nullptr || std::strcmp(plugin, PE_PLUGIN_URI) != 0 || write == nullptr || map == nullptr || options == nullptr) {
+        std::fprintf(stderr, "%s's window: the host gives no %s\n", PE_PLUGIN_NAME, map == nullptr ? LV2_URID__map : options == nullptr ? LV2_OPTIONS__options : "plugin of ours");
         return nullptr;
     }
     auto ui = std::make_unique<Lv2Ui>(bundle, write, controller, *map, options, feature<const LV2UI_Touch>(features, LV2_UI__touch),

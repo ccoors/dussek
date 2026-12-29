@@ -196,7 +196,7 @@ private:
 
 const clap_plugin_descriptor_t* descriptor()
 {
-    static const char* const features[] = { DISTRHO_PLUGIN_CLAP_FEATURES, nullptr };
+    static const char* const features[] = { PE_PLUGIN_CLAP_FEATURES, nullptr };
     static const std::string version = [] {
         const Version v = pluginVersion();
         return std::to_string(v.major) + "." + std::to_string(v.minor) + "." + std::to_string(v.patch);
@@ -397,7 +397,7 @@ clap_process_status ClapPlugin::process(const clap_process_t& p)
                     to[n] = buffers[b].data32 != nullptr ? buffers[b].data32[c] : nullptr;
         return n == want && std::all_of(to, to + want, [](auto* x) { return x != nullptr; });
     };
-    constexpr uint32_t kIn = DISTRHO_PLUGIN_NUM_INPUTS, kOut = DISTRHO_PLUGIN_NUM_OUTPUTS;
+    constexpr uint32_t kIn = PE_PLUGIN_NUM_INPUTS, kOut = PE_PLUGIN_NUM_OUTPUTS;
     const float* in[kIn + 1] = {};
     float* out[kOut] = {};
     if (!channels(p.audio_inputs, p.audio_inputs_count, in, kIn) || !channels(p.audio_outputs, p.audio_outputs_count, out, kOut))
@@ -819,15 +819,15 @@ const void* ClapPlugin::extension(const clap_plugin_t*, const char* id)
         [](P p, const clap_istream_t* s) { return self(p).load(*s); },
     };
     static const clap_plugin_audio_ports_t audio = {
-        [](P, bool in) { return in ? uint32_t(DISTRHO_PLUGIN_NUM_INPUTS != 0) : 1u; },
+        [](P, bool in) { return in ? uint32_t(PE_PLUGIN_NUM_INPUTS != 0) : 1u; },
         [](P, uint32_t i, bool in, clap_audio_port_info_t* info) {
-            constexpr bool pair = DISTRHO_PLUGIN_NUM_INPUTS == DISTRHO_PLUGIN_NUM_OUTPUTS;
-            if (i != 0 || (in && DISTRHO_PLUGIN_NUM_INPUTS == 0))
+            constexpr bool pair = PE_PLUGIN_NUM_INPUTS == PE_PLUGIN_NUM_OUTPUTS;
+            if (i != 0 || (in && PE_PLUGIN_NUM_INPUTS == 0))
                 return false;
             *info = {};
             copyText(info->name, in ? "Audio Input" : "Audio Output");
             info->flags = CLAP_AUDIO_PORT_IS_MAIN;
-            info->channel_count = in ? DISTRHO_PLUGIN_NUM_INPUTS : DISTRHO_PLUGIN_NUM_OUTPUTS;
+            info->channel_count = in ? PE_PLUGIN_NUM_INPUTS : PE_PLUGIN_NUM_OUTPUTS;
             info->port_type = CLAP_PORT_STEREO;
             info->in_place_pair = pair ? 0 : CLAP_INVALID_ID;
             return true;
@@ -872,7 +872,7 @@ const clap_plugin_factory_t kFactory = {
 // maker's, each four back to front. The wrapper swaps the first eight as COM writes a GUID, except on Windows.
 #define PE_TEXT_OF(x) #x
 #define PE_TEXT(x) PE_TEXT_OF(x)
-constexpr const char* kFour = PE_TEXT(DISTRHO_PLUGIN_UNIQUE_ID) PE_TEXT(DISTRHO_PLUGIN_BRAND_ID);
+constexpr const char* kFour = PE_TEXT(PE_PLUGIN_UNIQUE_ID) PE_TEXT(PE_PLUGIN_BRAND_ID);
 const uint8_t kClassId[16] = {
 #ifdef _WIN32
     ' ', 'F', 'P', 'D', 's', 'a', 'l', 'c',
@@ -882,7 +882,7 @@ const uint8_t kClassId[16] = {
     (uint8_t)kFour[3], (uint8_t)kFour[2], (uint8_t)kFour[1], (uint8_t)kFour[0],
     (uint8_t)kFour[7], (uint8_t)kFour[6], (uint8_t)kFour[5], (uint8_t)kFour[4]
 };
-const clap_plugin_info_as_vst3_t kVst3Class = { nullptr, &kClassId, DISTRHO_PLUGIN_VST3_CATEGORIES };
+const clap_plugin_info_as_vst3_t kVst3Class = { nullptr, &kClassId, PE_PLUGIN_VST3_CATEGORIES };
 const clap_plugin_factory_as_vst3_t kVst3Factory = { nullptr, nullptr, "",
     [](const clap_plugin_factory_as_vst3_t*, uint32_t) { return &kVst3Class; }, nullptr };
 #endif

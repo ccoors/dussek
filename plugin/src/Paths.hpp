@@ -52,7 +52,7 @@ std::vector<std::string> sandboxDataDirs(const std::function<const char*(const c
 std::vector<std::string> sandboxDataDirs();
 
 /// The standalone's executable, for Copy CLI's command line: `self` the running binary
-/// (DPF's getBinaryFilename) and whether it is the standalone; in a plugin, the standalone next to its
+/// (its own path) and whether it is the standalone; in a plugin, the standalone next to its
 /// bundle (links resolved: `just install` links the bundles to plugin/build/bin), up to four folders
 /// up (VST3's Contents/<arch>, a macOS bundle's Contents/MacOS), then in `installed` (the folders an
 /// installer puts it in: installedProgramDirs), then in the folders of `path` (the PATH variable;

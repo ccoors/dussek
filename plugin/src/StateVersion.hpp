@@ -1,7 +1,7 @@
 #pragma once
 // The plugin state's version (the `_state_version` key): a state saved by an older release is
 // migrated key by key as it is restored, a newer one read as far as it is understood
-// (docs/compatibility.md). DPF restores it before the others: LV2 in declared order (it is declared
+// (docs/compatibility.md). A format restores it before the others: LV2 in declared order (it is declared
 // first), VST3 and CLAP in key order (their std::map; the leading `_` sorts it first).
 #include <array>
 #include <cstdint>

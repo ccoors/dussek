@@ -1,6 +1,6 @@
 #pragma once
 // The two plugins built from these sources: Dussek (the keyboard instruments) and Weidinger (the
-// brass, later the winds). Each target's DistrhoPluginInfo.h (src/plugins/<name>/) defines
+// brass, later the winds). Each target's PluginInfo.h (src/plugins/<name>/) defines
 // PE_PLUGIN_KIND; the shared code (pe_common) takes the kind as a value.
 #include <cstdint>
 
@@ -12,13 +12,13 @@ enum class PluginKind : uint32_t { Keys = 0, Winds = 1 };
 struct Identity {
     const char* name;
     const char* description;
-    const char* uri;    // = DISTRHO_PLUGIN_URI (checked at compile time)
-    const char* clapId; // = DISTRHO_PLUGIN_CLAP_ID
+    const char* uri;    // = PE_PLUGIN_URI (checked at compile time)
+    const char* clapId; // = PE_PLUGIN_CLAP_ID
     const char* midiMapFile;     // in the user's data directory
     const char* presetFolder;    // in the user's data directory
     const char* presetExtension; // a user preset's file
     const char* executable;      // the standalone's
-    unsigned audioInputs;        // = DISTRHO_PLUGIN_NUM_INPUTS: the strings hear an input (Audio input), a bell none
+    unsigned audioInputs;        // = PE_PLUGIN_NUM_INPUTS: the strings hear an input (Audio input), a bell none
 };
 
 constexpr const char* kPluginBrand = "Christian Friedrich Coors";

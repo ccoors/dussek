@@ -8,7 +8,7 @@
 set(TP ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 set(CLAP_WRAPPER ${CMAKE_CURRENT_BINARY_DIR}/clap-wrapper)
 if(NOT EXISTS ${TP}/clap-wrapper/src/wrapasvst3.cpp OR NOT EXISTS ${TP}/vst3sdk/public.sdk/source/main/pluginfactory.cpp)
-  message(FATAL_ERROR "clap-wrapper or the VST3 SDK is missing: run `just dpf`")
+  message(FATAL_ERROR "clap-wrapper or the VST3 SDK is missing: run `just submodules`")
 endif()
 
 file(GLOB _patches CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/patches/clap-wrapper/*.patch)
@@ -78,31 +78,29 @@ function(pe_wrapper_common t)
   endif()
 endfunction()
 
-if(NOT "vst3" IN_LIST PE_DPF_FORMATS)
-  set(_v ${TP}/vst3sdk)
-  set(_p ${_v}/public.sdk/source)
-  file(GLOB _base ${_v}/base/source/*.cpp ${_v}/base/thread/source/*.cpp ${_p}/common/*.cpp ${_v}/pluginterfaces/base/*.cpp)
-  set(_vst ${_p}/vst)
-  add_library(pe_vst3_wrapper STATIC EXCLUDE_FROM_ALL ${_base} ${_p}/main/pluginfactory.cpp ${_p}/main/moduleinit.cpp
-    ${_vst}/vstinitiids.cpp ${_vst}/vstnoteexpressiontypes.cpp ${_vst}/vstsinglecomponenteffect.cpp ${_vst}/vstaudioeffect.cpp
-    ${_vst}/vstcomponent.cpp ${_vst}/vstcomponentbase.cpp ${_vst}/vstbus.cpp ${_vst}/vstparameters.cpp ${_vst}/utility/stringconvert.cpp
-    ${CLAP_WRAPPER}/src/wrapasvst3.cpp ${CLAP_WRAPPER}/src/wrapasvst3_entry.cpp
-    ${CLAP_WRAPPER}/src/detail/vst3/parameter.cpp ${CLAP_WRAPPER}/src/detail/vst3/plugview.cpp ${CLAP_WRAPPER}/src/detail/vst3/process.cpp
-    ${CLAP_WRAPPER}/src/detail/vst3/categories.cpp ${CLAP_WRAPPER}/src/detail/vst3/channelmap.cpp)
-  pe_wrapper_common(pe_vst3_wrapper)
-  target_compile_definitions(pe_vst3_wrapper PUBLIC RELEASE=1 CLAP_WRAPPER_BUILD_FOR_VST3=1 CLAP_SUPPORTS_ALL_NOTE_EXPRESSIONS=0)
-  target_include_directories(pe_vst3_wrapper SYSTEM PUBLIC ${_v} ${_v}/public.sdk ${_v}/pluginterfaces)
-  if(WIN32)
-    target_link_libraries(pe_vst3_wrapper PUBLIC ole32 shell32 uuid)
-  endif()
-  # a module's own: what the host calls (a static library's would not be linked in)
-  set(PE_VST3_ENTRY ${CLAP_WRAPPER}/src/wrapasvst3_export_entry.cpp ${_p}/main/${_sdk_main})
+set(_v ${TP}/vst3sdk)
+set(_p ${_v}/public.sdk/source)
+file(GLOB _base ${_v}/base/source/*.cpp ${_v}/base/thread/source/*.cpp ${_p}/common/*.cpp ${_v}/pluginterfaces/base/*.cpp)
+set(_vst ${_p}/vst)
+add_library(pe_vst3_wrapper STATIC EXCLUDE_FROM_ALL ${_base} ${_p}/main/pluginfactory.cpp ${_p}/main/moduleinit.cpp
+  ${_vst}/vstinitiids.cpp ${_vst}/vstnoteexpressiontypes.cpp ${_vst}/vstsinglecomponenteffect.cpp ${_vst}/vstaudioeffect.cpp
+  ${_vst}/vstcomponent.cpp ${_vst}/vstcomponentbase.cpp ${_vst}/vstbus.cpp ${_vst}/vstparameters.cpp ${_vst}/utility/stringconvert.cpp
+  ${CLAP_WRAPPER}/src/wrapasvst3.cpp ${CLAP_WRAPPER}/src/wrapasvst3_entry.cpp
+  ${CLAP_WRAPPER}/src/detail/vst3/parameter.cpp ${CLAP_WRAPPER}/src/detail/vst3/plugview.cpp ${CLAP_WRAPPER}/src/detail/vst3/process.cpp
+  ${CLAP_WRAPPER}/src/detail/vst3/categories.cpp ${CLAP_WRAPPER}/src/detail/vst3/channelmap.cpp)
+pe_wrapper_common(pe_vst3_wrapper)
+target_compile_definitions(pe_vst3_wrapper PUBLIC RELEASE=1 CLAP_WRAPPER_BUILD_FOR_VST3=1 CLAP_SUPPORTS_ALL_NOTE_EXPRESSIONS=0)
+target_include_directories(pe_vst3_wrapper SYSTEM PUBLIC ${_v} ${_v}/public.sdk ${_v}/pluginterfaces)
+if(WIN32)
+  target_link_libraries(pe_vst3_wrapper PUBLIC ole32 shell32 uuid)
 endif()
+# a module's own: what the host calls (a static library's would not be linked in)
+set(PE_VST3_ENTRY ${CLAP_WRAPPER}/src/wrapasvst3_export_entry.cpp ${_p}/main/${_sdk_main})
 
-if(APPLE AND NOT "au" IN_LIST PE_DPF_FORMATS)
+if(APPLE)
   set(_a ${TP}/AudioUnitSDK)
   if(NOT EXISTS ${_a}/src/AudioUnitSDK/AUBase.cpp)
-    message(FATAL_ERROR "Apple's AudioUnitSDK is missing: run `just dpf`")
+    message(FATAL_ERROR "Apple's AudioUnitSDK is missing: run `just submodules`")
   endif()
   # the wrapper's build helper writes the entry points here; ours are src/host/au/AuEntry.mm, one per plugin
   file(WRITE ${CLAP_WRAPPER}/generated/generated_entrypoints.hxx "#include \"detail/auv2/auv2_base_classes.h\"\n")

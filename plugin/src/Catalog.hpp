@@ -26,7 +26,7 @@ struct InstrumentEntry {
 /// whose an instrument is: Weidinger's the brass (an export's `brass` block), Dussek's every other
 bool ofKind(const InstrumentEntry& e, PluginKind k);
 /// the plugin the scan's messages name ("Weidinger: …"): each plugin's binary holds its own copy of this code
-/// (DPF hides the symbols), so the target sets it once (PianoPlugin, PianoUI, the standalone's CLI); Dussek by default
+/// (the symbols are hidden), so the target sets it once (PianoPlugin, PianoUI, the standalone's CLI); Dussek by default
 void setMessagesPlugin(PluginKind k);
 
 /// The instruments found, in menu order (hidden ones kept, for a session that names one): every kind's, each

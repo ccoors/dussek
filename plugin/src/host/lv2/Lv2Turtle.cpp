@@ -25,7 +25,7 @@ namespace {
 using namespace pe::host;
 using namespace pe::host::lv2;
 
-constexpr const char* kSelf = "<" DISTRHO_PLUGIN_URI;
+constexpr const char* kSelf = "<" PE_PLUGIN_URI;
 
 /// asked, never played
 struct Asking : Host {
@@ -146,7 +146,7 @@ std::string port(const Plugin& plugin, uint32_t index)
     if (!p.automatable && !p.output)
         t += property("<" LV2_PORT_PROPS__expensive "> ,\n                         <" PE_LV2_NOT_AUTOMATABLE ">");
     if (p.group >= 0)
-        t += "        pg:group <" DISTRHO_PLUGIN_URI "#portGroup_" + plugin.group((uint32_t)p.group).symbol + "> ;\n";
+        t += "        pg:group <" PE_PLUGIN_URI "#portGroup_" + plugin.group((uint32_t)p.group).symbol + "> ;\n";
     return t;
 }
 
@@ -199,7 +199,7 @@ std::string description(const Plugin& p)
 #endif
                     "@prefix unit:  <http://lv2plug.in/ns/extensions/units#> .\n\n";
     t += "<" PE_LV2_PATH_STATE ">\n    a lv2:Parameter ;\n    rdfs:label \"\" ;\n    rdfs:range atom:Path .\n\n";
-    t += std::string(kSelf) + ">\n    a " DISTRHO_PLUGIN_LV2_CATEGORY ", lv2:Plugin, doap:Project ;\n\n";
+    t += std::string(kSelf) + ">\n    a " PE_PLUGIN_LV2_CATEGORY ", lv2:Plugin, doap:Project ;\n\n";
     t += list("lv2:extensionData", { "opts:interface", "<" LV2_STATE__interface ">", "<" LV2_WORKER__interface ">", "<" PE_LV2_PROGRAMS ">" }, " ;\n\n");
     t += list("lv2:optionalFeature", { "<" LV2_CORE__hardRTCapable ">", "<" LV2_BUF_SIZE__boundedBlockLength ">", "<" LV2_STATE__mapPath ">",
                                          "<" LV2_STATE__freePath ">", "<" PE_LV2_CHANGE_REQUEST ">" }, " ;\n\n");
@@ -209,7 +209,7 @@ std::string description(const Plugin& p)
 #ifdef PE_LV2_UI
     t += "    ui:ui <" PE_LV2_UI_URI "> ;\n\n";
 #endif
-    t += audio(true, kAudioIn, DISTRHO_PLUGIN_NUM_INPUTS) + audio(false, kAudioOut, DISTRHO_PLUGIN_NUM_OUTPUTS) + events(true) + events(false);
+    t += audio(true, kAudioIn, PE_PLUGIN_NUM_INPUTS) + audio(false, kAudioOut, PE_PLUGIN_NUM_OUTPUTS) + events(true) + events(false);
     t += ports({ "        a lv2:OutputPort, lv2:ControlPort ;\n        lv2:index " + std::to_string(kLatency)
         + " ;\n        lv2:name \"Latency\" ;\n        lv2:symbol \"lv2_latency\" ;\n        lv2:designation lv2:latency ;\n"
           "        lv2:portProperty lv2:reportsLatency, lv2:integer, <" LV2_PORT_PROPS__notOnGUI "> ;\n" });
@@ -220,8 +220,8 @@ std::string description(const Plugin& p)
 
     const pe::Version v = pe::pluginVersion();
     t += "    rdfs:comment " + quoted(pe::identity(pe::kKind).description) + " ;\n\n";
-    t += "    mod:brand " + quoted(pe::kPluginBrand) + " ;\n    mod:label " + quoted(DISTRHO_PLUGIN_NAME) + " ;\n\n";
-    t += "    doap:name " + quoted(DISTRHO_PLUGIN_NAME) + " ;\n    doap:license <http://spdx.org/licenses/AGPL-3.0-or-later.html> ;\n\n";
+    t += "    mod:brand " + quoted(pe::kPluginBrand) + " ;\n    mod:label " + quoted(PE_PLUGIN_NAME) + " ;\n\n";
+    t += "    doap:name " + quoted(PE_PLUGIN_NAME) + " ;\n    doap:license <http://spdx.org/licenses/AGPL-3.0-or-later.html> ;\n\n";
     t += "    doap:maintainer [\n        foaf:name " + quoted(pe::kPluginBrand) + " ;\n        foaf:homepage <" + pe::kProjectUrl + "> ;\n    ] ;\n\n";
     // LV2 knows no major version, and reads a minor of 0 or an odd one as unstable
     t += "    lv2:microVersion " + std::to_string(v.patch) + " ;\n    lv2:minorVersion " + std::to_string(v.minor + (v.major > 0 ? 2 : 0)) + " .\n";
@@ -231,7 +231,7 @@ std::string description(const Plugin& p)
             if (const ParamDesc d = p.param(k); d.group == (int)i)
                 (d.output ? out : in) = true;
         const GroupDesc g = p.group(i);
-        t += "\n<" DISTRHO_PLUGIN_URI "#portGroup_" + g.symbol + ">\n    a pg:" + (in == out ? "Group" : in ? "InputGroup" : "OutputGroup") + " ;\n    lv2:name " + quoted(g.name)
+        t += "\n<" PE_PLUGIN_URI "#portGroup_" + g.symbol + ">\n    a pg:" + (in == out ? "Group" : in ? "InputGroup" : "OutputGroup") + " ;\n    lv2:name " + quoted(g.name)
             + " ;\n    lv2:symbol \"" + g.symbol + "\" .\n";
     }
     return t;

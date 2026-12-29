@@ -5525,3 +5525,26 @@ block size changes under a lock the audio thread only tries: that block is silen
 block size. The Windows program was built with MinGW with an engine that is only a stand-in, and tried under Wine: window, WASAPI, DirectSound,
 another buffer size. Not checked: macOS, real Windows, ASIO, a real keyboard. The AudioUnit's window had lost the room at its lower edge
 for a host's resize corner in step 286; it has it again, not checked on a Mac either.
+
+<a id="step-288"></a>
+### 288. DPF's plugin side is gone
+
+The last stage of issue 16 before the window itself: the build has no DPF submodule any more. What the window still draws with, DPF's DGL (pugl,
+NanoVG, the file dialog), is in `plugin/third_party/dgl`, 96 files, RtAudio and RtMidi beside it, each byte for byte as in the
+commit we were pinned to (4238e1c7, 2025-10-23; pugl at 5e2621d7). `plugin/cmake/Dgl.cmake` builds it, once per plugin under a namespace of its
+own. Left out: Cairo, Vulkan, Haiku, WebAssembly and web views; DPF's CMake had built the last in by a slip, 55 KB of each file with a window.
+
+**What went.** `DpfPlugin.cpp`, the UI's second base class (`PE_OWN_EDITOR`), the comparison builds (`PE_DPF_FORMATS`: the comparison is now
+with a release's files), the macros only DPF read. `DistrhoPluginInfo.h` is `PluginInfo.h`, its macros `PE_PLUGIN_…` and `PE_UI_…`;
+`just dpf` is `just submodules`. What a project keeps still carries DPF's names (`urn:distrho:`, `__dpf_…`, the VST3 class ID): sessions
+hang on them. On macOS a CLAP's and a VST3's bundle are `de.ccoors.<name>.<format>`, no longer `studio.kx.distrho.<name>`.
+
+**Checked** against step 287's build: the samples of the CLAP, VST3, LV2 and standalone to the bit, the LV2's turtle files, the VST3's IDs,
+the exported symbols, every window's pixels, the folder dialog; both plugins. The LV2's sound half no longer links X11 and D-Bus. The build
+without a window, all formats on Ubuntu 22.04 (without JACK's headers, which CI no longer installs) and with MinGW (the engine a stand-in in both),
+the Windows program under Wine. Not checked: macOS, where nothing since step 286 was built; the copy's includes and the frameworks were gone through by hand.
+
+**A crash found on the way**, there since step 286: on Linux a VST3 host kept a timer of ours that was freed, from the second opening of the
+window on. clap-wrapper registers a timer that has ended once more when a window comes back, then frees its handler for the next one. The new handler
+mostly lands on the same address, so it was seen as one crash in some ten runs on a busy machine. The wrapper's mend 04 covers it; `vst3host` tells of a
+timer registered at 0 ms, and `check.py` fails on it. All session checks and the unit tests ran under AddressSanitizer after: no other memory error.

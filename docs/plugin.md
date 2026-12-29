@@ -2,7 +2,7 @@
 
 A C++ plugin around the engine's C interface, as LV2, CLAP, VST3 and a JACK standalone, on
 macOS also an AudioUnit (AUv2, for Logic Pro and GarageBand). The formats and the standalone are our own, the VST3 and the
-AudioUnit made from the CLAP; the window is drawn with DPF's library. LV2 and the standalone are the main
+AudioUnit made from the CLAP; the window is drawn with the drawing library of DPF. LV2 and the standalone are the main
 targets; all four are tested on Linux, Windows and macOS, the AudioUnit on macOS too. The macOS build is
 universal (Apple silicon and Intel): CI runs its UI tests on both chips (Intel under Rosetta) and
 the AudioUnits through Apple's `auval`. The brass are
@@ -818,7 +818,7 @@ The last tab says what plays:
 - **The plugin**: its name and version, the commit it was built from (`git describe --always
   --dirty` at build time, "unknown" when built from a source tarball) and its license
   (AGPL-3.0-or-later, `LICENSE`).
-- **The project's link**, with **Copy link** (the plugin opens no browser: DPF has no portable way
+- **The project's link**, with **Copy link** (the plugin opens no browser: there is no portable way
   to, so the link goes to the clipboard).
 - **The instrument**: its name, its folder and its `LICENSE.md` (every export carries one; an
   instrument opened from a folder elsewhere has it in that folder). The Markdown shows as plain
@@ -834,6 +834,6 @@ to load (`--settle`) give the same file. `austate.cpp` (macOS) loads and saves
 an installed AudioUnit's session and chooses its factory presets. `claphost --describe` lists all a host can ask of the CLAP, `--hostile` treats it as a
 careless host would, and `--window` (X11) opens, clicks, resizes and closes its window; `lv2host.cpp` does the last two to the LV2,
 `vst3host` to the VST3 (`--beside` runs two plugins in one process, `--no-input` leaves the input bus out).
-`-DPE_DPF_FORMATS="clap;lv2;vst3;au;standalone"` builds DPF's in place of ours, to compare them. A cross build leaves them out (`-DPE_TEST_HOSTS=OFF`). The
+A cross build leaves the hosts out (`-DPE_TEST_HOSTS=OFF`). The
 plugin matches the engine's own render bit for bit, up to float32 FFT rounding when the pre-roll
 shifts the block grid.

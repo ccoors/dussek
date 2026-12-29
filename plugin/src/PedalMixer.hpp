@@ -1,7 +1,7 @@
 // The sustain pedal as the engine hears it: MIDI CC64, the UI's pedal lever (a hidden
 // parameter) and the sustain latch (a setting: fully down while on) combine as the deepest; the
 // engine is told only when the result changes.
-// Pure (no DPF, no engine), so the whole state machine is tested in ui_tests. The plugin calls
+// Pure (no plugin format, no engine), so the whole state machine is tested in ui_tests. The plugin calls
 // pe_pedal_depth only for a returned Call.
 //
 // The stale-value rule (F4): a non-zero UI pedal value without a drag in progress is stale (a host

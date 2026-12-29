@@ -1,4 +1,3 @@
-// Compiled into the formats of our own, never into DPF's (Editor.hpp picks the base by PE_OWN_EDITOR).
 #include "host/Window.hpp"
 #include "host/Editor.hpp"
 #include "Paths.hpp"
@@ -28,7 +27,7 @@ public:
         : Application(false, kTypeClassic)
 #endif
     {
-        setClassName(DISTRHO_PLUGIN_BRAND "-" DISTRHO_PLUGIN_NAME);
+        setClassName(PE_PLUGIN_BRAND "-" PE_PLUGIN_NAME);
     }
     /// one round: the system's events and what waits for them. On macOS and Windows the host's loop has handed
     /// the events out already (taking them here too would run its loop inside our timer)
@@ -51,7 +50,7 @@ using EditorApplication = DISTRHO_NAMESPACE::PluginApplication;
 class EditorWindow final : public DGL_NAMESPACE::Window {
 public:
     EditorWindow(EditorApplication& app, uintptr_t parent, WindowSize s, double scale)
-        : Window(app, parent, s.width, s.height, scale, DISTRHO_UI_USER_RESIZABLE)
+        : Window(app, parent, s.width, s.height, scale, PE_UI_USER_RESIZABLE)
     {
     }
     EditorBase* editor = nullptr;
@@ -85,7 +84,7 @@ EditorBase::EditorBase()
     , fOwner(*gOwner)
     , fResources(gOwner->resources())
 {
-    Widget::setSize(DISTRHO_UI_DEFAULT_WIDTH, DISTRHO_UI_DEFAULT_HEIGHT); // until the window tells its own
+    Widget::setSize(PE_UI_DEFAULT_WIDTH, PE_UI_DEFAULT_HEIGHT); // until the window tells its own
 }
 
 void EditorBase::editParameter(uint32_t index, bool started) { fOwner.editParameter(index, started); }
@@ -232,7 +231,7 @@ private:
     bool fTimer = false, fRunning = false;
 };
 
-WindowSize Window::defaultSize() { return { DISTRHO_UI_DEFAULT_WIDTH, DISTRHO_UI_DEFAULT_HEIGHT }; }
+WindowSize Window::defaultSize() { return { PE_UI_DEFAULT_WIDTH, PE_UI_DEFAULT_HEIGHT }; }
 
 std::unique_ptr<Window> Window::open(WindowOwner& owner, uintptr_t parent, double scale)
 {

@@ -55,5 +55,5 @@ def test_the_code_names_one_license():
     assert open(f"{P.REPO}/LICENSE").read().split()[:4] == ["GNU", "AFFERO", "GENERAL", "PUBLIC"]
     for path in ("engine/Cargo.toml", "editor/Cargo.toml"):
         assert 'license = "AGPL-3.0-or-later"' in open(f"{P.REPO}/{path}").read(), path
-    plugin = open(f"{P.REPO}/plugin/src/host/DpfPlugin.cpp").read()
-    assert re.search(r'getLicense\(\) const override \{ return "AGPL-3\.0-or-later"; \}', plugin)
+    for path in ("plugin/src/host/lv2/Lv2Turtle.cpp", "plugin/src/host/au/Info.plist.in"):
+        assert "AGPL-3.0-or-later" in open(f"{P.REPO}/{path}").read(), path

@@ -1,6 +1,6 @@
 #pragma once
-// The plugin's window in a host's (or on its own: floating, or the standalone's) without DPF's plugin side: DPF's drawing library
-// (DGL) and PianoUI on it. A plugin format opens one and is its WindowOwner. Main thread; sizes in pixels.
+// The plugin's window in a host's (or on its own: floating, or the standalone's): PianoUI on the
+// drawing library (DGL, third_party/dgl). A plugin format opens one and is its WindowOwner. Main thread; sizes in pixels.
 #include <cstdint>
 #include <memory>
 #include <string>

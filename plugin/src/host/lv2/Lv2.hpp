@@ -20,15 +20,15 @@ namespace pe::host::lv2 {
 
 // ---- the ports, in order
 constexpr uint32_t kAudioIn = 0;
-constexpr uint32_t kAudioOut = kAudioIn + DISTRHO_PLUGIN_NUM_INPUTS;
-constexpr uint32_t kEventsIn = kAudioOut + DISTRHO_PLUGIN_NUM_OUTPUTS;
+constexpr uint32_t kAudioOut = kAudioIn + PE_PLUGIN_NUM_INPUTS;
+constexpr uint32_t kEventsIn = kAudioOut + PE_PLUGIN_NUM_OUTPUTS;
 constexpr uint32_t kEventsOut = kEventsIn + 1;
 constexpr uint32_t kLatency = kEventsOut + 1;
 constexpr uint32_t kParams = kLatency + 1; // the first parameter's
 constexpr uint32_t kEventRoom = 2048;      // the event ports' least size
 
 // ---- URIs
-#define PE_LV2_UI_URI DISTRHO_PLUGIN_URI "#DPF_UI"
+#define PE_LV2_UI_URI PE_PLUGIN_URI "#DPF_UI"
 #define PE_LV2_PROGRAMS "http://kxstudio.sf.net/ns/lv2ext/programs#Interface"
 #define PE_LV2_UI_PROGRAMS "http://kxstudio.sf.net/ns/lv2ext/programs#UIInterface"
 #define PE_LV2_CHANGE_REQUEST "http://kx.studio/ns/lv2ext/control-input-port-change-request"
@@ -38,10 +38,10 @@ constexpr uint32_t kEventRoom = 2048;      // the event ports' least size
 /// a state's property in a session. A path is a parameter of the plugin's own, which a host can show and set
 /// (patch:writable); the window's side knows no StateDesc, hence the name here (the turtle writer checks it)
 constexpr const char* kPathState = "scale_file";
-#define PE_LV2_PATH_STATE DISTRHO_PLUGIN_URI "#scale_file"
+#define PE_LV2_PATH_STATE PE_PLUGIN_URI "#scale_file"
 inline std::string stateUri(const StateDesc& s)
 {
-    return (s.path ? DISTRHO_PLUGIN_URI "#" : "urn:distrho:") + s.key;
+    return (s.path ? PE_PLUGIN_URI "#" : "urn:distrho:") + s.key;
 }
 
 // ---- the messages between the window and the sound side: an atom of this type, the key and the value, each with

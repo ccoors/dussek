@@ -4,8 +4,8 @@ license text (the licenses ask for their notice beside every copy of a binary).
 
     python3 packaging/notices.py <linux|macos|windows|all> <out.txt>
 
-From the sources themselves: DPF's parts from the submodule (plugin/dpf), clap-wrapper's and what it stands on
-from theirs (plugin/third_party), the engine's Rust crates from
+From the sources themselves: all under plugin/third_party, the drawing library's parts (dgl, from DPF), RtAudio's and
+RtMidi's, clap-wrapper's and what it stands on; the engine's Rust crates from
 `cargo metadata` (the normal dependencies for the platform's targets) and each crate's own license files
 in cargo's registry, the CLAP headers' and Rust's standard library's from packaging/notices/ (no file of
 their own in the tree), Windows' winpthreads from MSYS2. A crate without a license file is an error (unless
@@ -21,8 +21,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DPF = ROOT / "plugin" / "dpf"
 TP = ROOT / "plugin" / "third_party"
+DPF = TP / "dgl"  # the part of DPF we build in
 HERE = ROOT / "packaging" / "notices"
 
 # the Rust targets each platform's binaries are built for (macOS: universal)
@@ -65,15 +65,15 @@ def dpf_parts(platform: str) -> list[tuple[str, str]]:
     """(title, text) of DPF and what it builds in."""
     parts = [
         ("DPF, the DISTRHO Plugin Framework (the windows, and what the standalones' own audio began as)", (DPF / "LICENSE").read_text()),
-        ("pugl, windows and events (in DPF: dgl/src/pugl-upstream)",
+        ("pugl, windows and events (from DPF: dgl/src/pugl-upstream)",
          (DPF / "dgl/src/pugl-upstream/COPYING").read_text()),
-        ("NanoVG, drawing (in DPF: dgl/src/nanovg)", (DPF / "dgl/src/nanovg/LICENSE.txt").read_text()),
-        ("fontstash, text (in DPF: dgl/src/nanovg)", leading_comment(DPF / "dgl/src/nanovg/fontstash.h")),
-        ("stb_truetype and stb_image (in DPF: dgl/src/nanovg)", stb_license(DPF / "dgl/src/nanovg/stb_truetype.h")),
-        ("DejaVu Sans, the interface's font (in DPF: dgl/src/resources)",
+        ("NanoVG, drawing (from DPF: dgl/src/nanovg)", (DPF / "dgl/src/nanovg/LICENSE.txt").read_text()),
+        ("fontstash, text (from DPF: dgl/src/nanovg)", leading_comment(DPF / "dgl/src/nanovg/fontstash.h")),
+        ("stb_truetype and stb_image (from DPF: dgl/src/nanovg)", stb_license(DPF / "dgl/src/nanovg/stb_truetype.h")),
+        ("DejaVu Sans, the interface's font (from DPF: dgl/src/resources)",
          (DPF / "dgl/src/resources/LICENSE-DejaVuSans.ttf.txt").read_text()),
-        ("RtAudio (the standalones)", (DPF / "distrho/src/jackbridge/rtaudio/LICENSE").read_text()),
-        ("RtMidi (the standalones)", (DPF / "distrho/src/jackbridge/rtmidi/LICENSE").read_text()),
+        ("RtAudio (the standalones)", (TP / "rtaudio/LICENSE").read_text()),
+        ("RtMidi (the standalones)", (TP / "rtmidi/LICENSE").read_text()),
         ("The LV2 headers (the LV2 plugins)", (HERE / "lv2.txt").read_text()),
         ("The CLAP headers (the CLAP and VST3 plugins, the AudioUnits)", (HERE / "clap.txt").read_text()),
         ("clap-wrapper (the VST3 plugins, the AudioUnits)", (TP / "clap-wrapper/LICENSE").read_text()),
@@ -84,7 +84,7 @@ def dpf_parts(platform: str) -> list[tuple[str, str]]:
     if platform in ("macos", "all"):
         parts.append(("Apple's AudioUnitSDK (the AudioUnits)", (TP / "AudioUnitSDK/LICENSE.txt").read_text()))
     if platform in ("linux", "all"):
-        parts.append(("libSOFD, the file dialog on Linux (in DPF: distrho/extra/sofd)",
+        parts.append(("libSOFD, the file dialog on Linux (from DPF: distrho/extra/sofd)",
                       leading_comment(DPF / "distrho/extra/sofd/libsofd.c")))
     return parts
 

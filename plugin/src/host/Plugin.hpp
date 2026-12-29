@@ -1,6 +1,6 @@
 #pragma once
 // The plugin's DSP side as a plugin format sees it, and what it asks of the format's host. PianoPlugin.cpp
-// implements Plugin; each format holds one and is its Host (DpfPlugin.cpp: DPF's formats).
+// implements Plugin; each format holds one and is its Host.
 #include <cstdint>
 #include <memory>
 #include <string>

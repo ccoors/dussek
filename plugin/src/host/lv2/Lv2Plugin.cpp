@@ -238,10 +238,10 @@ void Lv2Plugin::run(uint32_t frames)
         }
 
     if (frames != 0 && std::all_of(fAudio.begin(), fAudio.end(), [](const float* b) { return b != nullptr; })) {
-        const float* in[DISTRHO_PLUGIN_NUM_INPUTS + 1] = {};
-        std::copy_n(fAudio.begin() + kAudioIn, DISTRHO_PLUGIN_NUM_INPUTS, in);
+        const float* in[PE_PLUGIN_NUM_INPUTS + 1] = {};
+        std::copy_n(fAudio.begin() + kAudioIn, PE_PLUGIN_NUM_INPUTS, in);
         fRunning = true;
-        fPlugin->run(DISTRHO_PLUGIN_NUM_INPUTS != 0 ? in : nullptr, fAudio.data() + kAudioOut, frames, fEvents.data(), fEventCount);
+        fPlugin->run(PE_PLUGIN_NUM_INPUTS != 0 ? in : nullptr, fAudio.data() + kAudioOut, frames, fEvents.data(), fEventCount);
         fRunning = false;
     }
 
@@ -448,7 +448,7 @@ LV2_Handle instantiate(const LV2_Descriptor*, double rate, const char* bundle, c
     const auto* const options = feature<const LV2_Options_Option>(features, LV2_OPTIONS__options);
     const auto* const worker = feature<const LV2_Worker_Schedule>(features, LV2_WORKER__schedule);
     if (map == nullptr || options == nullptr || worker == nullptr) {
-        std::fprintf(stderr, "%s: the host has no %s\n", DISTRHO_PLUGIN_NAME, map == nullptr ? LV2_URID__map : options == nullptr ? LV2_OPTIONS__options : LV2_WORKER__schedule);
+        std::fprintf(stderr, "%s: the host has no %s\n", PE_PLUGIN_NAME, map == nullptr ? LV2_URID__map : options == nullptr ? LV2_OPTIONS__options : LV2_WORKER__schedule);
         return nullptr;
     }
     return new Lv2Plugin(rate, bundle, *map, *worker, options, feature<const ChangeRequest>(features, PE_LV2_CHANGE_REQUEST));
@@ -488,7 +488,7 @@ const void* extensionData(const char* uri)
 LV2_SYMBOL_EXPORT const LV2_Descriptor* lv2_descriptor(uint32_t index)
 {
     using namespace pe::host::lv2;
-    static const LV2_Descriptor d = { DISTRHO_PLUGIN_URI, instantiate, [](LV2_Handle h, uint32_t port, void* to) { self(h).connect(port, to); },
+    static const LV2_Descriptor d = { PE_PLUGIN_URI, instantiate, [](LV2_Handle h, uint32_t port, void* to) { self(h).connect(port, to); },
         [](LV2_Handle h) { self(h).activate(); }, [](LV2_Handle h, uint32_t frames) { self(h).run(frames); }, [](LV2_Handle) {},
         [](LV2_Handle h) { delete &self(h); }, extensionData };
     return index == 0 ? &d : nullptr;
