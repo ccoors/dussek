@@ -28,12 +28,12 @@ plugin: dpf
 editor:
     cargo build --release --manifest-path editor/Cargo.toml
 
-# DPF (DISTRHO Plugin Framework, ISC license; a submodule) at the commit this repository pins (a no-op when it is there)
+# DPF (DISTRHO Plugin Framework, ISC license) and the CLAP headers (MIT), submodules at the commits this repository pins (a no-op when they are there)
 [group('build')]
 dpf:
-    git submodule update --init --recursive plugin/dpf
+    git submodule update --init --recursive plugin/dpf plugin/third_party/clap
 
-# What only the plugin's test hosts need, submodules too: the CLAP headers and parts of the VST3 SDK (MIT)
+# What only the plugin's test hosts need, submodules too: parts of the VST3 SDK (MIT)
 [group('build')]
 test-hosts:
     git submodule update --init plugin/third_party

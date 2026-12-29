@@ -5,6 +5,9 @@
 // An event's target is a parameter's ID. The instrument loads in a worker of the plugin's: four single
 // blocks over --settle seconds (4) let it build and arrive in one of the four (the engine's noises count
 // from there: another --settle, or a much slower machine, can give another file), then 0.5 s of silence; the events' times count from its end.
+// --window <prefix>: opens the plugin's window (X11), clicks, resizes, hides, closes and opens it again; what it
+//   saw goes to stdout, pictures to <prefix>-*.ppm. --click x,y: where (a control's place in the window).
+// --describe f: all a host can ask without playing. --hostile session: what a careless host may do.
 // --twice: a second instance with that session plays the same events beside the first, unheard.
 #include "hostcommon.hpp"
 #include <clap/clap.h>
@@ -19,6 +22,11 @@
 #include <windows.h>
 #else
 #include <dlfcn.h>
+#endif
+#ifdef PE_HOST_X11
+#include <X11/Xlib.h>
+#include <X11/Xutil.h>
+#include <map>
 #endif
 
 using namespace pe::tool;
@@ -151,6 +159,475 @@ struct Instance {
     }
 };
 
+/// all a host can ask of the plugin without playing it, one line each: two builds of it compare by this
+std::string describe(const Instance& one)
+{
+    std::ostringstream t;
+    t.imbue(std::locale::classic());
+    const clap_plugin_descriptor_t& d = *one.p->desc;
+    t << "plugin\t" << d.id << '\t' << d.name << '\t' << d.vendor << '\t' << d.description;
+    for (const char* const* f = d.features; *f != nullptr; ++f)
+        t << '\t' << *f;
+    t << '\n';
+    for (const char* e : { CLAP_EXT_PARAMS, CLAP_EXT_STATE, CLAP_EXT_AUDIO_PORTS, CLAP_EXT_NOTE_PORTS, CLAP_EXT_LATENCY, CLAP_EXT_GUI })
+        t << "extension\t" << e << '\t' << (one.p->get_extension(one.p, e) != nullptr) << '\n';
+    const auto* const audio = one.ext<clap_plugin_audio_ports_t>(CLAP_EXT_AUDIO_PORTS);
+    for (const bool in : { true, false })
+        for (uint32_t i = 0; i < audio->count(one.p, in); ++i) {
+            clap_audio_port_info_t a {};
+            if (!audio->get(one.p, i, in, &a))
+                fail("no audio port " + std::to_string(i));
+            t << (in ? "input\t" : "output\t") << a.id << '\t' << a.name << '\t' << a.flags << '\t' << a.channel_count << '\t'
+              << (a.port_type != nullptr ? a.port_type : "-") << '\t' << a.in_place_pair << '\n';
+        }
+    const auto* const notes = one.ext<clap_plugin_note_ports_t>(CLAP_EXT_NOTE_PORTS);
+    for (const bool in : { true, false })
+        for (uint32_t i = 0; i < notes->count(one.p, in); ++i) {
+            clap_note_port_info_t n {};
+            if (!notes->get(one.p, i, in, &n))
+                fail("no note port " + std::to_string(i));
+            t << (in ? "notes in\t" : "notes out\t") << n.id << '\t' << n.name << '\t' << n.supported_dialects << '\t' << n.preferred_dialect << '\n';
+        }
+    const auto* const params = one.ext<clap_plugin_params_t>(CLAP_EXT_PARAMS);
+    for (uint32_t i = 0; i < params->count(one.p); ++i) {
+        clap_param_info_t info {};
+        if (!params->get_info(one.p, i, &info))
+            fail("no parameter " + std::to_string(i));
+        double now = 0;
+        t << "param\t" << info.id << '\t' << info.name << '\t' << info.module << '\t' << info.flags << '\t' << params->get_value(one.p, info.id, &now) << '\t' << now;
+        for (const double v : { info.min_value, info.default_value, info.min_value + 0.4 * (info.max_value - info.min_value), info.max_value }) {
+            char text[256] = "";
+            double back = 0;
+            params->value_to_text(one.p, info.id, v, text, sizeof(text));
+            params->text_to_value(one.p, info.id, text, &back);
+            t << '\t' << text << '=' << back;
+        }
+        t << '\n';
+    }
+    if (const auto* const gui = (const clap_plugin_gui_t*)one.p->get_extension(one.p, CLAP_EXT_GUI)) {
+        const char* api = "";
+        bool floating = true;
+        gui->get_preferred_api(one.p, &api, &floating);
+        t << "gui\t" << api << '\t' << floating << '\t' << gui->is_api_supported(one.p, api, false) << gui->is_api_supported(one.p, "nothing", false) << '\n';
+    }
+    return t.str();
+}
+
+/// what a careless host may do: the plugin must refuse or ignore it, and still play and save afterwards
+void hostile(const clap_plugin_factory_t* factory, const char* id, const std::string& session)
+{
+    const clap_host_t bare = { CLAP_VERSION, nullptr, "bare", "", "", "1", [](const clap_host_t*, const char*) -> const void* { return nullptr; },
+        [](const clap_host_t*) {}, [](const clap_host_t*) {}, [](const clap_host_t*) {} };
+    if (factory->create_plugin(factory, &bare, "no.such.plugin") != nullptr)
+        fail("a plugin for an unknown id");
+    const clap_plugin_t* const never = factory->create_plugin(factory, &bare, id); // destroyed before its init
+    never->destroy(never);
+    const clap_plugin_t* const p = factory->create_plugin(factory, &bare, id); // a host without extensions
+    if (!p->init(p))
+        fail("no plugin in a host without extensions");
+    const auto* const state = (const clap_plugin_state_t*)p->get_extension(p, CLAP_EXT_STATE);
+    const auto* const params = (const clap_plugin_params_t*)p->get_extension(p, CLAP_EXT_PARAMS);
+    if (p->get_extension(p, "no.such.extension") != nullptr)
+        fail("an unknown extension");
+
+    struct Reader { std::string bytes; size_t at, step; };
+    const auto load = [&](const std::string& bytes, size_t step) {
+        Reader r { bytes, 0, step };
+        const clap_istream_t s = { &r, [](const clap_istream_t* s, void* to, uint64_t n) -> int64_t {
+            Reader& r = *(Reader*)s->ctx;
+            const size_t k = std::min({ (size_t)n, r.step, r.bytes.size() - r.at });
+            std::memcpy(to, r.bytes.data() + r.at, k);
+            r.at += k;
+            return (int64_t)k;
+        } };
+        return state->load(p, &s);
+    };
+    struct Writer { std::string bytes; size_t step; };
+    const auto save = [&](size_t step) {
+        Writer w { {}, step };
+        const clap_ostream_t s = { &w, [](const clap_ostream_t* s, const void* from, uint64_t n) -> int64_t {
+            Writer& w = *(Writer*)s->ctx;
+            const size_t k = std::min((size_t)n, w.step);
+            w.bytes.append((const char*)from, k);
+            return (int64_t)k;
+        } };
+        return state->save(p, &s) ? w.bytes : std::string("refused");
+    };
+    if (!load(session, SIZE_MAX))
+        fail("the session is refused");
+    const std::string whole = save(SIZE_MAX);
+    if (!load(session, 1) || save(1) != whole)
+        fail("a session in single bytes differs");
+    const clap_istream_t broken = { nullptr, [](const clap_istream_t*, void*, uint64_t) -> int64_t { return -1; } };
+    const clap_ostream_t full = { nullptr, [](const clap_ostream_t*, const void*, uint64_t) -> int64_t { return -1; } };
+    if (state->load(p, &broken) || state->save(p, &full))
+        fail("a broken stream passes");
+    for (const std::string& junk : { std::string(), std::string("junk"), std::string(5000, '\0'), std::string(5000, 'x') })
+        if (load(junk, SIZE_MAX))
+            fail("junk passes for a session");
+    if (save(SIZE_MAX) != whole)
+        fail("a session that was refused changed the plugin");
+
+    const uint32_t n = params->count(p);
+    clap_param_info_t info {};
+    double v = 0;
+    char text[8] = "";
+    if (params->get_info(p, n, &info) || params->get_value(p, n, &v) || params->get_value(p, CLAP_INVALID_ID, &v)
+        || params->value_to_text(p, n, 0, text, sizeof(text)) || params->text_to_value(p, n, "1", &v))
+        fail("a parameter that does not exist answers");
+    if (params->text_to_value(p, 0, "loud", &v))
+        fail("a word passes for a number");
+    if (params->value_to_text(p, 0, 0.123456789, text, sizeof(text)) && std::strlen(text) >= sizeof(text))
+        fail("a text longer than its room");
+
+    std::vector<float> l(4096), r(4096);
+    float* out[2] = { l.data(), r.data() };
+    clap_audio_buffer_t bo = { out, nullptr, 2, 0, 0 };
+    std::vector<std::vector<char>> events;
+    const auto add = [&](const auto& e) { events.emplace_back((const char*)&e, (const char*)&e + sizeof(e)); };
+    const auto header = [](uint32_t size, uint16_t space, uint16_t type) { return clap_event_header_t { size, 0, space, type, 0 }; };
+    for (const clap_id bad : { n, n + 1000, CLAP_INVALID_ID })
+        add(clap_event_param_value_t { header(sizeof(clap_event_param_value_t), 0, CLAP_EVENT_PARAM_VALUE), bad, nullptr, -1, -1, -1, -1, 1.0 });
+    add(clap_event_param_value_t { header(sizeof(clap_event_param_value_t), 77, CLAP_EVENT_PARAM_VALUE), 0, nullptr, -1, -1, -1, -1, 1.0 }); // another space's event
+    add(clap_event_param_value_t { header(sizeof(clap_event_header_t), 0, CLAP_EVENT_PARAM_VALUE), 0, nullptr, -1, -1, -1, -1, 1.0 });       // cut short
+    add(clap_event_note_t { header(sizeof(clap_event_note_t), 0, CLAP_EVENT_NOTE_OFF), -1, 0, -1, -1, 0.0 });                               // every key
+    add(clap_event_note_t { header(sizeof(clap_event_note_t), 0, CLAP_EVENT_NOTE_ON), -1, 0, 0, 60, 7.0 });                                 // far too loud
+    add(clap_event_midi_t { header(sizeof(clap_event_midi_t), 0, CLAP_EVENT_MIDI), 9, { 0x90, 60, 100 } });                                 // no such port
+    const size_t odd = events.size();
+    for (int i = 0; i < 3000; ++i) // more than a block has room for, of a controller nothing listens to
+        add(clap_event_midi_t { header(sizeof(clap_event_midi_t), 0, CLAP_EVENT_MIDI), 0, { 0xB0, 119, (uint8_t)(i % 128) } });
+    const clap_input_events_t in = { &events, [](const clap_input_events_t* l) { return (uint32_t)((decltype(events)*)l->ctx)->size(); },
+        [](const clap_input_events_t* l, uint32_t i) { return (const clap_event_header_t*)(*(decltype(events)*)l->ctx)[i].data(); } };
+    const clap_output_events_t refuses = { nullptr, [](const clap_output_events_t*, const clap_event_header_t*) { return false; } };
+    params->flush(p, &in, &refuses);
+    params->flush(p, nullptr, nullptr);
+    for (const double rate : { 44100.0, 96000.0, 48000.0 }) {
+        if (!p->activate(p, rate, 1, 4096))
+            fail("the plugin does not activate again");
+        p->start_processing(p);
+        clap_process_t pr {};
+        pr.steady_time = -1;
+        pr.audio_outputs = &bo;
+        pr.audio_outputs_count = 1;
+        std::vector<float> silence(4096);
+        float* quiet[2] = { silence.data(), silence.data() };
+        clap_audio_buffer_t bi = { quiet, nullptr, 2, 0, 0 };
+        pr.audio_inputs = &bi;
+        pr.audio_inputs_count = ((const clap_plugin_audio_ports_t*)p->get_extension(p, CLAP_EXT_AUDIO_PORTS))->count(p, true);
+        for (const uint32_t frames : { 0u, 1u, 4096u, 13u }) {
+            pr.frames_count = frames;
+            pr.in_events = frames == 1 ? nullptr : &in;
+            pr.out_events = frames == 1 ? nullptr : &refuses;
+            if (p->process(p, &pr) == CLAP_PROCESS_ERROR)
+                fail("process() failed at " + std::to_string(frames) + " frames");
+        }
+        clap_audio_buffer_t mono = { out, nullptr, 1, 0, 0 }; // not the layout the ports have
+        pr.audio_outputs = &mono;
+        pr.frames_count = 64;
+        if (p->process(p, &pr) != CLAP_PROCESS_ERROR)
+            fail("one output channel passes for two");
+        pr.audio_outputs = nullptr;
+        pr.audio_outputs_count = 0;
+        if (p->process(p, &pr) != CLAP_PROCESS_ERROR)
+            fail("no output passes");
+        p->reset(p);
+        p->stop_processing(p);
+        p->deactivate(p);
+    }
+    if (const std::string now = save(SIZE_MAX); now != whole) {
+        const size_t at = (size_t)(std::mismatch(now.begin(), now.end(), whole.begin(), whole.end()).first - now.begin());
+        std::string around = now.substr(at > 40 ? at - 40 : 0, 80);
+        std::replace(around.begin(), around.end(), '\0', ' ');
+        fail("the odd events changed the session at: " + around);
+    }
+    // a control the plugin moves itself (the brass's mod wheel, MIDI learn): the host is told. Swept as a hand does,
+    // for soft takeover; the MIDI map loads beside the audio thread, so again until it is in, 10 s at most
+    p->activate(p, 48000, 1, 4096);
+    clap_id wheel = CLAP_INVALID_ID;
+    for (uint32_t i = 0; params->get_info(p, i, &info); ++i)
+        if (const std::string m = info.module; m == "air_added" || (m.size() > 10 && m.substr(m.size() - 10) == "/air_added"))
+            wheel = info.id;
+    struct Told { clap_id wheel; int times; } told { wheel, 0 };
+    const clap_output_events_t listens = { &told, [](const clap_output_events_t* o, const clap_event_header_t* e) {
+        Told& t = *(Told*)o->ctx;
+        t.times += e->type == CLAP_EVENT_PARAM_VALUE && ((const clap_event_param_value_t*)e)->param_id == t.wheel;
+        return true; } };
+    std::vector<float> none(4096);
+    float* quiet[2] = { none.data(), none.data() };
+    clap_audio_buffer_t bi = { quiet, nullptr, 2, 0, 0 };
+    clap_process_t pr {};
+    pr.frames_count = 64;
+    pr.in_events = &in;
+    pr.out_events = &listens;
+    pr.audio_inputs = &bi;
+    pr.audio_inputs_count = ((const clap_plugin_audio_ports_t*)p->get_extension(p, CLAP_EXT_AUDIO_PORTS))->count(p, true);
+    pr.audio_outputs = &bo;
+    pr.audio_outputs_count = 1;
+    for (int i = 0; wheel != CLAP_INVALID_ID && told.times == 0; ++i) {
+        if (i == 2000)
+            fail("the mod wheel's control is not told to the host");
+        events.clear();
+        add(clap_event_midi_t { header(sizeof(clap_event_midi_t), 0, CLAP_EVENT_MIDI), 0, { 0xB0, 1, (uint8_t)(i % 128) } });
+        p->process(p, &pr);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    p->destroy(p); // still active
+    std::printf("hostile host: %zu odd events, survived\n", odd);
+}
+
+#ifdef PE_HOST_X11
+/// a host with a window: one thread, its timers run by hand
+struct WindowHost {
+    clap_host_t host {};
+    const clap_plugin_t* p = nullptr;
+    const clap_plugin_gui_t* gui = nullptr;
+    Display* const d = XOpenDisplay(nullptr);
+    ::Window w = 0;
+    std::map<clap_id, uint32_t> timers;
+    clap_id nextTimer = 1;
+    int flushes = 0;
+    bool playing = false, deaf = false; // deaf: comes for no flush
+    int knob = -1; // a MIDI knob's next position (CC 21, the brass's growl)
+    struct Out { uint16_t type; clap_id id; double value; };
+    std::vector<Out> out;
+    std::vector<float> l = std::vector<float>(512), r = l, silence = l;
+
+    static WindowHost& self(const clap_host_t* h) { return *(WindowHost*)h->host_data; }
+    WindowHost(const clap_plugin_factory_t* factory, const char* id)
+    {
+        if (d == nullptr)
+            fail("no X11 display");
+        static const clap_host_gui_t hostGui = { [](const clap_host_t*) {},
+            [](const clap_host_t* h, uint32_t x, uint32_t y) {
+                WindowHost& s = self(h);
+                XResizeWindow(s.d, s.w, x, y);
+                return true;
+            },
+            [](const clap_host_t*) { return true; }, [](const clap_host_t*) { return true; }, [](const clap_host_t*, bool) {} };
+        static const clap_host_timer_support_t hostTimer = {
+            [](const clap_host_t* h, uint32_t ms, clap_id* id) { *id = self(h).nextTimer++; self(h).timers[*id] = ms; return true; },
+            [](const clap_host_t* h, clap_id id) { return self(h).timers.erase(id) == 1; } };
+        static const clap_host_params_t hostParams = { [](const clap_host_t*, clap_param_rescan_flags) {},
+            [](const clap_host_t*, clap_id, clap_param_clear_flags) {}, [](const clap_host_t* h) { ++self(h).flushes; } };
+        host = { CLAP_VERSION, this, "clapwindow", "", "", "1", [](const clap_host_t*, const char* e) -> const void* {
+                    const std::string x = e;
+                    return x == CLAP_EXT_GUI ? (const void*)&hostGui : x == CLAP_EXT_TIMER_SUPPORT ? (const void*)&hostTimer
+                        : x == CLAP_EXT_PARAMS ? (const void*)&hostParams : x == CLAP_EXT_THREAD_CHECK ? (const void*)&kThreads : nullptr; },
+            [](const clap_host_t*) {}, [](const clap_host_t*) {}, [](const clap_host_t*) {} };
+        p = factory->create_plugin(factory, &host, id);
+        if (p == nullptr || !p->init(p) || (gui = (const clap_plugin_gui_t*)p->get_extension(p, CLAP_EXT_GUI)) == nullptr)
+            fail("no plugin with a window");
+    }
+    /// how many timers it leaves behind
+    size_t end()
+    {
+        p->destroy(p);
+        p = nullptr;
+        return timers.size();
+    }
+    ~WindowHost() { XCloseDisplay(d); }
+
+    clap_output_events_t sink()
+    {
+        return { this, [](const clap_output_events_t* o, const clap_event_header_t* e) {
+            const bool value = e->type == CLAP_EVENT_PARAM_VALUE;
+            ((WindowHost*)o->ctx)->out.push_back({ e->type, value ? ((const clap_event_param_value_t*)e)->param_id : ((const clap_event_param_gesture_t*)e)->param_id,
+                value ? ((const clap_event_param_value_t*)e)->value : 0 });
+            return true; } };
+    }
+    /// the host's loop for a while: timers, a flush where one was asked for and nothing plays, else blocks
+    void run(double seconds)
+    {
+        const auto* const timer = (const clap_plugin_timer_support_t*)p->get_extension(p, CLAP_EXT_TIMER_SUPPORT);
+        const auto* const params = (const clap_plugin_params_t*)p->get_extension(p, CLAP_EXT_PARAMS);
+        const clap_output_events_t o = sink();
+        for (int n = (int)(seconds / 0.01); n-- > 0; std::this_thread::sleep_for(std::chrono::milliseconds(10))) {
+            for (const auto& [id, ms] : std::map<clap_id, uint32_t>(timers))
+                timer->on_timer(p, id);
+            if (playing) {
+                float *pi[2] = { silence.data(), silence.data() }, *po[2] = { l.data(), r.data() };
+                clap_audio_buffer_t bi = { pi, nullptr, 2, 0, 0 }, bo = { po, nullptr, 2, 0, 0 };
+                clap_process_t pr {};
+                pr.steady_time = -1;
+                pr.frames_count = 512;
+                pr.audio_inputs = &bi;
+                pr.audio_outputs = &bo;
+                pr.audio_inputs_count = ((const clap_plugin_audio_ports_t*)p->get_extension(p, CLAP_EXT_AUDIO_PORTS))->count(p, true);
+                pr.audio_outputs_count = 1;
+                pr.out_events = &o;
+                clap_event_midi_t turn = { { sizeof(turn), 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_MIDI, 0 }, 0, { 0xB0, 21, (uint8_t)knob } };
+                const clap_input_events_t in = { knob < 0 ? nullptr : &turn, [](const clap_input_events_t* i) { return uint32_t(i->ctx != nullptr); },
+                    [](const clap_input_events_t* i, uint32_t) { return (const clap_event_header_t*)i->ctx; } };
+                pr.in_events = &in;
+                knob = -1;
+                gProcessing = true;
+                p->process(p, &pr);
+                gProcessing = false;
+            } else if (flushes > 0 && !deaf) {
+                flushes = 0;
+                params->flush(p, nullptr, &o);
+            }
+            XSync(d, False);
+        }
+    }
+    void open(uint32_t& x, uint32_t& y)
+    {
+        if (!gui->create(p, CLAP_WINDOW_API_X11, false) || !gui->get_size(p, &x, &y))
+            fail("the window was not created");
+        w = XCreateSimpleWindow(d, DefaultRootWindow(d), 0, 0, x, y, 0, 0, 0);
+        XMapWindow(d, w);
+        XSync(d, False);
+        clap_window_t cw {};
+        cw.api = CLAP_WINDOW_API_X11;
+        cw.x11 = w;
+        if (!gui->set_parent(p, &cw) || !gui->show(p))
+            fail("the window was not shown");
+        gui->get_size(p, &x, &y);
+    }
+    void close()
+    {
+        gui->destroy(p);
+        XDestroyWindow(d, w);
+        XSync(d, False);
+    }
+    ::Window child() const
+    {
+        ::Window root, parent, *kids = nullptr, first = 0;
+        unsigned n = 0;
+        if (XQueryTree(d, w, &root, &parent, &kids, &n) != 0 && n > 0)
+            first = kids[0];
+        if (kids != nullptr)
+            XFree(kids);
+        return first;
+    }
+    std::string place() const
+    {
+        XWindowAttributes a {};
+        const ::Window c = child();
+        return c != 0 && XGetWindowAttributes(d, c, &a) ? std::to_string(a.width) + "x" + std::to_string(a.height) : std::string("none");
+    }
+    void click(int x, int y)
+    {
+        const auto now = [] { return (Time)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
+        XEvent e {};
+        e.xmotion = { MotionNotify, 0, True, d, child(), DefaultRootWindow(d), None, now(), x, y, x, y, 0, NotifyNormal, True };
+        XSendEvent(d, child(), True, PointerMotionMask, &e);
+        run(0.1);
+        for (const int type : { ButtonPress, ButtonRelease }) {
+            e = {};
+            e.xbutton = { type, 0, True, d, child(), DefaultRootWindow(d), None, now(), x, y, x, y, type == ButtonRelease ? Button1Mask : 0u, Button1, True };
+            XSendEvent(d, child(), True, type == ButtonPress ? ButtonPressMask : ButtonReleaseMask, &e);
+            run(0.1);
+        }
+    }
+    /// the window as a PPM
+    std::string picture() const
+    {
+        XWindowAttributes a {};
+        XGetWindowAttributes(d, w, &a);
+        XImage* const im = XGetImage(d, w, 0, 0, a.width, a.height, AllPlanes, ZPixmap);
+        if (im == nullptr)
+            fail("no picture");
+        std::string s = "P6 " + std::to_string(a.width) + " " + std::to_string(a.height) + " 255\n";
+        for (int y = 0; y < a.height; ++y)
+            for (int x = 0; x < a.width; ++x) {
+                const unsigned long c = XGetPixel(im, x, y);
+                for (const int shift : { 16, 8, 0 })
+                    s.push_back((char)(c >> shift));
+            }
+        XDestroyImage(im);
+        return s;
+    }
+    std::string session() const
+    {
+        std::string bytes;
+        const clap_ostream_t s = { &bytes, [](const clap_ostream_t* s, const void* from, uint64_t n) -> int64_t {
+            ((std::string*)s->ctx)->append((const char*)from, (size_t)n);
+            return (int64_t)n;
+        } };
+        ((const clap_plugin_state_t*)p->get_extension(p, CLAP_EXT_STATE))->save(p, &s);
+        return bytes;
+    }
+    std::string edits()
+    {
+        std::ostringstream t;
+        const auto* const params = (const clap_plugin_params_t*)p->get_extension(p, CLAP_EXT_PARAMS);
+        for (const Out& e : out) {
+            clap_param_info_t info {};
+            params->get_info(p, e.id, &info);
+            if ((info.flags & CLAP_PARAM_IS_READONLY) == 0)
+                t << (e.type == CLAP_EVENT_PARAM_GESTURE_BEGIN ? " begin " : e.type == CLAP_EVENT_PARAM_GESTURE_END ? " end " : " set ") << e.id
+                  << (e.type == CLAP_EVENT_PARAM_VALUE ? "=" + std::to_string(e.value) : "");
+        }
+        out.clear();
+        return t.str();
+    }
+};
+
+void windowed(const clap_plugin_factory_t* factory, const char* id, const std::string& prefix, int x, int y)
+{
+    WindowHost h(factory, id);
+    uint32_t cx = 0, cy = 0;
+    const auto say = [&](const char* what, const std::string& more) { std::printf("%s: %s\n", what, more.c_str()); };
+    h.open(cx, cy);
+    h.run(3); // the instrument's name and the drawing settle
+    say("opened", std::to_string(cx) + "x" + std::to_string(cy) + ", inside " + h.place() + ", timers " + std::to_string(h.timers.size()));
+    writeFile(prefix + "-1.ppm", h.picture());
+    h.edits();
+    h.click(x, y);
+    say("a click, not active", h.edits());
+    const std::string before = h.session();
+    h.deaf = true;
+    h.run(1); // no double click
+    h.click(x - 60, y); // off the thumb, which a click only grabs
+    h.deaf = false;
+    say("a click before the host comes", h.session() != before ? "saved" : "lost from the session");
+    h.p->activate(h.p, 48000, 1, 512);
+    h.p->start_processing(h.p);
+    h.playing = true;
+    h.run(1);
+    h.edits();
+    h.click(x, y);
+    say("a click, playing", h.edits());
+    h.run(2); // a tip that comes is there
+    const std::string still = h.picture();
+    h.run(0.3);
+    const bool quiet = h.picture() == still;
+    h.knob = 100;
+    h.run(0.3);
+    say("a MIDI knob", !quiet ? "the window moves by itself" : h.picture() != still ? "seen in the window" : "not seen");
+    uint32_t sx = 300, sy = 200;
+    h.gui->adjust_size(h.p, &sx, &sy);
+    say("least size", std::to_string(sx) + "x" + std::to_string(sy));
+    sx = 1100, sy = 800;
+    h.gui->adjust_size(h.p, &sx, &sy);
+    XResizeWindow(h.d, h.w, sx, sy);
+    h.gui->set_size(h.p, sx, sy);
+    h.run(0.5);
+    say("resized", h.place());
+    writeFile(prefix + "-2.ppm", h.picture());
+    h.gui->hide(h.p);
+    const size_t hidden = h.timers.size();
+    h.gui->show(h.p);
+    h.gui->show(h.p);
+    say("timers hidden, shown twice", std::to_string(hidden) + ", " + std::to_string(h.timers.size()));
+    h.close();
+    say("timers closed", std::to_string(h.timers.size()));
+    h.playing = false;
+    h.p->stop_processing(h.p);
+    h.p->deactivate(h.p);
+    h.timers.clear();
+    h.open(cx, cy);
+    h.run(1.5);
+    say("again", h.place());
+    writeFile(prefix + "-3.ppm", h.picture());
+    h.close();
+    h.open(cx, cy);
+    XSync(h.d, False);
+    say("timers, destroyed with its window open", std::to_string(h.end()));
+}
+#endif
+
 const clap_plugin_entry_t* openEntry(const std::string& path)
 {
 #ifdef _WIN32
@@ -179,8 +656,9 @@ try {
     std::setlocale(LC_ALL, ""); // as desktop hosts do: a session under a comma-decimal locale is a test
     if (argc < 3)
         fail("usage: claphost <file.clap> <plugin id> [--load f] [--save f] [--ids f] [--render events.txt out.wav seconds] "
-             "[--set id=value] [--rate r] [--block n] [--twice session]");
-    std::string load, save, ids, events, wav, twice;
+             "[--set id=value] [--rate r] [--block n] [--twice session] [--describe f] [--hostile session] [--window prefix --click x,y]");
+    std::string load, save, ids, events, wav, twice, about, odd, window;
+    int clickX = 0, clickY = 0;
     std::vector<std::pair<clap_id, double>> sets;
     double seconds = 0, rate = 48000, block = 256, settle = 4;
     for (int i = 3; i < argc; ++i) {
@@ -191,6 +669,10 @@ try {
         else if (o == "--save") save = next();
         else if (o == "--ids") ids = next();
         else if (o == "--twice") twice = next();
+        else if (o == "--describe") about = next();
+        else if (o == "--hostile") odd = next();
+        else if (o == "--window") window = next();
+        else if (o == "--click") { if (std::sscanf(next().c_str(), "%d,%d", &clickX, &clickY) != 2) fail("--click x,y"); }
         else if (o == "--render") { events = next(); wav = next(); number(seconds); }
         else if (o == "--rate") number(rate);
         else if (o == "--block") number(block);
@@ -223,6 +705,21 @@ try {
             }
             if (!writeFile(ids, t.str()))
                 fail("cannot write " + ids);
+        }
+        if (!about.empty() && !writeFile(about, describe(one)))
+            fail("cannot write " + about);
+        if (!odd.empty()) {
+            std::string session;
+            if (!readFile(odd, session))
+                fail("cannot read " + odd);
+            hostile(factory, argv[2], session);
+        }
+        if (!window.empty()) {
+#ifdef PE_HOST_X11
+            windowed(factory, argv[2], window, clickX, clickY);
+#else
+            fail("--window: built without X11");
+#endif
         }
         if (!load.empty())
             one.load(load);

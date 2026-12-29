@@ -6,12 +6,14 @@
 By key: every state and every parameter of the session is unchanged; a parameter the release did not know is at
 its default. The IDs hosts store (CLAP and VST3 IDs, LV2 symbols and port numbers) are unchanged.
 Then what a session may meet: an instrument that is not installed, a newer release's keys, a locale with
-decimal commas. A format whose test host was not built is skipped, and says so. Exit 1 on any difference.
+decimal commas; and for the CLAP a careless host and one with a window. A format whose test host was not built is skipped, and says so. Exit 1 on any difference.
 The sessions: tools/sessions.py, README.md.
 """
 import argparse
 import math
+import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -68,6 +70,36 @@ def peak(wav: Path) -> float:
     return max((abs(v) for (v,) in struct.iter_unpack("<f", data)), default=0.0)
 
 
+# a slider in the window as it opens, and its parameter's ID
+SLIDER = {"dussek": ("740,122", 8), "weidinger": ("650,36", 0)}
+
+
+def window(b, plugin: str) -> list[str]:
+    """the window in a host of its own: what the host sees of it, and that it looks the same opened again"""
+    at, slider = SLIDER[plugin]
+    shown = subprocess.Popen(["Xvfb", "-displayfd", "1", "-screen", "0", "1400x1000x24"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    try:
+        env = {**b.env, "DISPLAY": ":" + shown.stdout.readline().strip(), "LC_ALL": "C", "WAYLAND_DISPLAY": ""}
+        said = subprocess.run([b.host("clap"), b.folder / f"{plugin}.clap", s.PLUGINS[plugin]["clap"], "--window", b.work / "w", "--click", at],
+                              env={**os.environ, **{k: str(v) for k, v in env.items()}}, capture_output=True, text=True, timeout=120)
+    finally:
+        shown.kill()
+        shown.wait()
+    if said.returncode != 0:
+        return [f"exit {said.returncode}: {said.stderr[-300:]}"]
+    got = dict(l.split(": ", 1) for l in said.stdout.splitlines() if ": " in l)
+    edit = rf" begin {slider} set {slider}=\S+ end {slider}"
+    want = {"opened": "900x624, inside 900x624, timers 1", "a click, not active": edit, "a click before the host comes": "saved",
+            "a click, playing": edit, "resized": "1100x800", "timers hidden, shown twice": "0, 1", "timers closed": "0", "timers, destroyed with its window open": "0", "again": "900x624"}
+    if plugin == "weidinger":  # CC 21 moves the growl there
+        want["a MIDI knob"] = "seen in the window"
+    wrong = [f"{k}: {got.get(k)!r}" for k, v in want.items() if not re.fullmatch(v, got.get(k, ""))]
+    picture = (b.work / "w-1.ppm").read_bytes()
+    if len(set(picture[20:])) < 20:
+        wrong.append("the window is empty")
+    return wrong
+
+
 def jobs(folder: Path, formats: list[str], work: Path, locales: list[str]):
     """(name, function returning what is wrong)"""
     n = 0
@@ -100,6 +132,15 @@ def jobs(folder: Path, formats: list[str], work: Path, locales: list[str]):
                     old = {p["symbol"] for p in lock} & known
                     return check_ids(fmt, (release / plugin / f"ids-{fmt}.txt").read_text(), (b.work / "ids").read_text(), old, len(old))
                 yield f"{release.name} {plugin} {fmt} IDs", ids
+
+        if "clap" in formats:
+            def careless(b=bundle(), plugin=plugin):
+                s.run([b.host("clap"), b.folder / f"{plugin}.clap", s.PLUGINS[plugin]["clap"], "--hostile",
+                       max(HERE.glob(f"*/{plugin}/changed.clap-state"))], **b.env)
+                return []
+            yield f"{plugin} clap a careless host", careless
+            if shutil.which("Xvfb") and "--window" in subprocess.run([s.BUILD / "claphost"], capture_output=True, text=True).stderr:
+                yield f"{plugin} clap its window", lambda b=bundle(), plugin=plugin: window(b, plugin)
 
         for fmt in formats:
             newest = max((p for p in HERE.iterdir() if re.match(r"\d", p.name)), key=lambda p: [int(x) for x in p.name.split(".")])
@@ -158,6 +199,8 @@ def main() -> int:
     locales = [COMMA] if COMMA.lower().replace("-", "") in known else []
     if not locales:
         print(f"skip the comma locale: {COMMA} is not installed")
+    if "clap" in formats and not shutil.which("Xvfb"):
+        print("skip the CLAP's window: Xvfb is not installed")
     failed = total = 0
     with tempfile.TemporaryDirectory() as w, ThreadPoolExecutor() as pool:
         for name, future in [(n, pool.submit(f)) for n, f in jobs(o.folder, formats, Path(w), locales)]:

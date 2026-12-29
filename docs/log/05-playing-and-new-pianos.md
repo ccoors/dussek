@@ -5417,3 +5417,31 @@ Read on the way:
   the UI (`-DPE_UI=OFF`).
 - LV2 with no Scala file chosen saves an empty path, which a host using lilv reads back as the path of the state file
   itself. It is only used when Temperament is "Scala file". It was so before.
+
+<a id="step-284"></a>
+### 284. Our own CLAP
+
+The CLAP is the first format without DPF's plugin side (issue 16): `plugin/src/host/clap/ClapPlugin.cpp` holds the
+`pe::host::Plugin` of step 283 and speaks CLAP itself. The other formats are DPF's as before; the VST3 and the AudioUnit are
+to be made from this CLAP later.
+
+**What stayed.** The parameters' IDs, names, ranges and texts, the ports, the session's text and the order it is applied in. With
+0.6.0's sessions, default and changed, of both plugins, DPF's CLAP and ours play the same samples and save the same bytes. A REAPER
+project with four instances holding those sessions looks the same to the pixel and is saved again with the same states.
+Parameter changes still take effect at the start of a block. The audio ports now say that they are stereo, which DPF left open.
+
+**The window** is the same `PianoUI`, compiled a second time on a base of our own (`Editor.hpp`), in a window of DPF's drawing library
+(`Window.cpp`), which stays until the UI is drawn another way. In a host of our own its pictures are the same pixels, before and
+after a resize.
+
+**What DPF's CLAP got wrong**, found by comparing:
+
+- An edit in the window waited for the next block. In a host that was not processing (REAPER with its audio device closed) a
+  slider moved in the window and nowhere else, and the session was saved without it. Edits go through a queue now, the host is
+  asked to come for them, and what it has not taken yet is saved.
+- A control moved by MIDI (MIDI learn, the brass's mod wheel) was told neither to the host nor to the window.
+- Shown twice, the window ran two timers and left one behind when it closed.
+- An empty or foreign file passed for a session.
+
+`check.py` holds these, with a careless host (no extensions, unknown parameters, more events than a block has room for, broken
+streams, the wrong channels) and a window opened, clicked, resized, closed and opened again under Xvfb.

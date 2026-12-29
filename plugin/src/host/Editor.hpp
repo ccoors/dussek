@@ -1,16 +1,26 @@
 #pragma once
-// The UI's base and what it asks of the plugin format around it. The only UI file that knows DPF: its UI
-// class is itself the drawn widget, so it is derived from here and not wrapped as the DSP side is
-// (Plugin.hpp). Another format's EditorBase has the same functions.
+// The UI's base and what it asks of the plugin format around it. DPF's UI class is itself the drawn widget, so
+// the UI is derived from here and not wrapped as the DSP side is (Plugin.hpp). Two bases with the same
+// functions: DPF's formats have the one on DPF's UI class; our own (PE_OWN_EDITOR) the one on its drawing
+// library alone, which Window.cpp opens.
+#ifndef PE_OWN_EDITOR
 #include "DistrhoUI.hpp"
 #include "DistrhoPluginUtils.hpp"
 #include "DistrhoStandaloneUtils.hpp"
+#else
+#include "NanoVG.hpp"
+#endif
 
+#include <algorithm>
+#include <cstdint>
 #include <cstring>
+#include <string>
 
 namespace pe::host {
 
 enum class Format { Standalone, AudioUnit, Other };
+
+#ifndef PE_OWN_EDITOR
 
 /// the standalone's own audio and MIDI (none of it in a plugin)
 struct NativeAudio {
@@ -19,6 +29,7 @@ struct NativeAudio {
     static bool midiEnabled() { return DISTRHO_NAMESPACE::isMIDIEnabled(); }
     static bool requestMidi() { return DISTRHO_NAMESPACE::requestMIDI(); } // opens the inputs present, all again
     static bool supportsBufferSizes() { return DISTRHO_NAMESPACE::supportsBufferSizeChanges(); }
+    static uint32_t bufferSize() { return DISTRHO_NAMESPACE::getBufferSize(); }
     static bool requestBufferSize(uint32_t frames) { return DISTRHO_NAMESPACE::requestBufferSizeChange(frames); }
 };
 
@@ -54,3 +65,61 @@ protected:
     START_NAMESPACE_DISTRHO \
     UI* createUI() { return new T(); } \
     END_NAMESPACE_DISTRHO
+
+#else // PE_OWN_EDITOR
+
+/// a plugin has no audio of its own
+struct NativeAudio {
+    static bool active() { return false; }
+    static bool supportsMidi() { return false; }
+    static bool midiEnabled() { return false; }
+    static bool requestMidi() { return false; }
+    static bool supportsBufferSizes() { return false; }
+    static uint32_t bufferSize() { return 0; }
+    static bool requestBufferSize(uint32_t) { return false; }
+};
+
+class WindowOwner;
+
+class EditorBase : public DGL_NAMESPACE::NanoTopLevelWidget {
+public:
+    // ---- from the format (Window.cpp)
+    virtual void parameterChanged(uint32_t, float) {}
+    virtual void stateChanged(const char*, const char*) {}
+    virtual void uiIdle() {}
+    virtual void uiFocus(bool, DGL_NAMESPACE::CrossingMode) {}
+    virtual void uiScaleFactorChanged(double) {}
+    virtual void uiFileBrowserSelected(const char*) {} // nullptr: none chosen
+
+protected:
+    using FileBrowserOptions = DGL_NAMESPACE::FileBrowserOptions;
+
+    EditorBase();
+
+    void editParameter(uint32_t index, bool started);
+    void setParameterValue(uint32_t index, float value);
+    void setState(const char* key, const char* value);
+    void sendNote(uint8_t channel, uint8_t key, uint8_t velocity);
+    double getSampleRate() const;
+    bool openFileBrowser(const FileBrowserOptions& options);
+    void setSize(uint32_t width, uint32_t height); // the window's, which the host may refuse
+
+    static Format format() { return Format::Other; }
+    const char* resources() const { return fResources.empty() ? nullptr : fResources.c_str(); }
+    static const char* binary();
+
+private:
+    friend class DglWindow; // Window.cpp
+    WindowOwner& fOwner;
+    const std::string fResources;
+    bool fReady = false; // made: the host has its size
+};
+
+EditorBase* createEditor();
+
+} // namespace pe::host
+
+#define PE_DEFINE_EDITOR(T) \
+    pe::host::EditorBase* pe::host::createEditor() { return new T(); }
+
+#endif

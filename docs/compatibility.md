@@ -8,7 +8,7 @@ what holds it in place, and how a change to it is made.
 
 | Saved | Keyed by | Kept stable by |
 |---|---|---|
-| a DAW session's parameters | the parameter's symbol (LV2, and DPF's VST3 and CLAP state); its index for automation (VST3, CLAP) | the parameter lock |
+| a DAW session's parameters | the parameter's symbol (LV2, and the VST3's and CLAP's session, one text); its index for automation (VST3, CLAP) | the parameter lock |
 | the plugin's state | its keys (`_state_version`, `ui`, `instrument`, `velocity_curve`, `morph`, `felt`, `scale_file`; both plugins) | the state's version and its migrations |
 | the instrument chosen | the instrument's folder name | instrument aliases |
 | an instrument's files | `instrument.json` (its `format`), `data.bin` | the frozen formats |
@@ -39,8 +39,8 @@ notes say how to move a project along.
   parameter IDs, VST3's class, LV2's symbols) are the same. `plugin/tools/sessions.py` records another
   release's.
 - **The state carries its version** (`plugin/src/StateVersion.hpp`). `_state_version` is restored
-  before the other keys: LV2 restores in declared order (it is declared first), DPF's VST3 and CLAP
-  wrappers in key order (the leading `_` sorts it first; a test pins it). Every other key passes
+  before the other keys: LV2 restores in declared order (it is declared first), DPF's VST3 and our CLAP
+  in key order (the leading `_` sorts it first; a test pins it). Every other key passes
   through `migrateState(version, key, value)`, in the plugin and in its UI (the host hands both
   the saved values). A change to a key's name or form raises `kStateVersion` and adds a migration,
   which must leave a value already in today's form unchanged (a fresh instance assumes today's

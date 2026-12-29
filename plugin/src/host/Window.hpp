@@ -1,0 +1,57 @@
+#pragma once
+// The plugin's window in a host's (or, floating, on its own) without DPF's plugin side: DPF's drawing library
+// (DGL) and PianoUI on it. A plugin format opens one and is its WindowOwner. Main thread; sizes in pixels.
+#include <cstdint>
+#include <memory>
+#include <string>
+
+namespace pe::host {
+
+struct WindowSize {
+    uint32_t width, height;
+};
+
+/// what the window asks of the plugin format around it
+class WindowOwner {
+public:
+    virtual ~WindowOwner() = default;
+    virtual void editParameter(uint32_t index, bool begin) = 0; // a gesture's ends
+    virtual void setParameterValue(uint32_t index, float value) = 0;
+    virtual void setState(const char* key, const char* value) = 0;
+    virtual void sendNote(uint8_t channel, uint8_t key, uint8_t velocity) = 0; // velocity 0: released
+    virtual bool requestSize(WindowSize size) = 0; // the host makes room; false: it does not
+    virtual double sampleRate() const = 0;
+    virtual std::string resources() const = 0;
+    virtual void idle() = 0; // the window's own timer (startTimer)
+};
+
+class Window {
+public:
+    /// `parent`: the host's window, 0 for a floating one. `scale`: the host's, 0 for the desktop's.
+    /// nullptr: no window can be made. `owner` outlives it.
+    static std::unique_ptr<Window> open(WindowOwner& owner, uintptr_t parent, double scale);
+    static WindowSize defaultSize(); // at a scale of 1
+    virtual ~Window() = default;
+
+    virtual void parameterChanged(uint32_t index, float value) = 0;
+    virtual void stateChanged(const char* key, const char* value) = 0;
+    virtual void scaleChanged(double scale) = 0;
+    virtual void idle() = 0; // events, drawing, the file browser: about 60 times a second
+
+    virtual WindowSize size() const = 0;
+    virtual WindowSize minimumSize() const = 0;
+    virtual void setSize(WindowSize size) = 0; // the host's decision, not asked back
+    virtual double scale() const = 0;
+
+    /// calls the owner's idle() by the system's own timer (macOS, Windows: their events come through the host's loop)
+    virtual void startTimer(uint32_t ms) = 0;
+    virtual void stopTimer() = 0;
+
+    // ---- floating
+    virtual void setVisible(bool visible) = 0;
+    virtual bool visible() const = 0;
+    virtual void setTitle(const char* title) = 0;
+    virtual void setTransient(uintptr_t window) = 0;
+};
+
+} // namespace pe::host

@@ -1,6 +1,6 @@
 # The plugin
 
-A DPF wrapper (C++) around the engine's C interface: LV2, CLAP, VST3 and a JACK standalone, on
+A C++ plugin around the engine's C interface, the CLAP our own, the rest made by DPF: LV2, CLAP, VST3 and a JACK standalone, on
 macOS also an AudioUnit (AUv2, for Logic Pro and GarageBand). LV2 and the standalone are the main
 targets; all four are tested on Linux, Windows and macOS, the AudioUnit on macOS too. The macOS build is
 universal (Apple silicon and Intel): CI runs its UI tests on both chips (Intel under Rosetta) and
@@ -12,12 +12,12 @@ In VST3 the shipped presets are missing from the host's own preset menu (the plu
 has them), a host's generic controls list 2080 hidden MIDI parameters before the plugin's own (a
 VST3 receives MIDI controllers, the sustain pedal among them, only as parameters), and the
 Analysis and Visualization panels work only in hosts that pass the plugin's output values on to
-its editor. All three come from DPF, the framework the plugin is built on.
+its editor. All three come from DPF, the framework every format but the CLAP is built on.
 
 ## Building and running
 
 ```sh
-just plugin        # DPF (a git submodule, plugin/dpf) at its pinned commit; cmake into plugin/build (builds the engine too)
+just plugin        # DPF and the CLAP headers (git submodules) at their pinned commits; cmake into plugin/build (builds the engine too)
 just install       # links (Dussek and Weidinger): ~/.lv2, ~/.clap, ~/.vst3; instruments/ into ~/.local/share/dussek
 just uninstall     # removes those links
 just standalone    # the JACK standalone under PipeWire (--weidinger: Weidinger's)
@@ -833,6 +833,8 @@ The last tab says what plays:
 They read MIDI from a text file, with timed parameter changes (`@t symbol=value`; for CLAP and VST3 the
 parameter's ID), and load and save a session; the LV2 one has random block sizes too. Two runs with the same time
 to load (`--settle`) give the same file. `austate.cpp` (macOS) loads and saves
-an installed AudioUnit's session. A cross build leaves them out (`-DPE_TEST_HOSTS=OFF`). The
+an installed AudioUnit's session. `claphost --describe` lists all a host can ask of the CLAP, `--hostile` treats it as a
+careless host would, and `--window` (X11) opens, clicks, resizes and closes its window. `-DPE_DPF_FORMATS=clap` builds DPF's CLAP in
+place of ours, to compare the two. A cross build leaves them out (`-DPE_TEST_HOSTS=OFF`). The
 plugin matches the engine's own render bit for bit, up to float32 FFT rounding when the pre-roll
 shifts the block grid.

@@ -2772,7 +2772,7 @@ private:
             textAlign(ALIGN_LEFT | ALIGN_MIDDLE);
             const Rect& c0 = fLayout.bufferChips[0];
             text(fLayout.rescanMidi.x + 4, c0.y + c0.h / 2, "Buffer", nullptr);
-            const uint now = getBufferSize();
+            const uint32_t now = NativeAudio::bufferSize();
             for (int i = 0; i < kBufferSizeCount; ++i) {
                 const std::string n = std::to_string(kBufferSizes[i]);
                 ControlLook c { n.c_str(), std::string(), now == kBufferSizes[i] ? 1.0f : 0.0f, NativeAudio::supportsBufferSizes(), false, false,
