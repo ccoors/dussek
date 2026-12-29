@@ -20,7 +20,7 @@ import struct
 import subprocess
 import sys
 import tempfile
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
@@ -226,6 +226,10 @@ def windowed(fmt: str) -> bool:
     return shutil.which("Xvfb") is not None and host.exists() and b"XOpenDisplay" in host.read_bytes()
 
 
+# their samples depend on when the instrument arrives: run after the others, two at a time, on a machine that has quieted down
+ALONE = ("the CLAP's samples", "plays, linked")
+
+
 def jobs(folder: Path, formats: list[str], work: Path, locales: list[str]):
     """(name, function returning what is wrong)"""
     n = 0
@@ -357,8 +361,12 @@ def main() -> int:
     if "clap" in formats and not shutil.which("Xvfb"):
         print("skip the CLAP's window: Xvfb is not installed")
     failed = total = 0
-    with tempfile.TemporaryDirectory() as w, ThreadPoolExecutor() as pool:
-        for name, future in [(n, pool.submit(f)) for n, f in jobs(o.folder, formats, Path(w), locales)]:
+    with tempfile.TemporaryDirectory() as w, ThreadPoolExecutor() as pool, ThreadPoolExecutor(2) as few:
+        todo = list(jobs(o.folder, formats, Path(w), locales))
+        alone = [j for j in todo if any(a in j[0] for a in ALONE)]
+        running = [(n, pool.submit(f)) for n, f in todo if (n, f) not in alone]
+        wait(f for _, f in running)
+        for name, future in running + [(n, few.submit(f)) for n, f in alone]:
             total += 1
             try:
                 wrong = future.result()
