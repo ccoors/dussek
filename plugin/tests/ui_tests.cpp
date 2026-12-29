@@ -38,6 +38,7 @@
 #include "WorkerPriority.hpp"
 #include "Working.hpp"
 #include "dussek.h"
+#include "../tools/hostcommon.hpp"
 #include "PluginKind.hpp"
 #include "Ports.hpp"
 #include "StateVersion.hpp"
@@ -8053,3 +8054,43 @@ TEST(standalone_session_persists_instrument_parameters_states_and_ui_controls)
 }
 
 
+
+// ---- the offline test hosts (tools/hostcommon.hpp)
+TEST(a_session_s_text_survives_reading_and_writing)
+{
+    tool::SessionText s, back;
+    s.program = "0";
+    s.states = { { "_state_version", "1" }, { "felt", "" } };
+    s.params = { { "volume", "-3.5" } };
+    const std::string bytes = tool::formatSession(s);
+    CHECK(bytes.size() > 2 && bytes.compare(bytes.size() - 2, 2, std::string("\xfe\0", 2)) == 0);
+    CHECK(tool::parseSession(bytes, back));
+    CHECK(back.program == "0" && back.states == s.states && back.params == s.params);
+}
+
+TEST(a_cut_off_session_is_refused)
+{
+    tool::SessionText s, back;
+    s.states = { { "felt", "" } };
+    s.params = { { "volume", "-3.5" } };
+    const std::string bytes = tool::formatSession(s);
+    CHECK(!tool::parseSession(bytes.substr(0, bytes.size() - 10), back));
+    CHECK(!tool::parseSession("", back));
+}
+
+TEST(events_are_read_in_order)
+{
+    const std::filesystem::path f = std::filesystem::temp_directory_path() / ("pe-events-" + std::to_string(getpid()) + ".txt");
+    CHECK(tool::writeFile(f.string(), "0.5 144 60 100\n@0.25 3=1\n# note\n"));
+    std::vector<tool::Event> e;
+    std::string error;
+    CHECK(tool::readEvents(f.string().c_str(), 48000, e, error));
+    CHECK(e.size() == 2);
+    if (e.size() == 2) {
+        CHECK(e[0].frame == 12000 && !e[0].midi && e[0].target == "3" && e[0].value == 1);
+        CHECK(e[1].frame == 24000 && e[1].midi && e[1].msg[0] == 144 && e[1].msg[2] == 100);
+    }
+    CHECK(tool::writeFile(f.string(), "0.5 144 sixty 100\n"));
+    CHECK(!tool::readEvents(f.string().c_str(), 48000, e, error) && !error.empty());
+    std::filesystem::remove(f);
+}

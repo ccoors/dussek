@@ -1,3 +1,9 @@
 [submodule "plugin/dpf"]
 	path = plugin/dpf
 	url = https://github.com/DISTRHO/DPF.git
+[submodule "plugin/third_party/clap"]
+	path = plugin/third_party/clap
+	url = https://github.com/free-audio/clap
+[submodule "plugin/third_party/vst3sdk"]
+	path = plugin/third_party/vst3sdk
+	url = https://github.com/steinbergmedia/vst3sdk
