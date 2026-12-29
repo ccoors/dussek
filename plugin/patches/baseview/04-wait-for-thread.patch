@@ -1,0 +1,36 @@
+A dropped window waits for its thread. It asked the ending thread to show the window first, and when that failed it returned
+without waiting: the thread went on using EGL while the host closed, and the host crashed.
+
+--- a/src/platform/x11/window_thread.rs	2026-12-29 23:37:05.972127740 +0100
++++ b/src/platform/x11/window_thread.rs	2026-12-29 23:37:05.987077496 +0100
+@@ -184,10 +184,18 @@
+     }
+ 
+     pub fn run_until_closed(&self) -> PlatformResult<()> {
+-        if !self.shared.stopped.load(Ordering::Relaxed) {
+-            self.request(WindowThreadRequest::Show)?;
+-        }
++        // The request fails where the thread has just ended: it is joined all the same
++        let shown = if self.shared.stopped.load(Ordering::Relaxed) {
++            Ok(())
++        } else {
++            self.request(WindowThreadRequest::Show)
++        };
++
++        self.join()?;
++        shown
++    }
+ 
++    fn join(&self) -> PlatformResult<()> {
+         let Some(thread) = self.event_loop_handle.take() else { return Ok(()) };
+ 
+         if let Err(panic) = thread.join() {
+@@ -278,7 +286,7 @@
+         self.loop_signal.stop();
+         self.loop_signal.wakeup();
+ 
+-        if let Err(e) = self.run_until_closed() {
++        if let Err(e) = self.join() {
+             warn!("Error while closing window: {}", e)
+         }
+     }
