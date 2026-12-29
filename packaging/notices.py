@@ -64,7 +64,7 @@ def stb_license(path: Path) -> str:
 def dpf_parts(platform: str) -> list[tuple[str, str]]:
     """(title, text) of DPF and what it builds in."""
     parts = [
-        ("DPF, the DISTRHO Plugin Framework (the windows of every format, the standalones)", (DPF / "LICENSE").read_text()),
+        ("DPF, the DISTRHO Plugin Framework (the windows, and what the standalones' own audio began as)", (DPF / "LICENSE").read_text()),
         ("pugl, windows and events (in DPF: dgl/src/pugl-upstream)",
          (DPF / "dgl/src/pugl-upstream/COPYING").read_text()),
         ("NanoVG, drawing (in DPF: dgl/src/nanovg)", (DPF / "dgl/src/nanovg/LICENSE.txt").read_text()),

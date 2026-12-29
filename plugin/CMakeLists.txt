@@ -86,11 +86,14 @@ find_library(RT_LIB rt)
 # the two plugins, from the same sources: Dussek (the keyboard instruments) and Weidinger (the brass);
 # each its own DistrhoPluginInfo.h (src/plugins/<name>/: the name, the IDs, PE_PLUGIN_KIND)
 set(PE_PLUGINS dussek weidinger)
-# macOS adds an AudioUnit (AUv2: Logic Pro and GarageBand load nothing else)
-set(PE_TARGETS jack)
-# the plugin formats are ours (src/host/); -DPE_DPF_FORMATS="clap;lv2;vst3;au" builds DPF's in their place, to
-# compare the two
-set(PE_DPF_FORMATS "" CACHE STRING "formats of our own to build with DPF instead (clap, lv2, vst3, au)")
+# macOS adds an AudioUnit (AUv2: Logic Pro and GarageBand load nothing else).
+# The plugin formats and the standalone are ours (src/host/); -DPE_DPF_FORMATS="clap;lv2;vst3;au;standalone" builds
+# DPF's in their place, to compare the two
+set(PE_TARGETS)
+set(PE_DPF_FORMATS "" CACHE STRING "what of our own to build with DPF instead (clap, lv2, vst3, au, standalone)")
+if("standalone" IN_LIST PE_DPF_FORMATS)
+  list(APPEND PE_TARGETS jack)
+endif()
 foreach(f clap lv2 vst3 au)
   if(f IN_LIST PE_DPF_FORMATS)
     list(APPEND PE_TARGETS ${f})
@@ -114,21 +117,6 @@ foreach(p ${PE_PLUGINS})
     FILES_DSP src/host/DpfPlugin.cpp src/PianoPlugin.cpp)
   target_include_directories(${p} PUBLIC src src/plugins/${p})
   target_link_libraries(${p} PUBLIC Threads::Threads ${CMAKE_DL_LIBS} m)
-  # the standalone's `render` command (midi2wav's code through pe_cli), before DPF's main, and
-  # StandaloneMain.cpp so Windows standalone builds include WASAPI, ASIO, and DirectSound with
-  # runtime audio engine and device selection.
-  get_target_property(_jack_sources ${p}-jack SOURCES)
-  list(FILTER _jack_sources EXCLUDE REGEX "DistrhoPluginMain\\.cpp$")
-  list(APPEND _jack_sources
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/StandaloneMain.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/StandaloneCli.cpp")
-  set_target_properties(${p}-jack PROPERTIES SOURCES "${_jack_sources}")
-  target_include_directories(${p}-jack PRIVATE
-    src/asio
-    ${CMAKE_CURRENT_SOURCE_DIR}/dpf/distrho/src/jackbridge)
-  if(WIN32)
-    target_link_libraries(${p}-jack PRIVATE dsound ole32 advapi32 uuid)
-  endif()
 endforeach()
 
 if(PE_UI)
@@ -172,7 +160,6 @@ elseif(WIN32)
   foreach(p ${PE_PLUGINS})
     file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/generated/WindowIcon-${p}.rc
          "1 ICON \"${CMAKE_CURRENT_SOURCE_DIR}/../packaging/icon/${p}.ico\"\n")
-    target_sources(${p}-jack PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated/WindowIcon-${p}.rc)
   endforeach()
 endif()
 
@@ -243,6 +230,48 @@ function(pe_set_module t folder name symbols)
     target_compile_options(${t} PRIVATE -fno-gnu-unique) # a host can unload the file
   endif()
 endfunction()
+
+# the standalone: a JACK client, else on the system's own audio (RtAudio and RtMidi, from DPF's tree)
+if(NOT "standalone" IN_LIST PE_DPF_FORMATS)
+  if(UNIX AND NOT APPLE)
+    find_package(PkgConfig QUIET)
+    if(PKG_CONFIG_FOUND)
+      pkg_check_modules(PE_ALSA QUIET alsa)
+      pkg_check_modules(PE_PULSEAUDIO QUIET libpulse-simple)
+    endif()
+  endif()
+  foreach(p ${PE_PLUGINS})
+    set(t ${p}-standalone)
+    add_executable(${t} src/host/standalone/Main.cpp src/host/standalone/Standalone.cpp
+      src/host/standalone/JackDriver.cpp src/host/standalone/NativeDriver.cpp)
+    set_target_properties(${t} PROPERTIES OUTPUT_NAME ${p} RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/bin/$<0:>)
+    target_include_directories(${t} PRIVATE src/asio)
+    target_include_directories(${t} SYSTEM PRIVATE dpf/distrho/src/jackbridge)
+    target_link_libraries(${t} PRIVATE ${p}-dsp pe_common)
+    if(PE_UI)
+      target_compile_definitions(${t} PRIVATE PE_STANDALONE_UI)
+      pe_add_window(${t} ${p})
+    endif()
+    if(APPLE)
+      target_link_libraries(${t} PRIVATE "-framework CoreAudio" "-framework CoreFoundation" "-framework CoreMIDI")
+    elseif(WIN32)
+      target_link_libraries(${t} PRIVATE dsound ksuser mfplat mfuuid ole32 advapi32 uuid winmm wmcodecdspuuid)
+      if(PE_UI)
+        set_target_properties(${t} PROPERTIES WIN32_EXECUTABLE TRUE)
+        target_sources(${t} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated/WindowIcon-${p}.rc)
+      endif()
+    else()
+      foreach(lib PE_ALSA PE_PULSEAUDIO)
+        if(${lib}_FOUND)
+          target_compile_definitions(${t} PRIVATE ${lib})
+          target_include_directories(${t} SYSTEM PRIVATE ${${lib}_INCLUDE_DIRS})
+          target_link_directories(${t} PRIVATE ${${lib}_LIBRARY_DIRS})
+          target_link_libraries(${t} PRIVATE ${${lib}_LIBRARIES})
+        endif()
+      endforeach()
+    endif()
+  endforeach()
+endif()
 
 include(cmake/Wrappers.cmake)
 # our CLAP once more, inside a wrapper to another format: `define` names it to ClapPlugin.cpp
@@ -380,6 +409,12 @@ if(PE_TEST_HOSTS AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/third_party/clap/include
       target_link_libraries(claphost PRIVATE X11::X11)
     endif()
   endif()
+endif()
+if(PE_TEST_HOSTS AND UNIX AND NOT APPLE) # a JACK server for the standalone: LD_LIBRARY_PATH=<build>/fakejack
+  add_library(fakejack SHARED tools/fakejack.cpp)
+  set_target_properties(fakejack PROPERTIES OUTPUT_NAME jack SOVERSION 0 CXX_VISIBILITY_PRESET hidden
+    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/fakejack)
+  target_link_libraries(fakejack PRIVATE Threads::Threads)
 endif()
 set(VST3_SDK ${CMAKE_CURRENT_SOURCE_DIR}/third_party/vst3sdk)
 set(PE_VST3_HOST_DEFAULT OFF)

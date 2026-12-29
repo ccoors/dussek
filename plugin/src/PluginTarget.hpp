@@ -1,5 +1,5 @@
 #pragma once
-// A target's own sources (PianoPlugin.cpp, PianoUI.cpp, StandaloneCli.cpp), never pe_common's: the kind
+// A target's own sources (PianoPlugin.cpp, PianoUI.cpp, host/standalone/), never pe_common's: the kind
 // the target is built as, from its DistrhoPluginInfo.h (src/plugins/<name>/, on its include path only)
 #include "DistrhoPluginInfo.h"
 #include "PluginKind.hpp"

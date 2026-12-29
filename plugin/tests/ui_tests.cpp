@@ -8240,12 +8240,12 @@ TEST(events_are_read_in_order)
 // ---- the plugin formats' side (src/host/)
 TEST(only_the_host_folder_knows_dpf)
 {
-    // DPF is reached through host/ (DpfPlugin.cpp, Editor.hpp) and the standalone's main alone
+    // DPF is reached through host/ alone (DpfPlugin.cpp, Editor.hpp, Window.cpp)
     const std::filesystem::path src = std::filesystem::path(PE_TESTS_DIR) / ".." / "src";
     int files = 0;
     for (const auto& e : std::filesystem::recursive_directory_iterator(src)) {
         const std::string name = std::filesystem::relative(e.path(), src).generic_string();
-        if (!e.is_regular_file() || name.rfind("host/", 0) == 0 || name.rfind("plugins/", 0) == 0 || name.rfind("Standalone", 0) == 0)
+        if (!e.is_regular_file() || name.rfind("host/", 0) == 0 || name.rfind("plugins/", 0) == 0)
             continue;
         std::string text;
         CHECK(tool::readFile(e.path().string(), text));

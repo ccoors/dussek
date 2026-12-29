@@ -1,5 +1,5 @@
 #pragma once
-// The plugin's window in a host's (or, floating, on its own) without DPF's plugin side: DPF's drawing library
+// The plugin's window in a host's (or on its own: floating, or the standalone's) without DPF's plugin side: DPF's drawing library
 // (DGL) and PianoUI on it. A plugin format opens one and is its WindowOwner. Main thread; sizes in pixels.
 #include <cstdint>
 #include <memory>
@@ -54,6 +54,11 @@ public:
     virtual bool visible() const = 0;
     virtual void setTitle(const char* title) = 0;
     virtual void setTransient(uintptr_t window) = 0;
+
+    // ---- the standalone's (PE_STANDALONE_UI): the program's loop
+    /// shows the window until it is closed or quit(); the owner's idle() about 30 times a second
+    virtual void run() = 0;
+    virtual void quit() = 0;
 };
 
 } // namespace pe::host

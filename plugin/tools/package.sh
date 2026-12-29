@@ -19,7 +19,7 @@ for p in dussek weidinger; do
         [ -e "$bin/$f" ] && cp -R "$bin/$f" "$out/"
     done
 done
-# macOS: the standalones as apps (DPF builds plain executables)
+# macOS: the standalones as apps (the build makes plain ones)
 if [ "$platform" = macos ]; then
     packaging/macos/make-app.sh "$out/dussek" "$version" "$out/Dussek.app"
     packaging/macos/make-app.sh "$out/weidinger" "$version" "$out/Weidinger.app"
@@ -65,8 +65,6 @@ dussek.exe and weidinger.exe play the instruments beside them: start them from t
 for the plugins: copy the folder \"instruments\" into %APPDATA%\\Dussek, dussek.vst3 and weidinger.vst3
 into C:\\Program Files\\Common Files\\VST3, dussek.clap and weidinger.clap into
 C:\\Program Files\\Common Files\\CLAP, dussek.lv2 and weidinger.lv2 into %APPDATA%\\LV2.
-Started from a console, the standalone first says \"Failed to load JACK DLL\": expected without
-JACK, it then uses the system's audio.
 Built with MinGW (UCRT): Windows 10 or newer, 64 bit. Not signed: Windows may warn about an
 unknown publisher (\"More info\", then \"Run anyway\")." ;;
     *)

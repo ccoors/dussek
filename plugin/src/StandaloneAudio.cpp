@@ -224,4 +224,36 @@ std::vector<std::string> standaloneMidiInputs() {
     return {};
 }
 
+bool hasStandaloneMidi() {
+    std::lock_guard<std::mutex> lock(backendMutex());
+    return backendInstance().openMidiInputs != nullptr;
+}
+
+bool openStandaloneMidiInputs() {
+    std::function<bool()> fn;
+    {
+        std::lock_guard<std::mutex> lock(backendMutex());
+        fn = backendInstance().openMidiInputs;
+    }
+    return fn && fn();
+}
+
+uint32_t currentStandaloneBufferSize() {
+    std::function<uint32_t()> fn;
+    {
+        std::lock_guard<std::mutex> lock(backendMutex());
+        fn = backendInstance().getBufferSize;
+    }
+    return fn ? fn() : 0;
+}
+
+bool selectStandaloneBufferSize(uint32_t frames) {
+    std::function<bool(uint32_t)> fn;
+    {
+        std::lock_guard<std::mutex> lock(backendMutex());
+        fn = backendInstance().selectBufferSize;
+    }
+    return fn && fn(frames);
+}
+
 }  // namespace pe

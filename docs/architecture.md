@@ -266,7 +266,7 @@ at -126.0 dB on a phrase with slurs, a key in the fade, a chord, a steal, the ai
 
 ## The plugin
 
-`plugin/` is C++17, its CLAP [284] and LV2 [285] our own, its VST3 and AudioUnit the CLAP inside clap-wrapper [286], its standalone made by DPF: LV2 and the JACK standalone are the main targets; CLAP and
+`plugin/` is C++17, its CLAP [284] and LV2 [285] our own, its VST3 and AudioUnit the CLAP inside clap-wrapper [286], its standalone our own too [287]: LV2 and the JACK standalone are the main targets; CLAP and
 VST3 are tested on Linux and Windows too. The same sources build two plugins [239]: Dussek (the
 keyboard instruments) and Weidinger (the brass; a preview, in the same releases). Each target's
 `src/plugins/<name>/DistrhoPluginInfo.h` defines `PE_PLUGIN_KIND`; `PluginKind.hpp` holds what tells
@@ -292,6 +292,10 @@ one file (`plugin/cmake/Wrappers.cmake`; no CLAP is looked up). What a project k
 VST3 and from 0 in the AudioUnit, the session's text (`au/AuSession.cpp` reads the dictionaries DPF's AudioUnit saved). What is wrong in
 the wrapper is mended by `plugin/patches/clap-wrapper/`, each patch with its reason, on a copy in the build folder; one that
 no longer applies stops the build.
+The standalone is `host/standalone/`: `Standalone.cpp` is the plugin's host and its window's owner, and plays through an
+`AudioDriver`: `JackDriver.cpp` where a JACK server runs (libjack opened at run time), else `NativeDriver.cpp` on the system's audio
+and MIDI (RtAudio, RtMidi). Notes from other threads (the window's keys, RtMidi) reach the audio thread through `MidiQueue`.
+`tools/fakejack.cpp` is a JACK server only pretended, a libjack that plays a file of events to its client, for the tests.
 `dsp_tests` plays the DSP side without a format. Sessions saved by 0.6.0 (`plugin/tests/sessions/`) are
 loaded in every format by offline hosts (`plugin/tools/`) in `just test-plugin`.
 

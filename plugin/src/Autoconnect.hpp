@@ -1,5 +1,5 @@
 // The JACK standalone's outputs to the system's playback: which ports to connect (pure; the JACK
-// calls are StandaloneCli.cpp's). Under PipeWire nothing links a JACK client by itself.
+// calls are host/standalone/JackDriver.cpp's). Under PipeWire nothing links a JACK client by itself.
 #pragma once
 #include <string>
 #include <utility>

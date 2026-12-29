@@ -13,7 +13,7 @@ out=$(pwd)/dist/dussek-$version-macos.pkg
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-# the apps (package.sh made them: DPF builds plain executables), Dussek's in app/, lv2/, …, Weidinger's in
+# the apps (package.sh made them: the build makes plain ones), Dussek's in app/, lv2/, …, Weidinger's in
 # weidinger-app/, weidinger-lv2/, …; the AudioUnits (.component) in au/, weidinger-au/
 for p in dussek weidinger; do
     pre=$([ $p = weidinger ] && echo weidinger- || true)

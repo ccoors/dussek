@@ -1,6 +1,7 @@
 // Compiled into the formats of our own, never into DPF's (Editor.hpp picks the base by PE_OWN_EDITOR).
 #include "host/Window.hpp"
 #include "host/Editor.hpp"
+#include "Paths.hpp"
 #include "PluginTarget.hpp"
 
 #include "Application.hpp"
@@ -21,7 +22,11 @@ START_NAMESPACE_DISTRHO
 class PluginApplication : public DGL_NAMESPACE::Application {
 public:
     PluginApplication()
+#ifdef PE_STANDALONE_UI
+        : Application(true, kTypeClassic)
+#else
         : Application(false, kTypeClassic)
+#endif
     {
         setClassName(DISTRHO_PLUGIN_BRAND "-" DISTRHO_PLUGIN_NAME);
     }
@@ -104,7 +109,9 @@ void EditorBase::setSize(uint32_t width, uint32_t height)
 const char* EditorBase::binary()
 {
     static const std::string path = [] {
-#ifdef DISTRHO_OS_WINDOWS
+#if defined(PE_STANDALONE_UI)
+        return executablePath();
+#elif defined(DISTRHO_OS_WINDOWS)
         HMODULE module = nullptr;
         char name[MAX_PATH] = "";
         if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)&gWindow, &module))
@@ -188,8 +195,29 @@ public:
     void setTitle(const char* title) override { fWindow.setTitle(title); }
     void setTransient(uintptr_t window) override { fWindow.setTransientParent(window); }
 
+    void run() override
+    {
+        fWindow.show();
+        fWindow.focus();
+        fRunning = true;
+        fApp.addIdleCallback(this);
+        fApp.exec();
+        fApp.removeIdleCallback(this);
+        fRunning = false;
+    }
+    void quit() override
+    {
+        fWindow.close();
+        fApp.quit();
+    }
+
 private:
-    void idleCallback() override { fOwner.idle(); }
+    void idleCallback() override
+    {
+        fOwner.idle();
+        if (fRunning && !fApp.isQuitting())
+            fEditor->uiIdle(); // the events are the loop's
+    }
     static WindowSize scaled(double scale)
     {
         const WindowSize s = defaultSize();
@@ -201,7 +229,7 @@ private:
     EditorApplication fApp;
     EditorWindow fWindow;
     std::unique_ptr<EditorBase> fEditor;
-    bool fTimer = false;
+    bool fTimer = false, fRunning = false;
 };
 
 WindowSize Window::defaultSize() { return { DISTRHO_UI_DEFAULT_WIDTH, DISTRHO_UI_DEFAULT_HEIGHT }; }

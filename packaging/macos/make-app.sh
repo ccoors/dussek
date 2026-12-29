@@ -1,5 +1,5 @@
 #!/bin/bash
-# A macOS standalone as an app: DPF builds a plain executable.
+# A macOS standalone as an app: the build makes a plain executable.
 #   packaging/macos/make-app.sh <the executable> <version> <Name.app>
 # The app's name from its folder (Dussek, Weidinger), its identifier de.ccoors.<executable>, its icon
 # packaging/icon/<executable>.icns; Weidinger has no audio input (no microphone to ask for).

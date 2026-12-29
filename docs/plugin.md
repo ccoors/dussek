@@ -1,8 +1,8 @@
 # The plugin
 
 A C++ plugin around the engine's C interface, as LV2, CLAP, VST3 and a JACK standalone, on
-macOS also an AudioUnit (AUv2, for Logic Pro and GarageBand). The formats are our own, the VST3 and the AudioUnit
-made from the CLAP; DPF makes the standalone and draws the window. LV2 and the standalone are the main
+macOS also an AudioUnit (AUv2, for Logic Pro and GarageBand). The formats and the standalone are our own, the VST3 and the
+AudioUnit made from the CLAP; the window is drawn with DPF's library. LV2 and the standalone are the main
 targets; all four are tested on Linux, Windows and macOS, the AudioUnit on macOS too. The macOS build is
 universal (Apple silicon and Intel): CI runs its UI tests on both chips (Intel under Rosetta) and
 the AudioUnits through Apple's `auval`. The brass are
@@ -50,12 +50,12 @@ through `pw-jack`:
 - Keyboards are not linked: connect them in a patchbay.
 
 Without the script: `plugin/build/bin/dussek` (or the installed `dussek`). On Linux the standalone
-links its outputs itself when nothing else does: half a second after its ports appear, still
+links its outputs itself when nothing else does: half a second after it starts, still
 unlinked, they go to the first playback device JACK lists (under PipeWire the default output, under
 JACK `system:playback_1` and `_2`; a mono device takes both). A session manager or your own routing
 that links them first wins; `DUSSEK_AUTOCONNECT=0` turns it off.
 
-Without a JACK server the standalone plays on its own audio (DPF's fallback: CoreAudio on macOS,
+Without a JACK server the standalone plays on the system's own audio (CoreAudio on macOS,
 WASAPI, ASIO, or DirectSound on Windows, PulseAudio or ALSA on Linux) to the chosen output. It opens
 every MIDI input present at start; the MIDI tab then has an **Audio and MIDI** section: **Audio engine**
 (WASAPI, ASIO, DirectSound on Windows), **Audio device** (and **ASIO control panel…** when ASIO is
@@ -834,6 +834,6 @@ to load (`--settle`) give the same file. `austate.cpp` (macOS) loads and saves
 an installed AudioUnit's session and chooses its factory presets. `claphost --describe` lists all a host can ask of the CLAP, `--hostile` treats it as a
 careless host would, and `--window` (X11) opens, clicks, resizes and closes its window; `lv2host.cpp` does the last two to the LV2,
 `vst3host` to the VST3 (`--beside` runs two plugins in one process, `--no-input` leaves the input bus out).
-`-DPE_DPF_FORMATS="clap;lv2;vst3;au"` builds DPF's in place of ours, to compare them. A cross build leaves them out (`-DPE_TEST_HOSTS=OFF`). The
+`-DPE_DPF_FORMATS="clap;lv2;vst3;au;standalone"` builds DPF's in place of ours, to compare them. A cross build leaves them out (`-DPE_TEST_HOSTS=OFF`). The
 plugin matches the engine's own render bit for bit, up to float32 FFT rounding when the pre-roll
 shifts the block grid.

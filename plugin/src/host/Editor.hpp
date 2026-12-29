@@ -9,6 +9,7 @@
 #include "DistrhoStandaloneUtils.hpp"
 #else
 #include "NanoVG.hpp"
+#include "StandaloneAudio.hpp"
 #endif
 
 #include <algorithm>
@@ -68,15 +69,15 @@ protected:
 
 #else // PE_OWN_EDITOR
 
-/// a plugin has no audio of its own
+/// the standalone's own audio and MIDI (StandaloneAudio.hpp); a plugin has none, nor the standalone under JACK
 struct NativeAudio {
-    static bool active() { return false; }
-    static bool supportsMidi() { return false; }
-    static bool midiEnabled() { return false; }
-    static bool requestMidi() { return false; }
-    static bool supportsBufferSizes() { return false; }
-    static uint32_t bufferSize() { return 0; }
-    static bool requestBufferSize(uint32_t) { return false; }
+    static bool active() { return hasStandaloneAudioBackend(); }
+    static bool supportsMidi() { return hasStandaloneMidi(); }
+    static bool midiEnabled() { return !standaloneMidiInputs().empty(); }
+    static bool requestMidi() { return openStandaloneMidiInputs(); } // opens the inputs present, all again
+    static bool supportsBufferSizes() { return currentStandaloneBufferSize() != 0; }
+    static uint32_t bufferSize() { return currentStandaloneBufferSize(); }
+    static bool requestBufferSize(uint32_t frames) { return selectStandaloneBufferSize(frames); }
 };
 
 class WindowOwner;
@@ -104,7 +105,16 @@ protected:
     bool openFileBrowser(const FileBrowserOptions& options);
     void setSize(uint32_t width, uint32_t height); // the window's, which the host may refuse
 
-    static Format format() { return Format::Other; }
+    static Format format()
+    {
+#if defined(PE_STANDALONE_UI)
+        return Format::Standalone;
+#elif defined(PE_WRAPPED_AU)
+        return Format::AudioUnit;
+#else
+        return Format::Other;
+#endif
+    }
     const char* resources() const { return fResources.empty() ? nullptr : fResources.c_str(); }
     static const char* binary();
 

@@ -190,9 +190,9 @@ public:
     }
     // every parameter at the preset's value, then its states (the instrument, the rest at their defaults);
     // the states take locks: an LV2 host restores a preset itself, VST3 and CLAP hosts call this off the
-    // audio thread in practice. On the audio thread it is a MIDI program change the wrapper caught (the
-    // JACK standalone loads program N on channel 1's program change N, the toggle unread, the UI never
-    // told): ignored, the MIDI route reads the same message as the toggle says
+    // audio thread in practice. On the audio thread it is a MIDI program change a wrapper caught (DPF's JACK standalone
+    // loads program N on channel 1's program change N, the toggle unread, the UI never told): ignored, the MIDI
+    // route reads the same message as the toggle says
     void loadProgram(uint32_t index) override
     {
         if (std::this_thread::get_id() == fAudioThread.load(std::memory_order_relaxed))

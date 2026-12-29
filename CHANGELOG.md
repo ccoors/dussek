@@ -16,16 +16,22 @@ break is allowed but listed under "Breaking" (`docs/compatibility.md`).
 
 ### Changed
 
-- The plugins are built on our own code instead of the framework's; projects open as before.
+- The plugins and the standalones are built on our own code instead of the framework's; projects open as before.
   In CLAP a control moved in the window reaches the host, and its session, also while the host is not processing
   audio, and one moved by a MIDI controller shows in the host and in the window.
   In VST3 the Analysis and Visualization panels work in every host, automation follows its curve within an audio block, and
   automation written for the host's hidden "Current Program" parameter is gone.
+  A second standalone started beside the first links itself to the speakers too, and a standalone that finds no audio says why.
 - Less CPU load while dampers fall and at half pedal, most on slow machines (a Raspberry Pi). The
   sound is the same.
 - On ARM ringing strings are computed one group at a time again, as before 0.6.0: taking two together,
   a gain on a PC's processor, should cost a Raspberry Pi 3 time (estimated; a Pi 4 shows no difference).
   Reported by [@datyoma](https://github.com/datyoma).
+
+### Fixed
+
+- In the standalones a bank select on channel 1 (controller 0, which many keyboards send with a program change) moved the first
+  control: it muted Weidinger, and turned a harpsichord's 8' stop off in Dussek.
 
 ## 0.6.0 — 2026-12-26
 

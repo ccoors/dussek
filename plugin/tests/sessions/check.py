@@ -6,7 +6,8 @@
 By key: every state and every parameter of the session is unchanged; a parameter the release did not know is at
 its default. The IDs hosts store (CLAP and VST3 IDs, LV2 symbols and port numbers) are unchanged.
 Then what a session may meet: an instrument that is not installed, a newer release's keys, a locale with
-decimal commas; a careless host and one with a window; the VST3 plays the CLAP's samples. The AudioUnits
+decimal commas; a careless host and one with a window; the VST3 plays the CLAP's samples; the standalone on a
+pretended JACK server. The AudioUnits
 (on a Mac by default) are the installed ones. A format whose test host was not built is skipped, and says so. Exit 1 on any difference.
 The sessions: tools/sessions.py, README.md.
 """
@@ -162,6 +163,52 @@ def same_samples(b, plugin: str) -> list[str]:
     return [f"{name} differs" for name, g in zip(("the VST3", "the VST3 without an input bus"), got) if g != want] or ["silent"]
 
 
+def standalone(b, plugin: str, case: str) -> list[str]:
+    """the program on a JACK server that is only pretended (tools/fakejack.cpp): what it plays and what it asks of the server"""
+    name = plugin.capitalize()
+    shown = subprocess.Popen(["Xvfb", "-displayfd", "1", "-screen", "0", "1400x1000x24"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+
+    def play(run: str, settle: str, events: str, **more) -> tuple[str, bytes, str]:
+        """how it ended, the samples, the server's log"""
+        d = b.work / run
+        d.mkdir(exist_ok=True)
+        (d / "events.txt").write_text(events)
+        env = {**os.environ, **b.env, "DISPLAY": display, "WAYLAND_DISPLAY": "", "LD_LIBRARY_PATH": str(s.BUILD / "fakejack"),
+               "FAKEJACK_EVENTS": str(d / "events.txt"), "FAKEJACK_OUT": str(d / "o.wav"), "FAKEJACK_LOG": str(d / "log"),
+               "FAKEJACK_SETTLE": settle, "FAKEJACK_SECONDS": "3", **more}
+        try:
+            p = subprocess.run([b.folder / plugin], env=env, capture_output=True, text=True, timeout=60)
+            end = "" if p.returncode == 0 else f"exit {p.returncode}: {p.stderr[-300:]}"
+        except subprocess.TimeoutExpired:
+            end = "it does not end"
+        return end, (d / "o.wav").read_bytes()[44:], (d / "log").read_text()
+
+    def loudest(samples: bytes) -> float:
+        return max((abs(v) for (v,) in struct.iter_unpack("<f", samples)), default=0.0)
+
+    notes = "0.10 144 60 90\n{}1.0 144 64 90\n"
+    try:
+        display = ":" + shown.stdout.readline().strip()
+        for settle in SETTLES:
+            if case == "plays":  # a bank select, which many keyboards send, is no parameter's
+                with ThreadPoolExecutor(2) as two:
+                    (end, plain, log), (_, bank, _) = two.map(lambda a: play(a[0], settle, notes.format(a[1])), [("plain", ""), ("bank", "0.5 176 0 0\n")])
+                wrong = [end] if end else []
+                wrong += [] if plain == bank else [f"a bank select changes the sound (peak {loudest(plain):.3f}, then {loudest(bank):.3f})"]
+                wrong += [f"{l!r} is not in the server's log" for l in
+                          [f"connect {name}:audio_out_{i} to speakers:playback_{i}" for i in (1, 2)] + ["close"] if l not in log.splitlines()]
+            else:
+                end, plain, _ = play(case, settle, notes.format(""), FAKEJACK_THEN=case)
+                wrong = [end] if end else []
+            half = len(plain) // 8 * 4
+            if loudest(plain[:half]) > 0:  # else the instrument may not have been there in time
+                return wrong + ([] if loudest(plain[half:]) > 0 else ["silent in the end"])
+        return wrong + ["silent"]
+    finally:
+        shown.kill()
+        shown.wait()
+
+
 def factory_presets(b, plugin: str) -> list[str]:
     """the shipped presets, by the numbers a project keeps, and the last one chosen comes with a session"""
     want = [f"{i}\t{n}" for i, n in enumerate(s.run([s.BUILD / f"{plugin}-presets"], **b.env).splitlines())]
@@ -240,6 +287,9 @@ def jobs(folder: Path, formats: list[str], work: Path, locales: list[str]):
         yield f"{plugin} the shipped presets for a host", lambda b=bundle(), plugin=plugin: [] if s.run([s.BUILD / f"{plugin}-presets"], **b.env) else ["none"]
         if "au" in formats:
             yield f"{plugin} au factory presets", lambda b=bundle(), plugin=plugin: factory_presets(b, plugin)
+        if (s.BUILD / "fakejack" / "libjack.so.0").exists() and shutil.which("Xvfb"):
+            for case, says in (("plays", "plays, linked to the speakers"), ("shutdown", "ends with its server"), ("resize", "another block size while it plays")):
+                yield f"{plugin} standalone {says}", lambda b=bundle(), plugin=plugin, case=case: standalone(b, plugin, case)
         for fmt in (f for f in ("clap", "lv2", "vst3") if f in formats and windowed(f)):
             yield f"{plugin} {fmt} its window", lambda b=bundle(), plugin=plugin, fmt=fmt: window(b, plugin, fmt)
 

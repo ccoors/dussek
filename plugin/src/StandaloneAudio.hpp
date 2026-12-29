@@ -23,9 +23,8 @@ StandaloneAudioConfig loadStandaloneAudioConfig();
 void saveStandaloneAudioConfig(const StandaloneAudioConfig& cfg);
 void saveStandaloneBufferSize(uint32_t frames);
 
-// Runtime callbacks registered by the standalone RtAudio bridge.
-// In plugin builds (CLAP/VST3/LV2) and unit tests without a registered bridge,
-// these return sensible defaults without touching audio hardware.
+// Runtime callbacks registered by the standalone's own audio (host/standalone/NativeDriver.cpp).
+// In a plugin, under JACK and in unit tests without one, these return sensible defaults without touching audio hardware.
 struct StandaloneAudioBackend {
     std::function<std::vector<std::string>()> getEngines;
     std::function<std::string()> getCurrentEngine;
@@ -39,6 +38,10 @@ struct StandaloneAudioBackend {
     std::function<bool()> openControlPanel;
 
     std::function<std::vector<std::string>()> getMidiInputs;
+    std::function<bool()> openMidiInputs; // every input present, those open already again; false: none (unset: no MIDI)
+
+    std::function<uint32_t()> getBufferSize; // 0: no stream
+    std::function<bool(uint32_t frames)> selectBufferSize;
 };
 
 void setStandaloneAudioBackend(StandaloneAudioBackend backend);
@@ -56,5 +59,10 @@ bool hasStandaloneAudioControlPanel();
 bool openStandaloneAudioControlPanel();
 
 std::vector<std::string> standaloneMidiInputs();
+bool hasStandaloneMidi();
+bool openStandaloneMidiInputs();
+
+uint32_t currentStandaloneBufferSize();
+bool selectStandaloneBufferSize(uint32_t frames);
 
 }  // namespace pe

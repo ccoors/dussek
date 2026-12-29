@@ -5501,3 +5501,27 @@ view was not counted; 16 program lists and a unit for each MIDI channel; a windo
 `vst3host` got a window of its own, a careless mode, and two plugins in one process; `check.py` runs them. Built on Linux; compiled for
 Windows with MinGW. Not checked: the AudioUnit, which only a Mac can build (CI: `auval`, 0.6.0's sessions), and a real host on
 Windows or macOS.
+
+<a id="step-287"></a>
+### 287. Our own standalone
+
+The standalone is ours too (issue 16), in `plugin/src/host/standalone/`: a JACK client that opens libjack at run time, else the
+system's audio by RtAudio and RtMidi, with the choice of engine, device and buffer size it had (step 215 and before). What is left of DPF is the
+drawing library, and its plugin side where a build asks for it to compare.
+
+**How it is compared.** `tools/fakejack.cpp` is a libjack without a server: it plays a file of events to its client, writes down what
+the client asks for and keeps what it plays. DPF's standalone gives the same samples each time under it, and ours gives DPF's to the bit, in both
+plugins, also when the block size doubles half way. The ports, their order and names, the window's pixels before and after a click
+and when opened again, its place and the session are the same.
+
+**What DPF's got wrong.** A parameter without a controller of its own counts as controller 0's there, so a bank select (controller 0, value 0)
+on channel 1 moved the first: Weidinger's volume, to silence, and Dussek's 8' stop. Ours leaves MIDI to the plugin.
+
+**What else changed.** The outputs are linked by the client itself; a second client looked for them by the name before, and a second Dussek,
+which gets another name, stayed unlinked. Without audio the program says why, on Windows and macOS in a message, and exits with 1. The rate or the
+block size changes under a lock the audio thread only tries: that block is silent.
+
+`check.py` runs three cases on the pretended server: the bank select and the links (both fail with DPF's), the server's end, another
+block size. The Windows program was built with MinGW with an engine that is only a stand-in, and tried under Wine: window, WASAPI, DirectSound,
+another buffer size. Not checked: macOS, real Windows, ASIO, a real keyboard. The AudioUnit's window had lost the room at its lower edge
+for a host's resize corner in step 286; it has it again, not checked on a Mac either.
