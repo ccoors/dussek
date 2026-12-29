@@ -199,11 +199,12 @@ def standalone(b, plugin: str, case: str) -> list[str]:
                           [f"connect {name}:audio_out_{i} to speakers:playback_{i}" for i in (1, 2)] + ["close"] if l not in log.splitlines()]
             else:
                 end, plain, _ = play(case, settle, notes.format(""), FAKEJACK_THEN=case)
+                bank = plain
                 wrong = [end] if end else []
             half = len(plain) // 8 * 4
-            if loudest(plain[:half]) > 0:  # else the instrument may not have been there in time
+            if min(loudest(plain[:half]), loudest(bank)) > 0:  # else the instrument may not have been there in time, in either run
                 return wrong + ([] if loudest(plain[half:]) > 0 else ["silent in the end"])
-        return wrong + ["silent"]
+        return wrong or ["silent"]
     finally:
         shown.kill()
         shown.wait()
