@@ -27,6 +27,7 @@ PLUGINS = {
 }
 EXT = {"clap": "clap-state", "vst3": "vst3-state", "lv2": "ttl"}
 DPF_URN = "urn:distrho:"
+VST3_FIRST = 2084  # the first parameter's VST3 ID: DPF's own four and 2080 MIDI controllers come before it
 
 
 def uri(plugin: str) -> str:
@@ -186,4 +187,4 @@ def make(folder: Path, version: str, formats: list[str]) -> None:
 if __name__ == "__main__":
     if len(sys.argv) not in (4, 6) or sys.argv[1] != "make":
         raise SystemExit(__doc__)
-    make(Path(sys.argv[2]), sys.argv[3], sys.argv[5].split(",") if len(sys.argv) == 6 else ["clap", "lv2"])
+    make(Path(sys.argv[2]), sys.argv[3], sys.argv[5].split(",") if len(sys.argv) == 6 else ["clap", "lv2", "vst3"])

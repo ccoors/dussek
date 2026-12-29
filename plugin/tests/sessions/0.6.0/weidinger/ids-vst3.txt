@@ -1,0 +1,70 @@
+class	2046504473616C637267645773726343	Audio Module Class	Weidinger
+class	204650446C7274637267645773726343	Component Controller Class	Weidinger
+midi	2080
+0	Buffer Size	0	32768	0	32767	18
+1	Sample Rate	0	384000	0	0	18
+2	Latency	0	3.84e+06	0	0	18
+3	Current Program	0	0	0	0	32793
+2084	Volume	-40	24	0	0	1
+2085	Dynamics	10	70	45	0	1
+2086	Player's variation	0	400	100	0	1
+2087	Mic position	0	5	2	5	8
+2088	Mic distance	0	20	0	0	0
+2089	Mic spacing	0	1000	50	0	0
+2090	Left mic x	-20	20	-0.25	0	0
+2091	Left mic y	-20	20	-1.25	0	0
+2092	Left mic z	-0.7	3	0.45	0	0
+2093	Right mic x	-20	20	0.250001	0	0
+2094	Right mic y	-20	20	-1.25	0	0
+2095	Right mic z	-0.7	3	0.45	0	0
+2096	Left mic pattern	0	100	0	0	0
+2097	Left mic aim	-180	180	0	0	0
+2098	Left mic tilt	-90	90	0	0	0
+2099	Right mic pattern	0	100	0	0	0
+2100	Right mic aim	-180	180	0	0	0
+2101	Right mic tilt	-90	90	0	0	0
+2102	Distance level	0	1	0	1	8
+2103	Room	-40	12	7.15256e-07	0	1
+2104	Concert pitch	415	466	440	0	0
+2105	Temperament	0	9	0	9	8
+2106	Temperament key	0	11	0	11	8
+2107	Mute	0	7	0	7	1
+2108	Growl	0	100	0	0	1
+2109	Flutter	0	100	0	0	1
+2110	Vibrato	0	100	0	0	1
+2111	Plunger	0	100	50	0	1
+2112	Plunger by hand	0	1	0	1	1
+2113	Air	0	127	80	0	1
+2114	Air by hand	0	1	0	1	1
+2115	Virtual player	0	1	1	1	1
+2116	Solo	0	1	0	1	1
+2117	Glide	0	2	1	2	9
+2118	Glide held	0	1	0	1	1
+2119	Glide time	40	1200	220	0	1
+2120	Aftertouch to	0	1	0	1	9
+2121	Air added	0	100	0	0	1
+2122	UI sustain pedal	0	1	0	0	0
+2123	UI sostenuto pedal	0	1	0	0	0
+2124	UI soft pedal	0	1	0	0	0
+2125	UI panic	0	1	0	0	0
+2126	UI MIDI learn	0	103	0	103	0
+2127	UI MIDI map	0	1.67772e+07	0	16777215	0
+2128	UI felt original	0	1	0	1	0
+2129	Keys 1	0	1.67772e+07	0	16777215	2
+2130	Keys 2	0	1.67772e+07	0	16777215	2
+2131	Keys 3	0	1.67772e+07	0	16777215	2
+2132	Keys 4	0	1.67772e+07	0	16777215	2
+2133	Keys 5	0	1.67772e+07	0	16777215	2
+2134	Keys 6	0	1.67772e+07	0	16777215	2
+2135	Keys 7	0	1.67772e+07	0	16777215	2
+2136	Keys 8	0	1.67772e+07	0	16777215	2
+2137	Pedal depth	0	1	0	0	2
+2138	Sostenuto	0	1	0	0	2
+2139	Soft pedal	0	1	0	0	2
+2140	Voices	0	176	0	176	2
+2141	Diagnostics token	0	1.67772e+07	0	16777215	2
+2142	MIDI learned	0	4096	0	4096	2
+2143	MIDI instrument	0	1.67772e+07	0	16777215	2
+2144	Building	0	1	0	1	2
+2145	Felt original	0	1	0	1	2
+2146	Working	0	1	0	1	2

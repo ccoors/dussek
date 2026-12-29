@@ -1,0 +1,117 @@
+class	2046504473616C636B65734473726343	Audio Module Class	Dussek
+class	204650446C7274636B65734473726343	Component Controller Class	Dussek
+midi	2080
+0	Buffer Size	0	32768	0	32767	18
+1	Sample Rate	0	384000	0	0	18
+2	Latency	0	3.84e+06	0	0	18
+3	Current Program	0	2	0	2	32793
+2084	Stop 8'	0	1	1	1	1
+2085	Stop 4'	0	1	0	1	1
+2086	8' II	0	1	0	1	1
+2087	Lute	0	1	0	1	1
+2088	Buff	0	1	0	1	1
+2089	Motor	0	1	1	1	1
+2090	Sustain latch	0	1	0	1	1
+2091	Volume	-40	24	0	0	1
+2092	Hammer hardness	-24	24	0	0	1
+2093	Motor speed	1	12	7	0	1
+2094	Motor depth	0	100	70	0	1
+2095	Mallet	0	7	0	7	9
+2096	Bebung	0	100	30	0	1
+2097	Bend range	0	12	2	0	1
+2098	Dynamics	10	70	45	0	1
+2099	Sustain	50	400	100	0	0
+2100	Bass	-12	24	3.57628e-07	0	1
+2101	Strike variation	0	400	0	0	1
+2102	Live re-strike	0	1	0	1	1
+2103	Morph X	-1	1	0	0	1
+2104	Morph Y	-1	1	1	0	1
+2105	Mic position	0	5	1	5	8
+2106	Mic distance	0	20	0	0	0
+2107	Mic spacing	0	1000	50	0	0
+2108	Left mic x	-20	20	-0.25	0	0
+2109	Left mic y	-20	20	-1.25	0	0
+2110	Left mic z	-0.7	3	0.45	0	0
+2111	Right mic x	-20	20	0.250001	0	0
+2112	Right mic y	-20	20	-1.25	0	0
+2113	Right mic z	-0.7	3	0.45	0	0
+2114	Wall distance	0.15	2	0.15	0	0
+2115	Left mic pattern	0	100	0	0	0
+2116	Left mic aim	-180	180	0	0	0
+2117	Left mic tilt	-90	90	0	0	0
+2118	Right mic pattern	0	100	0	0	0
+2119	Right mic aim	-180	180	0	0	0
+2120	Right mic tilt	-90	90	0	0	0
+2121	Lid	0	100	100	0	0
+2122	Lid removed	0	1	0	1	0
+2123	Pillow	0	100	0	0	0
+2124	Spread all keys	0	1	1	1	0
+2125	Distance level	0	1	0	1	8
+2126	Room	-40	12	7.15256e-07	0	1
+2127	Concert pitch	415	466	440	0	0
+2128	Temperament	0	9	0	9	8
+2129	Temperament key	0	11	0	11	8
+2130	Stretch	-1	10	2.98023e-08	0	0
+2131	Unison width	0	400	100	0	0
+2132	Action knock	-40	12	7.15256e-07	0	1
+2133	Release noise	-40	24	-10	0	1
+2134	Pedal noise	-40	12	-20	0	1
+2135	Pedal ring	-40	12	-10	0	1
+2136	Sympathetic resonance	0	300	100	0	1
+2137	Audio input	-40	12	-40	0	1
+2138	Damper fall	0	400	100	0	1
+2139	Condition	0	100	10	100	1
+2140	Wear: variant	1	99	1	98	0
+2141	Wear: hammers	-100	100	0	0	1
+2142	Wear: voicing	-100	100	0	0	1
+2143	Wear: action noise	-100	100	0	0	1
+2144	Wear: dampers	-100	100	0	0	1
+2145	Wear: unisons	-100	100	0	0	0
+2146	Wear: tuning	-100	100	0	0	0
+2147	Wear: false beats	-100	100	0	0	0
+2148	Wear: strings	-100	100	0	0	0
+2149	Wear: soundboard	-100	100	0	0	0
+2150	Hammer grooves	0	100	0	0	1
+2151	Damper buzz	0	100	0	0	1
+2152	Rattle	0	100	0	0	1
+2153	Phantom partials	0	100	0	0	1
+2154	Preparation	0	5	0	5	8
+2155	Pluck position	5	50	20	0	1
+2156	Pluck brightness	25	400	100	0	1
+2157	Mute	0	100	60	0	1
+2158	Harmonic	2	8	2	6	1
+2159	Bolt mass	0	100	50	0	0
+2160	Bolt position	5	50	31	0	0
+2161	Paper buzz	0	100	50	0	1
+2162	Bass hardness	-24	24	0	0	1
+2163	Treble knock	-24	24	0	0	1
+2164	Knock tone	-2	2	0	0	1
+2165	Bass level	-12	12	0	0	1
+2166	Treble level	-12	12	0	0	1
+2167	Mid hardness	-24	24	0	0	1
+2168	Silent keys below	1	30	1	29	1
+2169	UI sustain pedal	0	1	0	0	0
+2170	UI sostenuto pedal	0	1	0	0	0
+2171	UI soft pedal	0	1	0	0	0
+2172	UI panic	0	1	0	0	0
+2173	UI MIDI learn	0	103	0	103	0
+2174	UI MIDI map	0	1.67772e+07	0	16777215	0
+2175	UI felt original	0	1	0	1	0
+2176	Keys 1	0	1.67772e+07	0	16777215	2
+2177	Keys 2	0	1.67772e+07	0	16777215	2
+2178	Keys 3	0	1.67772e+07	0	16777215	2
+2179	Keys 4	0	1.67772e+07	0	16777215	2
+2180	Keys 5	0	1.67772e+07	0	16777215	2
+2181	Keys 6	0	1.67772e+07	0	16777215	2
+2182	Keys 7	0	1.67772e+07	0	16777215	2
+2183	Keys 8	0	1.67772e+07	0	16777215	2
+2184	Pedal depth	0	1	0	0	2
+2185	Sostenuto	0	1	0	0	2
+2186	Soft pedal	0	1	0	0	2
+2187	Voices	0	176	0	176	2
+2188	Diagnostics token	0	1.67772e+07	0	16777215	2
+2189	MIDI learned	0	4096	0	4096	2
+2190	MIDI instrument	0	1.67772e+07	0	16777215	2
+2191	Building	0	1	0	1	2
+2192	Felt original	0	1	0	1	2
+2193	Working	0	1	0	1	2

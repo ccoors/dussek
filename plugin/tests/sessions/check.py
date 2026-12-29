@@ -54,12 +54,12 @@ def check_ids(fmt: str, before: str, after: str, old_symbols: set[str], count: i
         now = {l.split("\t")[1]: l for l in after.splitlines()}
         return [f"port {l!r} became {now.get(l.split(chr(9))[1])!r}" for l in before.splitlines()
                 if l.split("\t")[1] in old_symbols and now.get(l.split("\t")[1]) != l]
-    a = [l for l in before.splitlines()]
-    b = after.splitlines()
-    # VST3: the class's line and the wrapper's own parameters (below the first of ours) come first
-    first = next(i for i, l in enumerate(a) if not l.startswith(("class", "own")))
-    n = first + count
-    return [f"ID {x!r} became {y!r}" for x, y in zip(a[:n], b[:n] + [""] * n) if x != y]
+    a, b = before.splitlines(), after.splitlines()
+    out = []
+    if fmt == "vst3":  # the component's class a project names, then our parameters without the wrapper's own
+        out = [f"{l!r} is gone" for l in a if l.startswith("class") and "Audio Module Class" in l and l not in b]
+        a, b = ([l for l in x if l[0].isdigit() and int(l.split("\t")[0]) >= s.VST3_FIRST] for x in (a, b))
+    return out + [f"ID {x!r} became {y!r}" for x, y in zip(a[:count], b[:count] + [""] * count) if x != y]
 
 
 def peak(wav: Path) -> float:
