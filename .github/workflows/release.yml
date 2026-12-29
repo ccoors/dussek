@@ -41,18 +41,24 @@ jobs:
   linux:
     needs: version
     timeout-minutes: 60
-    runs-on: ubuntu-22.04   # the oldest LTS: glibc 2.35, so older systems run the build
+    runs-on: ubuntu-24.04
+    container: ubuntu:22.04   # glibc 2.35, so older systems run the build (its runner image ends in April 2027)
     steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: recursive
-      - name: System packages (DPF's)
+      - name: System packages (the bare image's, then DPF's)
+        env:
+          DEBIAN_FRONTEND: noninteractive
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential ca-certificates curl git python3 \
             cmake ninja-build pkg-config \
             libgl-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libdbus-1-dev \
             libjack-jackd2-dev libasound2-dev libpulse-dev
+          # the checkout is the runner's user's, the steps are root's: git refuses it otherwise
+          git config --system --add safe.directory '*'
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
       - uses: dtolnay/rust-toolchain@stable
       - uses: taiki-e/install-action@v2
         with:
@@ -77,7 +83,10 @@ jobs:
           tar -C dist -czf "$out.tar.gz" "$(basename "$out")"   # tar keeps the executables' mode
           echo "ARCHIVE=$out.tar.gz" >> "$GITHUB_ENV"
       - name: Installed, listed, uninstalled
-        run: packaging/linux/check-install.sh "$PORTABLE"
+        # not as root, who can write everywhere: the check of a failed install needs a folder it cannot
+        run: |
+          useradd --create-home player
+          runuser -u player -- packaging/linux/check-install.sh "$PORTABLE"
       - uses: actions/upload-artifact@v7
         with:
           name: dussek-linux
