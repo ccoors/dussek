@@ -1,6 +1,6 @@
 #pragma once
-// What the offline test hosts (claphost, vst3host) share: the event file (lv2render's format), the WAV,
-// and (ui_tests alone, so far) the text DPF saves a CLAP and a VST3 session as. Header only; ui_tests covers it.
+// What the offline test hosts (claphost, vst3host) share: the event file (lv2render's format), the
+// WAV, whole files. Header only; ui_tests covers it.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -109,61 +109,6 @@ inline bool peakDb(const std::vector<float>& l, const std::vector<float>& r, dou
         }
     db = peak > 0 ? 20 * std::log10((double)peak) : -300;
     return true;
-}
-
-/// A session as DPF's CLAP and VST3 write it: strings, each ended by a zero, the whole by 0xfe and a zero
-struct SessionText {
-    std::string program;
-    std::vector<std::pair<std::string, std::string>> states, params;
-};
-
-inline std::string formatSession(const SessionText& s)
-{
-    std::string out;
-    auto add = [&](const std::string& t) { out += t; out += '\0'; };
-    add("__dpf_program__");
-    add(s.program);
-    add("__dpf_state_begin__");
-    for (const auto& [k, v] : s.states) { add(k); add(v); }
-    add("__dpf_state_end__");
-    add("__dpf_parameters_begin__");
-    for (const auto& [k, v] : s.params) { add(k); add(v); }
-    add("__dpf_parameters_end__");
-    add("\xfe");
-    return out;
-}
-
-inline bool parseSession(const std::string& bytes, SessionText& out)
-{
-    std::vector<std::string> t;
-    for (size_t at = 0; at < bytes.size();) {
-        const size_t end = bytes.find('\0', at);
-        if (end == std::string::npos)
-            return false;
-        t.push_back(bytes.substr(at, end - at));
-        at = end + 1;
-    }
-    if (t.empty() || t.back() != "\xfe")
-        return false;
-    t.pop_back();
-    out = {};
-    size_t i = 0;
-    if (t.size() >= 2 && t[0] == "__dpf_program__") {
-        out.program = t[1];
-        i = 2;
-    }
-    auto block = [&](const char* begin, const char* end, std::vector<std::pair<std::string, std::string>>& to) {
-        if (i >= t.size() || t[i] != begin)
-            return false;
-        for (++i; i < t.size() && t[i] != end; i += 2) {
-            if (i + 1 >= t.size())
-                return false;
-            to.emplace_back(t[i], t[i + 1]);
-        }
-        return i++ < t.size();
-    };
-    return block("__dpf_state_begin__", "__dpf_state_end__", out.states)
-        && block("__dpf_parameters_begin__", "__dpf_parameters_end__", out.params) && i == t.size();
 }
 
 inline bool readFile(const std::string& path, std::string& out)

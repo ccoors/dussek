@@ -42,9 +42,12 @@
 #include "PluginKind.hpp"
 #include "Ports.hpp"
 #include "StateVersion.hpp"
+#include "host/EditQueue.hpp"
+#include "host/SessionText.hpp"
 #include "GlCheck.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <filesystem>
 #include <fstream>
@@ -8056,26 +8059,100 @@ TEST(standalone_session_persists_instrument_parameters_states_and_ui_controls)
 
 
 // ---- the offline test hosts (tools/hostcommon.hpp)
-TEST(a_session_s_text_survives_reading_and_writing)
+TEST(a_released_session_s_text_comes_out_byte_for_byte)
 {
-    tool::SessionText s, back;
-    s.program = "0";
-    s.states = { { "_state_version", "1" }, { "felt", "" } };
-    s.params = { { "volume", "-3.5" } };
-    const std::string bytes = tool::formatSession(s);
-    CHECK(bytes.size() > 2 && bytes.compare(bytes.size() - 2, 2, std::string("\xfe\0", 2)) == 0);
-    CHECK(tool::parseSession(bytes, back));
-    CHECK(back.program == "0" && back.states == s.states && back.params == s.params);
+    for (const char* plugin : { "dussek", "weidinger" })
+        for (const char* kind : { "default", "changed" }) {
+            std::string bytes;
+            CHECK(tool::readFile(std::string(PE_TESTS_DIR "/sessions/0.6.0/") + plugin + "/" + kind + ".clap-state", bytes));
+            host::SessionText s;
+            CHECK(host::parseSession(bytes, s));
+            CHECK(s.program == 0 && !s.states.empty() && s.params.size() > 20);
+            CHECK(host::formatSession(s) == bytes);
+        }
 }
 
-TEST(a_cut_off_session_is_refused)
+TEST(a_session_s_numbers_are_written_as_dpf_wrote_them)
 {
-    tool::SessionText s, back;
-    s.states = { { "felt", "" } };
-    s.params = { { "volume", "-3.5" } };
-    const std::string bytes = tool::formatSession(s);
-    CHECK(!tool::parseSession(bytes.substr(0, bytes.size() - 10), back));
-    CHECK(!tool::parseSession("", back));
+    const std::string before = std::setlocale(LC_ALL, nullptr);
+    std::setlocale(LC_ALL, "de_DE.UTF-8"); // where it is installed: no comma in a session
+    CHECK(host::formatValue(1.15f) == "1.14999997616");
+    CHECK(host::formatValue(-3.5f) == "-3.5");
+    CHECK(host::formatValue(0.0f) == "0");
+    CHECK(host::formatValue(12000.0f) == "12000");
+    CHECK(host::formatValue(1e-7f) == "1.00000001169e-07");
+    std::setlocale(LC_ALL, before.c_str());
+}
+
+TEST(a_cut_off_session_keeps_what_is_whole)
+{
+    host::SessionText s, back;
+    s.program = 3;
+    s.states = { { "_state_version", "1" }, { "felt", "" } };
+    s.params = { { "volume", "-3.5" }, { "pan", "1" } };
+    const std::string bytes = host::formatSession(s);
+    CHECK(bytes.size() > 2 && bytes.compare(bytes.size() - 2, 2, std::string("\xfe\0", 2)) == 0);
+    CHECK(host::parseSession(bytes, back) && back.program == 3 && back.states == s.states && back.params == s.params);
+    for (size_t n = 0; n < bytes.size(); ++n) { // cut anywhere: never whole, never a pair that was not there
+        CHECK(!host::parseSession(bytes.substr(0, n), back));
+        CHECK(back.states.size() <= 2 && std::equal(back.states.begin(), back.states.end(), s.states.begin()));
+        CHECK(back.params.size() <= 2 && std::equal(back.params.begin(), back.params.end(), s.params.begin()));
+    }
+    host::parseSession(bytes.substr(0, bytes.find("pan") + 5), back); // inside the second parameter's value
+    CHECK(back.program == 3 && back.states.size() == 2 && back.params.size() == 1);
+    CHECK(!host::parseSession(std::string("other\0text\0\xfe\0", 13), back) && back.states.empty() && back.params.empty());
+}
+
+TEST(the_window_s_edits_keep_their_order_when_nobody_takes_them)
+{
+    host::EditQueue q(4);
+    constexpr uint32_t n = 3 * host::EditQueue::kRoom;
+    for (uint32_t i = 0; i < n; ++i)
+        q.push({ host::Edit::Set, i % 4, (float)i });
+    uint32_t next = 0;
+    for (int round = 0; round < 10 && next < n; ++round) {
+        q.drain([&](const host::Edit& e) { CHECK(e.value == (float)next && e.index == next % 4); ++next; });
+        q.retry(); // the window's idle call
+    }
+    CHECK(next == n && !q.pending());
+}
+
+TEST(a_value_the_plugin_has_not_taken_yet_is_known)
+{
+    host::EditQueue q(4);
+    float v = 0;
+    CHECK(!q.pending() && !q.pendingValue(2, v));
+    q.push({ host::Edit::Begin, 2 });
+    CHECK(q.pending() && !q.pendingValue(2, v)); // a gesture sets no value
+    q.push({ host::Edit::Set, 2, 0.5f });
+    q.push({ host::Edit::Set, 2, 0.75f });
+    CHECK(q.pendingValue(2, v) && v == 0.75f && !q.pendingValue(1, v));
+    q.drain([](const host::Edit&) {});
+    CHECK(!q.pending() && !q.pendingValue(2, v));
+}
+
+TEST(edits_cross_to_the_audio_thread_whole)
+{
+    host::EditQueue q(1);
+    constexpr uint32_t n = 100000;
+    std::atomic<bool> stop { false };
+    uint32_t next = 0;
+    bool good = true;
+    std::thread audio([&] {
+        const auto take = [&](const host::Edit& e) { good = good && e.kind == host::Edit::Set && e.value == (float)next++; };
+        while (!stop.load())
+            q.drain(take);
+        q.drain(take);
+    });
+    for (uint32_t i = 0; i < n; ++i)
+        q.push({ host::Edit::Set, 0, (float)i });
+    while (q.pending()) {
+        q.retry();
+        std::this_thread::yield();
+    }
+    stop = true;
+    audio.join();
+    CHECK(good && next == n);
 }
 
 TEST(events_are_read_in_order)
