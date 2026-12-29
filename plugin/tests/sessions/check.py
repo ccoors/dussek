@@ -135,7 +135,7 @@ def window(b, plugin: str, fmt: str) -> list[str]:
     elif fmt == "vst3":
         edit = rf" begin {slider + s.VST3_FIRST} set {slider + s.VST3_FIRST}=\S+ end {slider + s.VST3_FIRST}"
         want = {"opened": "900x624, inside 900x624, timers 16", "a click, not active": edit, "a click, playing": edit, "resized": "1100x800",
-                "timers, out of its window": "none", "in another window": "there", "a click there": edit, "timers closed": "none", "again": "900x624"}
+                "timers, out of its window": "none", "in another window": "there", "timers there": "16", "a click there": edit, "timers closed": "none", "again": "900x624", "timers again": "16"}
     else:
         want = {"opened": "900x624, the widget it names", "a click": rf" begin {symbol} set {symbol}=\S+ end {symbol}", "resized": "1100x800", "closed": "none",
                 "on its own": "shown", "closed by the player": "the host is told", "shown again": "yes"}

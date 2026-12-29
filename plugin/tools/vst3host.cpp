@@ -256,7 +256,7 @@ struct WindowHost : X11Window, IPlugFrame, Linux::IRunLoop {
     Handler& handler;
     std::map<Linux::ITimerHandler*, uint64> timers;
     IPtr<IPlugView> view;
-    bool playing = false;
+    bool playing = false, dead = false;
     int knob = -1; // CC 21's next position
     std::vector<float> l = std::vector<float>(512), r = l, silence = l;
 
@@ -272,7 +272,11 @@ struct WindowHost : X11Window, IPlugFrame, Linux::IRunLoop {
     }
     tresult PLUGIN_API registerEventHandler(Linux::IEventHandler*, Linux::FileDescriptor) override { return kResultOk; }
     tresult PLUGIN_API unregisterEventHandler(Linux::IEventHandler*) override { return kResultOk; }
-    tresult PLUGIN_API registerTimer(Linux::ITimerHandler* t, Linux::TimerInterval ms) override { return timers[t] = ms, kResultOk; }
+    tresult PLUGIN_API registerTimer(Linux::ITimerHandler* t, Linux::TimerInterval ms) override
+    {
+        dead = dead || ms == 0; // no timer runs at 0 ms: one that has ended, which the plugin frees behind our back
+        return timers[t] = ms, kResultOk;
+    }
     tresult PLUGIN_API unregisterTimer(Linux::ITimerHandler* t) override { return timers.erase(t) == 1 ? kResultOk : kInvalidArgument; }
     tresult PLUGIN_API queryInterface(const TUID iid, void** obj) override
     {
@@ -324,7 +328,7 @@ struct WindowHost : X11Window, IPlugFrame, Linux::IRunLoop {
         std::string s;
         for (const uint64 m : ms)
             s += (s.empty() ? "" : " ") + std::to_string(m);
-        return s.empty() ? "none" : s;
+        return (s.empty() ? "none" : s) + (dead ? ", an ended one registered" : "");
     }
     /// the view into a window of its own; its size as the plugin says it
     std::string open()
@@ -389,6 +393,7 @@ void windowed(Instance& p, Handler& handler, const std::string& prefix, int x, i
     h.open();
     h.run(1);
     say("in another window", h.child() != 0 ? "there" : "none");
+    say("timers there", h.rest());
     h.edits();
     h.click(x - 90, y);
     say("a click there", h.edits());
@@ -398,6 +403,7 @@ void windowed(Instance& p, Handler& handler, const std::string& prefix, int x, i
     p.stop();
     say("again", h.open());
     h.run(1);
+    say("timers again", h.rest());
     writeFile(prefix + "-3.ppm", h.picture());
     h.close(false);
 }

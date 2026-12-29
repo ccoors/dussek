@@ -1,7 +1,9 @@
-VST3, Linux: a plugin's timer runs at the period it asks for, down to 16 ms, and only on the host's run loop.
+VST3, Linux: a plugin's timer runs at the period it asks for, down to 16 ms, only on the host's run loop and only while it lives.
 
 The 30 ms floor drew a window at 33 frames a second. Between the host taking its run loop back and the window's end, the
 stand-in idle thread ran the plugin's timers beside the host's main thread: two threads in one window.
+A timer that had ended was registered once more when a window came back, then its handler freed for the next timer while the host
+still held it: from the second opening on the host called into freed memory.
 
 diff --git a/src/wrapasvst3.cpp b/src/wrapasvst3.cpp
 --- a/src/wrapasvst3.cpp
@@ -45,7 +47,7 @@ diff --git a/src/wrapasvst3.cpp b/src/wrapasvst3.cpp
  }
  
  #if LIN
-@@ -2213,7 +2212,7 @@ void ClapAsVst3::attachTimers(Steinberg::Linux::IRunLoop *r)
+@@ -2213,11 +2212,11 @@ void ClapAsVst3::attachTimers(Steinberg::Linux::IRunLoop *r)
      {
        _idleHandler = Steinberg::owned(new IdleHandler(this));
      }
@@ -54,3 +56,8 @@ diff --git a/src/wrapasvst3.cpp b/src/wrapasvst3.cpp
  
      for (auto &t : _timersObjects)
      {
+-      if (!t.handler)
++      if (!t.handler && t.period != 0)
+       {
+         t.handler = Steinberg::owned(new TimerHandler(this, t.timer_id));
+         r->registerTimer(t.handler.get(), t.period);
