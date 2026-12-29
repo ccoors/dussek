@@ -29,6 +29,16 @@ On macOS the build needs Rust's two Apple targets (`rustup target add aarch64-ap
 x86_64-apple-darwin`): the engine is built once per chip and joined by `lipo`. One chip's build is
 quicker: `cmake -S plugin -B plugin/build -DCMAKE_OSX_ARCHITECTURES=arm64`.
 
+Two CMake options serve a device without a screen, such as a Raspberry Pi:
+
+- `-DPE_UI=OFF` builds both plugins without their window. The build then needs neither OpenGL nor
+  X11; a host shows its own controls.
+- `-DPE_RUST_TARGET=<triple>` (Linux and Windows) builds the engine for another target, for example
+  `aarch64-unknown-linux-gnu`. It needs that Rust target (`rustup target add`), and for the C++ side a
+  cross compiler, which CMake is told about as usual (`CMAKE_TOOLCHAIN_FILE`). The LV2 build runs a
+  program it has just built to write the plugin's description, so it also needs an emulator
+  (`CMAKE_CROSSCOMPILING_EMULATOR`, e.g. `qemu-aarch64`).
+
 `just standalone` (`plugin/tools/run-standalone.sh`) runs the JACK standalone as a desktop app,
 through `pw-jack`:
 
