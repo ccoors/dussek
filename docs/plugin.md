@@ -17,7 +17,7 @@ its editor. All three come from DPF, the framework the plugin is built on.
 ## Building and running
 
 ```sh
-just plugin        # DPF (a git submodule, plugin/dpf) at its pinned commit; cmake into plugin/build (builds the engine too)
+just plugin        # the git submodules (DPF, the test hosts' headers) at their pinned commits; cmake into plugin/build (builds the engine too)
 just install       # links (Dussek and Weidinger): ~/.lv2, ~/.clap, ~/.vst3; instruments/ into ~/.local/share/dussek
 just uninstall     # removes those links
 just standalone    # the JACK standalone under PipeWire (--weidinger: Weidinger's)

@@ -278,6 +278,13 @@ Bass level and Treble level, ports 79–82; Mid hardness, port 83; Silent keys b
 port 84; Detail, port 85; the diagnostics after them). The catalog, the MIDI map, the presets and the UI's rows go by the kind: an
 instrument with a `brass` block is Weidinger's, every other Dussek's.
 
+Our code meets the plugin format in `plugin/src/host/` alone [283]. `Plugin.hpp` is the DSP side's
+interface: `PianoPlugin.cpp` implements `pe::host::Plugin` (parameters, groups, programs, states, `run`)
+and asks a `pe::host::Host` for the sample rate, the resources' folder and the like; `DpfPlugin.cpp` holds
+one for DPF. `Editor.hpp` gives the UI its base class, DPF's own, which is itself the drawn widget.
+`dsp_tests` plays the DSP side without a format. Sessions saved by 0.6.0 (`plugin/tests/sessions/`) are
+loaded in every format by offline hosts (`plugin/tools/`) in `just test-plugin`.
+
 - **Parameters**: `Params.hpp` is the interface (indices, symbols, ranges, descriptions). One
   mapping from parameters to the engine's values (`EngineValues`) serves the DSP, the UI and
   Copy CLI's `dussek render` line [53] (the standalone's `render`: midi2wav's code in the

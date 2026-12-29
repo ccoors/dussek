@@ -24,7 +24,7 @@ once on Linux and Windows).
 | `proto/export.py`, `proto/export_bars.py`, `proto/export_brass.py` | write `instruments/<project>/` (strings, bars, brass) |
 | `instruments/` | exported instruments, **committed**; re-export after changing a fit, an export or a menu entry |
 | `engine/` | the real-time engine (Rust 2024); `src/bin/`: `render`, `bench`, `midi2wav`, `level` (an export's measured level, kept in its `instrument.json`), `roll` (a rolled piano's export), `brass_check` (the brass players against `proto/brass/port_check.py`); `src/brass/`: the brass family |
-| `plugin/` | DPF wrapper (C++17), two plugins from one set of sources: Dussek (the keyboard instruments) and Weidinger (the brass, a preview bundled in Dussek's releases; `docs/brass.md`), each its `src/plugins/<name>/DistrhoPluginInfo.h`; `src/PluginKind.hpp` (what tells them apart), `src/Ports.*` (which parameters each host sees), `src/Params.*` (the parameter table), `src/PianoPlugin.cpp` (DSP side), `src/ui/` (UI; pure logic in `pe_common`, tested by `tests/ui_tests.cpp`), `presets/` (the shipped presets), `tools/` (`run-standalone.sh`; `lv2render.c`, an offline LV2 host) |
+| `plugin/` | DPF wrapper (C++17), two plugins from one set of sources: Dussek (the keyboard instruments) and Weidinger (the brass, a preview bundled in Dussek's releases; `docs/brass.md`), each its `src/plugins/<name>/DistrhoPluginInfo.h`; `src/PluginKind.hpp` (what tells them apart), `src/Ports.*` (which parameters each host sees), `src/Params.*` (the parameter table), `src/host/` (the interface between our code and the plugin format: only it knows DPF), `src/PianoPlugin.cpp` (DSP side, tested by `tests/dsp_tests.cpp`), `src/ui/` (UI; pure logic in `pe_common`, tested by `tests/ui_tests.cpp`), `presets/` (the shipped presets), `tools/` (`run-standalone.sh`; the offline hosts `lv2render.c`, `claphost.cpp`, `vst3host.cpp`; `sessions.py`), `tests/sessions/` (0.6.0's sessions, loaded by `check.py`), `third_party/` (submodules the test hosts use) |
 | `editor/` | the instrument editor (Rust 2024, egui): `src/` the logic (project files, the mapper ported from `analysis/mapping.py`, measurements, the suggestion, `rule.rs` the rule the pages edit, `wizard.rs`, the driver client), `src/ui/` the window (`steps/` the pages the wizard and a source's tabs share) |
 | `albums/demos/` | original demo pieces (CC0), the script that composes them and one that mixes the ensemble piece's stems; renders in `out/` (not in git) |
 | `data/` | datasets, **not in git**; how to get each one: `docs/getting-data.md`, `data/SOURCES.md` |
@@ -39,8 +39,8 @@ just test            # all four suites in turn, each to its end: ~2.5 min plus t
                      # status non-zero if any failed (each suite's output in
                      # $TMPDIR/dussek-test-logs/<checkout>)
 just test-engine     # engine: cargo nextest, every core (~2 min; a filter after it narrows)
-just test-plugin     # plugin: builds it (DPF, a git submodule, fetched at its pinned commit), then ui_tests
-                     # (last line "N tests, 0 failed checks", exit 0)
+just test-plugin     # plugin: builds it (its git submodules fetched at their pinned commits), then ui_tests and
+                     # dsp_tests (last line "N tests, 0 failed checks"), 0.6.0's sessions ("0 failed"), exit 0
 just test-proto      # prototype: pytest -n auto (~15 s)
 just test-editor     # editor: cargo nextest (~10 s; the corpus test decodes the sets the first time)
 just build           # engine, plugin, editor (release)

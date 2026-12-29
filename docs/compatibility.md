@@ -33,6 +33,11 @@ notes say how to move a project along.
   (`PE_WRITE_PARAMS_LOCK=1 plugin/build/ui_tests` appends it). A parameter no longer wanted stays,
   hidden and inert. The order on screen is the layout's and stays free. The diagnostics after the
   table are not locked: hosts save them by symbol and never automate them.
+- **A release's sessions still open** (`plugin/tests/sessions/`, `check.py`, part of `just test-plugin`):
+  sessions 0.6.0 saved as CLAP, VST3 and LV2, by both plugins, are loaded in today's build and saved
+  again. Every state and parameter comes out as it went in, and the IDs hosts store (CLAP's and VST3's
+  parameter IDs, VST3's class, LV2's symbols) are the same. `plugin/tools/sessions.py` records another
+  release's.
 - **The state carries its version** (`plugin/src/StateVersion.hpp`). `_state_version` is restored
   before the other keys: LV2 restores in declared order (it is declared first), DPF's VST3 and CLAP
   wrappers in key order (the leading `_` sorts it first; a test pins it). Every other key passes

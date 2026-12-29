@@ -5384,3 +5384,34 @@ The limits were set by measurement. By ear the lower end is noticeably plainer, 
 Lowered by accident it would stay so unnoticed, since presets and Reset leave it alone and a session keeps it. So the
 bottom bar shows it under 100 % on every tab (`diagBar`; in a narrow window without the zone's name, or in the place of the
 pedals' names), a click opening its row; hosts cannot automate it; and its tooltip begins with leaving it at 100 %.
+
+<a id="step-283"></a>
+### 283. The plugin behind an interface of our own
+
+DPF is to be replaced (issue 16), format by format, without a player noticing. This step changes nothing they
+could notice; it prepares the two things the replacement needs.
+
+**An interface.** `PianoPlugin` derived from DPF's `Plugin`. It implements `pe::host::Plugin` now (`plugin/src/host/`)
+and asks a `pe::host::Host` for what the format knows: the sample rate, the longest block, the resources' folder,
+whether a value MIDI set can go to the host. `DpfPlugin.cpp` holds one for DPF; another format's side will do
+the same. `PianoUI` keeps DPF's `UI` as its base, through `Editor.hpp`: that class is itself the drawn widget, so there is
+nothing to wrap until the UI is drawn another way. A test holds that no other file includes DPF's plugin side. New,
+too: `dsp_tests` plays the DSP side without any plugin format.
+
+**What 0.6.0 saved.** Its released plugins saved two sessions each in CLAP, VST3 and LV2: a new instance, and one with every
+parameter and state changed. `just test-plugin` loads them in the current build, saves them again and compares by key, and
+compares the IDs a host stores. Three offline hosts do it (`claphost`, `vst3host`, `lv2render`), which also play a short
+phrase into a file, the same file at every run: the engine arrives during single blocks before the phrase, so always in
+the same one. An instrument that is not installed, a newer release's keys and a locale with decimal commas are
+checked as well.
+
+Measured before and after the change: the phrase is the same bytes in all three formats, in both plugins, with the
+default and the changed session, and the three formats give the same file as each other. The saved sessions and LV2's
+turtle files are the same bytes, and six tabs of each standalone's window the same pixels.
+
+Read on the way:
+
+- VST3's parameter IDs start at 2084 (DPF's own four and 2080 MIDI controllers come first), at 2082 in a build without
+  the UI (`-DPE_UI=OFF`).
+- LV2 with no Scala file chosen saves an empty path, which a host using lilv reads back as the path of the state file
+  itself. It is only used when Temperament is "Scala file". It was so before.
