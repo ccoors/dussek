@@ -102,7 +102,7 @@ foreach(p ${PE_PLUGINS})
     TARGETS ${PE_TARGETS}
     USE_FILE_BROWSER
     ${PE_UI_ARGS}
-    FILES_DSP src/PianoPlugin.cpp)
+    FILES_DSP src/host/DpfPlugin.cpp src/PianoPlugin.cpp)
   target_include_directories(${p} PUBLIC src src/plugins/${p})
   target_link_libraries(${p} PUBLIC Threads::Threads ${CMAKE_DL_LIBS} m)
   # the standalone's `render` command (midi2wav's code through pe_cli), before DPF's main, and
@@ -271,6 +271,14 @@ target_link_libraries(ui_tests PRIVATE pe_common)
 target_compile_definitions(ui_tests PRIVATE PE_INSTRUMENTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../instruments")
 target_compile_definitions(ui_tests PRIVATE PE_TESTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests")
 add_test(NAME ui_tests COMMAND ui_tests)
+
+# the DSP side through its own interface (src/host/Plugin.hpp), as Dussek, without a plugin format
+add_executable(dsp_tests tests/dsp_tests.cpp src/PianoPlugin.cpp)
+target_include_directories(dsp_tests PRIVATE tests src/plugins/dussek)
+target_link_libraries(dsp_tests PRIVATE pe_common)
+target_compile_definitions(dsp_tests PRIVATE PE_INSTRUMENTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../instruments")
+target_compile_definitions(dsp_tests PRIVATE PE_TESTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests")
+add_test(NAME dsp_tests COMMAND dsp_tests)
 
 if(PE_UI)
   foreach(p ${PE_PLUGINS})

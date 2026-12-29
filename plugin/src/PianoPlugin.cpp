@@ -1,6 +1,6 @@
 /*
- * DPF wrapper around the Rust engine (dussek.h): MIDI, sustain pedal, parameters,
- * instrument loading off the audio thread.
+ * The plugin's DSP side around the Rust engine (dussek.h), behind host/Plugin.hpp: MIDI, sustain
+ * pedal, parameters, instrument loading off the audio thread.
  *
  * Loading: a worker thread creates engines (instrument × sample rate × tuning) and hands
  * them to the audio thread (EngineHandoff); the audio thread swaps them in at the start
@@ -17,8 +17,7 @@
  * the UI to pass on where it does not. Instrument steps and program changes go to the worker.
  */
 
-#include "DistrhoPlugin.hpp"
-#include "DistrhoPluginUtils.hpp"
+#include "host/Plugin.hpp"
 #include "PluginTarget.hpp"
 #include "About.hpp"
 #include "Catalog.hpp"
@@ -47,6 +46,7 @@
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
@@ -59,15 +59,18 @@
 
 static_assert(pe::kParamCount <= PE_TELEMETRY_VALUES, "every parameter has a slot in the value mirror");
 
-START_NAMESPACE_DISTRHO
+namespace pe {
+namespace {
 
-using namespace pe;
+using host::MidiEvent;
 
-class PianoPlugin : public Plugin
+constexpr uint32_t kStates = 7;
+
+class PianoPlugin final : public host::Plugin
 {
 public:
-    PianoPlugin()
-        : Plugin(hostCount(kKind), (uint32_t)shippedFullPresets(kKind).size(), 7)
+    explicit PianoPlugin(host::Host& h)
+        : fHost(h)
     {
         setMessagesPlugin(kKind); // the catalog's lines name this plugin
         for (uint32_t i = 0; i < kParamCount; ++i)
@@ -77,11 +80,11 @@ public:
         for (uint32_t i = 0; i < kParamCount; ++i)
             fShared[i] = fValues[i];
         fTuningWatch.reset(engineTuning(fValues));
-        fInput.resize(getBufferSize());
-        fFadeL.resize(getBufferSize());
-        fFadeR.resize(getBufferSize());
-        setLatency(64);
-        if (isDummyInstance())
+        fInput.resize(fHost.bufferSize());
+        fFadeL.resize(fHost.bufferSize());
+        fFadeR.resize(fHost.bufferSize());
+        fHost.setLatency(64);
+        if (fHost.dummy())
             return;
         try {
             SharedRegion::sweepStale(); // regions of dead processes (crash, SIGKILL, JACK standalone): not RT, once
@@ -99,9 +102,9 @@ public:
             // anything in the setup (the sweep, the region) can throw: go on without diagnostics (the token stays 0)
             fRegion.reset();
             fValues[kDiagToken] = 0.0f;
-            d_stderr2(DISTRHO_PLUGIN_NAME ": diagnostics region unavailable (the strip and the sound are unaffected)");
+            std::fprintf(stderr, DISTRHO_PLUGIN_NAME ": diagnostics region unavailable (the strip and the sound are unaffected)\n");
         }
-        fRequestRate = getSampleRate();
+        fRequestRate = fHost.sampleRate();
         fRequest.fetch_add(1);
         fWorker = std::thread([this] { worker(); });
     }
@@ -122,57 +125,48 @@ public:
         pe_destroy(fHandoff.retired());
     }
 
-protected:
-    const char* getLabel() const override { return pe::identity(pe::kKind).name; }
-    const char* getDescription() const override { return pe::identity(pe::kKind).description; }
-    const char* getMaker() const override { return pe::kPluginBrand; }
-    const char* getHomePage() const override { return kProjectUrl; }
-    const char* getLicense() const override { return "AGPL-3.0-or-later"; }
-    uint32_t getVersion() const override
+    // the host's indices are the plugin's ports (Ports.hpp): converted here, at the boundary, and in
+    // getParameter / setParameter / requestParameter; inside, the table's indices
+    host::ParamDesc param(uint32_t port) const override
     {
-        const pe::Version v = pe::pluginVersion(); // plugin/CMakeLists.txt's project version
-        return d_version(v.major, v.minor, v.patch);
-    }
-
-    // the host's indices are the plugin's ports (Ports.hpp): converted here, at DPF's boundary, and in
-    // getParameterValue / setParameterValue / requestParameterValueChange; inside, the table's indices
-    void initParameter(uint32_t host, Parameter& p) override
-    {
-        const uint32_t index = toInternal(kKind, host);
+        host::ParamDesc p;
+        const uint32_t index = toInternal(kKind, port);
         if (index == kNoPort)
-            return;
+            return p;
+        const auto text = [](const char* t) { return std::string(t != nullptr ? t : ""); };
         if (index >= kParamCount) {
             const ParamInfo& d = diagInfo(index);
             // never automatable (ui_tests no_diagnostic_is_automatable): they move when the table grows
-            p.hints = (diagIsOutput(index) ? kParameterIsOutput : 0) | kParameterIsHidden | (d.integer ? kParameterIsInteger : 0)
-                | (d.automatable ? kParameterIsAutomatable : 0);
+            p.output = diagIsOutput(index);
+            p.hidden = true;
+            p.integer = d.integer;
+            p.automatable = d.automatable;
             p.name = d.name;
             p.symbol = d.symbol;
-            if (d.description != nullptr)
-                p.description = d.description;
-            p.ranges = ParameterRanges(d.def, d.min, d.max);
-            return;
+            p.description = text(d.description);
+            p.def = d.def;
+            p.min = d.min;
+            p.max = d.max;
+            return p;
         }
         const ParamInfo& d = paramInfo(index);
-        p.hints = (d.automatable ? kParameterIsAutomatable : 0) | (d.integer ? kParameterIsInteger : 0)
-            | (d.boolean ? kParameterIsBoolean : 0);
-        p.groupId = hostGroup(kKind, d.group); // dense per plugin (Ports.hpp)
+        p.automatable = d.automatable;
+        p.integer = d.integer;
+        p.boolean = d.boolean;
+        p.group = (int)hostGroup(kKind, d.group); // dense per plugin (Ports.hpp)
         p.name = nameOf(kKind, index);
         p.symbol = d.symbol;
-        if (d.unit != nullptr)
-            p.unit = d.unit;
-        p.description = descriptionOf(kKind, index);
-        p.ranges = ParameterRanges(defaultOf(kKind, index), d.min, d.max);
-        if (const uint32_t n = paramLabelCount(index)) {
-            p.enumValues.count = n;
-            p.enumValues.restrictedMode = true;
-            p.enumValues.values = new ParameterEnumerationValue[n];
-            for (uint32_t i = 0; i < n; ++i)
-                p.enumValues.values[i] = ParameterEnumerationValue(i, labelOf(kKind, index, i));
-        }
+        p.unit = text(d.unit);
+        p.description = text(descriptionOf(kKind, index));
+        p.def = defaultOf(kKind, index);
+        p.min = d.min;
+        p.max = d.max;
+        for (uint32_t i = 0; i < paramLabelCount(index); ++i)
+            p.labels.push_back(labelOf(kKind, index, i));
+        return p;
     }
 
-    void initPortGroup(uint32_t groupId, PortGroup& g) override
+    host::GroupDesc group(uint32_t index) const override
     {
         // one per Group (Params.hpp), in its order: a missing one left the group's symbol empty, which
         // DPF's LV2 export asserted on and skipped (the Preparation group, added later)
@@ -182,21 +176,17 @@ protected:
             "group_noises", "group_condition", "group_defects", "group_preparation", "group_brass" };
         static_assert(std::size(names) == kGroupCount && std::size(symbols) == kGroupCount, "a name and a symbol per Group");
         // the host's id is the group's place among the plugin's (hostGroup): Weidinger's Brass is its fourth
-        if (groupId < portGroups(kKind).size()) {
-            const uint32_t group = portGroups(kKind)[groupId];
-            g.name = names[group];
-            g.symbol = symbols[group];
-        }
+        const uint32_t g = portGroups(kKind).at(index);
+        return { names[g], symbols[g] };
     }
 
     // the programs: the shipped full presets (Presets.hpp), Default first (the JACK standalone loads
     // program 0 at its start), so a host lists them in its own preset menu (DPF writes them into the LV2
     // bundle's presets.ttl at the build, every parameter and state)
-    void initProgramName(uint32_t index, String& name) override
+    std::string programName(uint32_t index) const override
     {
         const std::vector<const Preset*> p = shippedFullPresets(kKind);
-        if (index < p.size())
-            name = p[index]->name.c_str();
+        return index < p.size() ? p[index]->name : std::string();
     }
     // every parameter at the preset's value, then its states (the instrument, the rest at their defaults);
     // the states take locks: an LV2 host restores a preset itself, VST3 and CLAP hosts call this off the
@@ -216,74 +206,53 @@ protected:
             setState(k.c_str(), v.c_str());
     }
 
-    void initState(uint32_t index, State& s) override
+    host::StateDesc state(uint32_t index) const override
     {
+        static_assert(kStates == 7, "one case per state");
+        switch (index) {
         // the state's version first: LV2 restores in this order, VST3 and CLAP in key order (where
         // `_state_version` sorts first), so the others are migrated from it (StateVersion.hpp)
-        if (index == 0) {
-            s.key = kStateVersionKey;
-            s.defaultValue = String(kStateVersion);
-            s.hints = 0;
-            return;
+        case 0: return { kStateVersionKey, std::to_string(kStateVersion) };
+        case 1: return { "ui", formatUiState(UiState {}), true };
+        // the instrument's id (its directory's name, Catalog.hpp); empty: the menu's first
+        case 2: return { "instrument", "" };
+        // the velocity curve's points ("1:1,64:80,127:127"; empty: straight), the Touch tab's
+        case 3: return { "velocity_curve", "" };
+        // the morph's partners: instrument ids after the chosen one, comma-separated (Morph.hpp; empty: none)
+        case 4: return { "morph", "" };
+        // the player's felt: bends per quantity ("s:21=6,48=0;p:;c:;d:", FeltWatch.hpp; empty: shipped)
+        case 5: return { "felt", "" };
+        // the Scala file the Temperament menu's "Scala file" plays (a path; empty: none)
+        case 6: return { "scale_file", "", false, true };
         }
-        --index;
-        if (index == 0) {
-            s.key = "ui";
-            s.defaultValue = formatUiState(UiState {}).c_str();
-            s.hints = kStateIsOnlyForUI;
-        } else if (index == 1) {
-            // the instrument's id (its directory's name, Catalog.hpp); empty: the menu's first
-            s.key = "instrument";
-            s.defaultValue = "";
-            s.hints = 0;
-        } else if (index == 2) {
-            // the velocity curve's points ("1:1,64:80,127:127"; empty: straight), the Touch tab's
-            s.key = "velocity_curve";
-            s.defaultValue = "";
-            s.hints = 0;
-        } else if (index == 3) {
-            // the morph's partners: instrument ids after the chosen one, comma-separated (Morph.hpp; empty: none)
-            s.key = "morph";
-            s.defaultValue = "";
-            s.hints = 0;
-        } else if (index == 4) {
-            // the player's felt: bends per quantity ("s:21=6,48=0;p:;c:;d:", FeltWatch.hpp; empty: shipped)
-            s.key = "felt";
-            s.defaultValue = "";
-            s.hints = 0;
-        } else if (index == 5) {
-            // the Scala file the Temperament menu's "Scala file" plays (a path; empty: none)
-            s.key = "scale_file";
-            s.defaultValue = "";
-            s.hints = kStateIsFilenamePath;
-        }
+        return {};
     }
-    String getState(const char* key) const override
+    std::string getState(const char* key) const override
     {
         if (std::strcmp(key, kStateVersionKey) == 0)
-            return String(kStateVersion);
+            return std::to_string(kStateVersion);
         if (std::strcmp(key, "instrument") == 0) {
             std::lock_guard<std::mutex> lock(fInstrumentMutex);
-            return String(fInstrument.c_str());
+            return fInstrument;
         }
         if (std::strcmp(key, "velocity_curve") == 0) {
             std::lock_guard<std::mutex> lock(fCurveMutex);
-            return String(fCurveText.c_str());
+            return fCurveText;
         }
         if (std::strcmp(key, "morph") == 0) {
             std::lock_guard<std::mutex> lock(fInstrumentMutex);
-            return String(fMorph.c_str());
+            return fMorph;
         }
         if (std::strcmp(key, "felt") == 0) {
             std::lock_guard<std::mutex> lock(fInstrumentMutex);
-            return String(fFelt.text().c_str());
+            return fFelt.text();
         }
         if (std::strcmp(key, "scale_file") == 0) {
             std::lock_guard<std::mutex> lock(fInstrumentMutex);
-            return String(fScaleFile.c_str());
+            return fScaleFile;
         }
         std::lock_guard<std::mutex> lock(fUiStateMutex);
-        return String(std::strcmp(key, "ui") == 0 ? fUiState.c_str() : "");
+        return std::strcmp(key, "ui") == 0 ? fUiState : std::string();
     }
     void setState(const char* key, const char* value) override
     {
@@ -345,13 +314,13 @@ protected:
         fUiState = value;
     }
 
-    float getParameterValue(uint32_t host) const override
+    float getParameter(uint32_t port) const override
     {
-        const uint32_t index = toInternal(kKind, host);
+        const uint32_t index = toInternal(kKind, port);
         return index < kTotalParams ? fValues[index] : 0.0f;
     }
 
-    void setParameterValue(uint32_t host, float value) override { setValue(toInternal(kKind, host), value); }
+    void setParameter(uint32_t port, float value) override { setValue(toInternal(kKind, port), value); }
 
     // a value by the table's index; may be called from the audio thread: only stores values and raises a request
     void setValue(uint32_t index, float value)
@@ -419,15 +388,11 @@ protected:
         swapIn();
         // the audio input, the two channels summed: read before the outputs are written (they may share memory)
         const float* input = nullptr;
-#if DISTRHO_PLUGIN_NUM_INPUTS == 2
-        if (fValues[kAudioInput] > kOffDb && frames <= fInput.size()) {
+        if (identity(kKind).audioInputs == 2 && fValues[kAudioInput] > kOffDb && frames <= fInput.size()) {
             for (uint32_t i = 0; i < frames; ++i)
                 fInput[i] = inputs[0][i] + inputs[1][i];
-            input = fInput.data();
+            input = fInput.data(); // Weidinger has no input (a bell has no strings to hear it)
         }
-#else
-        (void)inputs; // Weidinger: no input (a bell has no strings to hear it)
-#endif
         float* const left = outputs[0];
         float* const right = outputs[1];
         if (fValues[kDiagLearnIn] != fLearnSeen) { // another control waits (or none): nothing caught for it yet
@@ -597,7 +562,7 @@ private:
         if (i >= kParamCount || !hasPort(kKind, i) || v == fValues[i])
             return;
         setValue(i, v);
-        const bool told = canRequestParameterValueChanges() && requestParameterValueChange(toHost(kKind, i), v);
+        const bool told = fHost.requestParameter(toHost(kKind, i), v);
         if (!told && fRegion)
             pe_telemetry_set_value(fRegion->data(), fRegion->size(), i, v);
         const uint32_t other = exclusiveStop(i);
@@ -681,7 +646,7 @@ private:
             if (fFading != nullptr)
                 fHandoff.retire(fFading);
             fFading = fEngine;
-            fFade.start((uint32_t)(kHandoverFadeS * getSampleRate()));
+            fFade.start((uint32_t)(kHandoverFadeS * fHost.sampleRate()));
         } else {
             fHandoff.retire(fEngine);
         }
@@ -689,13 +654,13 @@ private:
         fEngineHammer = pe_hammer_piano(fEngine); // its notes looked at once, here
         fCurveSlot.forget(); // run() sets the curve on it (an adopted one has it already: no harm)
         if (fRegion)
-            pe_telemetry_attach(fEngine, fRegion->data(), fRegion->size(), getSampleRate());
+            pe_telemetry_attach(fEngine, fRegion->data(), fRegion->size(), fHost.sampleRate());
         if (!adopted) {
             applyPedal(fPedal.replayForNewEngine(), 0);
             applySostenuto(fSostenuto.replayForNewEngine(), 0);
             applySoft(fSoft.replayForNewEngine(), 0);
         }
-        setLatency(pe_latency(fEngine));
+        fHost.setLatency(pe_latency(fEngine));
     }
 
     /// worker: the instrument MIDI chose (a program, steps from the current one, wrapping), as the
@@ -753,8 +718,8 @@ private:
             if (const double now = seconds(); now - watched >= 0.5) {
                 watched = now;
                 lock.unlock();
-                const char* const b = getBundlePath();
-                const char* const res = b != nullptr ? getResourcePath(b) : nullptr;
+                const std::string folder = fHost.resources();
+                const char* const res = folder.empty() ? nullptr : folder.c_str();
                 if (listing.poll(Catalog::searchPaths(res), listDirs))
                     rescanCatalog(res);
                 const bool changed = reload.poll(statStamp, now);
@@ -779,8 +744,8 @@ private:
             const int program = fProgram.exchange(-1, std::memory_order_relaxed);
             if (step != 0 || program >= 0) {
                 lock.unlock();
-                const char* const b = getBundlePath();
-                chooseByMidi(step, program, b != nullptr ? getResourcePath(b) : nullptr);
+                const std::string folder = fHost.resources();
+                chooseByMidi(step, program, folder.empty() ? nullptr : folder.c_str());
                 lock.lock();
             }
             const uint64_t request = fRequest.load();
@@ -808,8 +773,8 @@ private:
             const PeFelt felt = feltForBuild(feltText, fOriginalShared.load(std::memory_order_relaxed), values[kHammerHardness],
                 values[kBassHardness], values[kMidHardness]);
             lock.unlock();
-            const char* const bundle = getBundlePath();
-            const char* const resources = bundle != nullptr ? getResourcePath(bundle) : nullptr;
+            const std::string folder = fHost.resources();
+            const char* const resources = folder.empty() ? nullptr : folder.c_str();
             std::string id;
             MorphKey key;
             {
@@ -841,9 +806,9 @@ private:
             fBuilding.store(true, std::memory_order_relaxed);
             if (std::find(dirs.begin(), dirs.end(), std::string()) != dirs.end()) {
                 if (const std::string other = otherPluginOf(*sharedCatalog(resources), id, kKind); !other.empty())
-                    d_stderr2(DISTRHO_PLUGIN_NAME ": instrument '%s' is %s's: open it there", id.c_str(), other.c_str());
+                    std::fprintf(stderr, DISTRHO_PLUGIN_NAME ": instrument '%s' is %s's: open it there\n", id.c_str(), other.c_str());
                 else
-                    d_stderr2(DISTRHO_PLUGIN_NAME ": instrument '%s' not found (set DUSSEK_INSTRUMENTS)", id.c_str());
+                    std::fprintf(stderr, DISTRHO_PLUGIN_NAME ": instrument '%s' not found (set DUSSEK_INSTRUMENTS)\n", id.c_str());
             }
             else {
                 std::vector<const char*> ptrs;
@@ -851,7 +816,7 @@ private:
                     ptrs.push_back(d.c_str());
                 pe_cache_set_quick(cache, !refine); // a felt measured in seconds: first as last measured
                 if ((engine = pe_create_morph(ptrs.data(), weights.data(), (uint32_t)ptrs.size(), rate, &tuning, &felt, cache, err, sizeof(err))) == nullptr)
-                    d_stderr2(DISTRHO_PLUGIN_NAME ": %s", err);
+                    std::fprintf(stderr, DISTRHO_PLUGIN_NAME ": %s\n", err);
             }
             refineDue = engine != nullptr && pe_cache_provisional(cache);
             lock.lock();
@@ -888,6 +853,7 @@ private:
         pe_cache_free(cache);
     }
 
+    host::Host& fHost;
     float fValues[kTotalParams];
     std::vector<float> fInput; // the audio input summed to mono, a buffer's worth (bufferSizeChanged)
     // the UI's own state (open sections, zoom): host and UI threads only
@@ -911,7 +877,7 @@ private:
     std::atomic<bool> fActivated { false }; // set by the first activate(): the worker builds from then on
     std::atomic<double> fRequestRate { 48000.0 };
     std::atomic<float> fShared[kParamCount]; // the parameter values for the worker (fValues: the host's thread)
-    TuningWatch fTuningWatch; // marked by setParameterValue, compared by the worker
+    TuningWatch fTuningWatch; // marked by setParameter, compared by the worker
     mutable std::mutex fInstrumentMutex;
     mutable std::mutex fCurveMutex;
     std::string fCurveText; // the "velocity_curve" state, as set
@@ -946,13 +912,18 @@ private:
     std::mutex fMutex;
     std::condition_variable fWake;
     bool fQuit = false;
-
-    DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PianoPlugin)
 };
 
-Plugin* createPlugin()
+} // namespace
+
+namespace host {
+
+Counts counts()
 {
-    return new PianoPlugin();
+    return { hostCount(kKind), (uint32_t)portGroups(kKind).size(), (uint32_t)shippedFullPresets(kKind).size(), kStates };
 }
 
-END_NAMESPACE_DISTRHO
+std::unique_ptr<Plugin> createPlugin(Host& h) { return std::make_unique<PianoPlugin>(h); }
+
+} // namespace host
+} // namespace pe

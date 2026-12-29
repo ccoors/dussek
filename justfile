@@ -79,10 +79,11 @@ test-editor *args:
 test-engine *args:
     cargo nextest run --release --manifest-path engine/Cargo.toml {{args}}
 
-# The plugin's UI logic tests, then 0.6.0's sessions in today's plugins (builds the plugin first)
+# The plugin's UI logic tests, its DSP side's, then 0.6.0's sessions in today's plugins (builds the plugin first)
 [group('test')]
 test-plugin: plugin
     plugin/build/ui_tests
+    plugin/build/dsp_tests
     python3 plugin/tests/sessions/check.py
 
 # ---------------------------------------------------------------- run
