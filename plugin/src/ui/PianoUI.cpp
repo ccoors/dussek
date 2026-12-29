@@ -3,9 +3,7 @@
  * microphone drawing (MicView.hpp) and turns pointer and key events into parameter
  * edits. All logic worth testing lives in the pure modules (ui_tests).
  */
-#include "DistrhoUI.hpp"
-#include "DistrhoPluginUtils.hpp"
-#include "DistrhoStandaloneUtils.hpp"
+#include "host/Editor.hpp"
 #include "OpenGL-include.hpp"
 #include "PluginTarget.hpp"
 #include "Ports.hpp"
@@ -42,6 +40,7 @@
 #include <chrono>
 #include <functional>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
@@ -58,8 +57,10 @@ static_assert(sizeof(kPeWindowIcon) / sizeof(kPeWindowIcon[0]) == DGL_X11_WINDOW
 const unsigned long* DGL_X11_WINDOW_ICON_NAME = kPeWindowIcon;
 #endif
 
-START_NAMESPACE_DISTRHO
-using namespace pe;
+namespace pe {
+namespace {
+using namespace DGL_NAMESPACE; // the events, the keys, NanoVG
+using host::NativeAudio;
 
 /// the instrument menu's last entry
 static const char* const kOpenFolder = "Open instrument folder…";
@@ -67,11 +68,10 @@ static const char* const kAsioControlPanel = "ASIO control panel…";
 // GarageBand puts its own resize target over the bottom center of an AudioUnit view.
 static constexpr float kAudioUnitBottomInset = 24.0f;
 
-class PianoUI : public UI
+class PianoUI final : public host::EditorBase
 {
 public:
     PianoUI()
-        : UI(DISTRHO_UI_DEFAULT_WIDTH, DISTRHO_UI_DEFAULT_HEIGHT)
     {
         setMessagesPlugin(kKind); // the catalog's lines name this plugin
         loadSharedResources();
@@ -103,8 +103,8 @@ public:
         // CoreMIDI can dispatch a window layout here, so finish initializing the UI first.
         // the standalone on its own audio (no JACK): the MIDI inputs present open at start, others
         // by the MIDI tab's Rescan (a request reopens them all, cutting held notes)
-        if (isUsingNativeAudio() && supportsMIDI() && !isMIDIEnabled())
-            requestMIDI();
+        if (NativeAudio::active() && NativeAudio::supportsMidi() && !NativeAudio::midiEnabled())
+            NativeAudio::requestMidi();
     }
 
     ~PianoUI() override
@@ -131,12 +131,12 @@ protected:
     void editParameter(uint32_t index, bool started)
     {
         if (const uint32_t h = toHost(kKind, index); h != kNoPort)
-            UI::editParameter(h, started);
+            EditorBase::editParameter(h, started);
     }
     void setParameterValue(uint32_t index, float value)
     {
         if (const uint32_t h = toHost(kKind, index); h != kNoPort)
-            UI::setParameterValue(h, value);
+            EditorBase::setParameterValue(h, value);
     }
 
     // ---- host → UI
@@ -276,13 +276,13 @@ protected:
     }
     void onResize(const ResizeEvent& ev) override
     {
-        UI::onResize(ev);
+        EditorBase::onResize(ev);
         fWindowResize.hostResized(getHeight(), nowMs()); // the host-applied zoom resize
         relayout();
     }
     void uiFocus(bool focus, CrossingMode mode) override
     {
-        UI::uiFocus(focus, mode);
+        EditorBase::uiFocus(focus, mode);
         if (!focus)
             fDiag.cancel(); // no note or pedal drag left on
     }
@@ -691,16 +691,11 @@ private:
     float uiScale() const { return (float)fHostScale * fState.zoom / 100.0f; }
     float bottomInset() const
     {
-        return std::strcmp(getPluginFormatName(), "AudioUnit") == 0 ? kAudioUnitBottomInset : 0.0f;
+        return format() == host::Format::AudioUnit ? kAudioUnitBottomInset : 0.0f;
     }
     float viewHeight() const { return getHeight() / uiScale() - fDiag.height() - bottomInset(); } // the controls' part of the window
     /// the chosen instrument's entry (a missing one: noInstrument)
     const InstrumentEntry& entry() const { return fChoice.entry != nullptr ? *fChoice.entry : noInstrument(); }
-    const char* resources() const
-    {
-        const char* const bundle = getBundlePath();
-        return bundle != nullptr ? getResourcePath(bundle) : nullptr;
-    }
     /// the tab the player chose (kept where it does not apply)
     Tab chosenTab() const { return (Tab)std::min<uint32_t>(fState.tab, kTabCount - 1); }
     /// the tab on screen (the chosen one, where it applies), set by `relayout`
@@ -719,7 +714,7 @@ private:
         c.previousTied = fMap.find(kTargetPrevious) != nullptr;
         c.knobTied = fMap.find(kTargetKnob) != nullptr;
         c.partners = (uint32_t)partners().size();
-        c.nativeAudio = isUsingNativeAudio();
+        c.nativeAudio = NativeAudio::active();
         c.license = fLicenseFound ? &fLicense : nullptr;
         return c;
     }
@@ -1024,7 +1019,7 @@ private:
             const InstrumentEntry* found = Catalog::outside(dir);
             if (found == nullptr) { // in the window too, not only on stderr: why it is none
                 const std::string why = Catalog::whyNot(dir);
-                d_stderr2("%s: %s: no instrument: %s", identity(kKind).name, dir.c_str(), why.c_str());
+                std::fprintf(stderr, "%s: %s: no instrument: %s\n", identity(kKind).name, dir.c_str(), why.c_str());
                 if (const Row* r = rowFor(kInstrumentRow))
                     showNote("Not an instrument", why.empty() ? "The engine cannot read it." : why, shown(r->control, r->scrolls, fScroll), 6000);
                 return;
@@ -1032,7 +1027,7 @@ private:
             if (!ofKind(*found, kKind)) { // the other plugin's (a trumpet in Dussek, a piano in Weidinger): not loaded
                 const char* other = identity(kKind == PluginKind::Winds ? PluginKind::Keys : PluginKind::Winds).name;
                 const std::string text = std::string("Not a ") + identity(kKind).name + " instrument: open it in " + other + ".";
-                d_stderr2("%s: %s: %s", identity(kKind).name, dir.c_str(), text.c_str());
+                std::fprintf(stderr, "%s: %s: %s\n", identity(kKind).name, dir.c_str(), text.c_str());
                 if (const Row* r = rowFor(kInstrumentRow))
                     showNote("Not this plugin's", text, shown(r->control, r->scrolls, fScroll), 4000);
                 return;
@@ -1042,7 +1037,7 @@ private:
         }
         char msg[256];
         if (pe_scale_info(path, msg, sizeof(msg)) == 0) {
-            d_stderr2(DISTRHO_PLUGIN_NAME ": %s", msg);
+            std::fprintf(stderr, DISTRHO_PLUGIN_NAME ": %s\n", msg);
             if (const Row* r = rowFor(kTemperament))
                 showNote("Not a scale", msg, shown(r->control, r->scrolls, fScroll), 6000);
             return; // not a scale: the temperament as it was
@@ -1286,14 +1281,14 @@ private:
                 morph.push_back({ e->dir, w[i + 1] });
         const PeFelt& fe = fFelt.felt();
         const bool bent = !fFeltOriginal && std::any_of(std::begin(fe.curve), std::end(fe.curve), [](const PeFeltCurve& c) { return c.n > 0; });
-        const std::string found = standaloneExecutable(kKind, getBinaryFilename(), std::strcmp(getPluginFormatName(), "JACK/Standalone") == 0,
+        const std::string found = standaloneExecutable(kKind, binary(), isStandalone(),
             std::getenv("PATH"), installedProgramDirs(kKind));
         const std::string program = found.empty() ? std::string(identity(kKind).executable) : found; // none found: its plain name
         // brass: the controllers as this map ties them (midi2wav's own default is a fresh map's)
         const std::string line = midi2wavLine(v.data(), dir, getSampleRate(), &fEdit.curve(), morph, bent ? fFelt.text() : std::string(),
             fScaleFile, program, kKind == PluginKind::Winds ? ccTiesArg(fMap) : std::string());
         if (!setClipboard("text/plain", line.c_str(), line.size())) {
-            d_stderr2(DISTRHO_PLUGIN_NAME ": the clipboard took nothing; the command line: %s", line.c_str());
+            std::fprintf(stderr, DISTRHO_PLUGIN_NAME ": the clipboard took nothing; the command line: %s\n", line.c_str());
             return;
         }
         showNote("Copied", std::string("The command line (") + identity(kKind).executable + " render) for the current settings is on the clipboard.", fLayout.menu);
@@ -1315,7 +1310,7 @@ private:
     void copyLink()
     {
         if (!setClipboard("text/plain", kProjectUrl, std::strlen(kProjectUrl))) {
-            d_stderr2(DISTRHO_PLUGIN_NAME ": the clipboard took nothing; the link: %s", kProjectUrl);
+            std::fprintf(stderr, DISTRHO_PLUGIN_NAME ": the clipboard took nothing; the link: %s\n", kProjectUrl);
             return;
         }
         showNote("Copied", "The project's link is on the clipboard.", shown(fLayout.aboutCopy, true, fScroll));
@@ -1420,7 +1415,7 @@ private:
             const std::string name = o[(size_t)cur]->name;
             fDeleteArmedAt = {};
             if (!deleteUserPreset(*o[(size_t)cur]))
-                d_stderr2(DISTRHO_PLUGIN_NAME ": could not delete the preset %s", o[(size_t)cur]->file.c_str());
+                std::fprintf(stderr, DISTRHO_PLUGIN_NAME ": could not delete the preset %s\n", o[(size_t)cur]->file.c_str());
             fUserPresets = loadUserPresets(kKind, presetDir(kKind));
             if (const Row* r = rowFor(shownRow(row)))
                 showNote("Deleted", "The preset “" + name + "” is gone.", shown(r->control, r->scrolls, fScroll));
@@ -1501,7 +1496,7 @@ private:
         }
     }
 
-    bool isStandalone() const { return std::strcmp(getPluginFormatName(), "JACK/Standalone") == 0; }
+    static bool isStandalone() { return format() == host::Format::Standalone; }
 
     void markSessionDirty()
     {
@@ -2565,7 +2560,7 @@ private:
         if (fMap.update(path, edit))
             setDiag(kDiagMapSeqIn, std::fmod(fValues[kDiagMapSeqIn] + 1.0f, 16777216.0f));
         else
-            d_stderr2(DISTRHO_PLUGIN_NAME ": the MIDI map could not be written to '%s': the change is not kept", path.c_str());
+            std::fprintf(stderr, DISTRHO_PLUGIN_NAME ": the MIDI map could not be written to '%s': the change is not kept\n", path.c_str());
         relayout(); // the MIDI tab's rows, the tags' room
         repaint();
     }
@@ -2780,13 +2775,13 @@ private:
             const uint now = getBufferSize();
             for (int i = 0; i < kBufferSizeCount; ++i) {
                 const std::string n = std::to_string(kBufferSizes[i]);
-                ControlLook c { n.c_str(), std::string(), now == kBufferSizes[i] ? 1.0f : 0.0f, supportsBufferSizeChanges(), false, false,
+                ControlLook c { n.c_str(), std::string(), now == kBufferSizes[i] ? 1.0f : 0.0f, NativeAudio::supportsBufferSizes(), false, false,
                     nullptr };
                 drawToggle(*this, fLayout.bufferChips[i], c);
             }
             const MidiRow r { -1, kParamCount, fLayout.rescanMidi, fLayout.rescanButton };
-            std::string midiStatus = isMIDIEnabled() ? "open (Rescan for ones plugged in since)" : "none open";
-            if (isMIDIEnabled()) {
+            std::string midiStatus = NativeAudio::midiEnabled() ? "open (Rescan for ones plugged in since)" : "none open";
+            if (NativeAudio::midiEnabled()) {
                 const std::vector<std::string> ports = standaloneMidiInputs();
                 if (!ports.empty()) {
                     midiStatus.clear();
@@ -2851,15 +2846,15 @@ private:
             return true;
         }
         if (fLayout.rescanButton.contains(p.x, p.y)) {
-            if (supportsMIDI())
-                requestMIDI();
+            if (NativeAudio::supportsMidi())
+                NativeAudio::requestMidi();
             repaint();
             return true;
         }
         for (int i = 0; i < kBufferSizeCount; ++i)
             if (fLayout.bufferChips[i].contains(p.x, p.y)) {
-                if (supportsBufferSizeChanges())
-                    requestBufferSizeChange(kBufferSizes[i]);
+                if (NativeAudio::supportsBufferSizes())
+                    NativeAudio::requestBufferSize(kBufferSizes[i]);
                 repaint();
                 return true;
             }
@@ -3012,10 +3007,9 @@ private:
             repaint();
         }
     }
-
-    DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PianoUI)
 };
 
-UI* createUI() { return new PianoUI(); }
+} // namespace
+} // namespace pe
 
-END_NAMESPACE_DISTRHO
+PE_DEFINE_EDITOR(pe::PianoUI)

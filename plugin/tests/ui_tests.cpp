@@ -8094,3 +8094,26 @@ TEST(events_are_read_in_order)
     CHECK(!tool::readEvents(f.string().c_str(), 48000, e, error) && !error.empty());
     std::filesystem::remove(f);
 }
+
+// ---- the plugin formats' side (src/host/)
+TEST(only_the_host_folder_knows_dpf)
+{
+    // DPF is reached through host/ (DpfPlugin.cpp, Editor.hpp) and the standalone's main alone
+    const std::filesystem::path src = std::filesystem::path(PE_TESTS_DIR) / ".." / "src";
+    int files = 0;
+    for (const auto& e : std::filesystem::recursive_directory_iterator(src)) {
+        const std::string name = std::filesystem::relative(e.path(), src).generic_string();
+        if (!e.is_regular_file() || name.rfind("host/", 0) == 0 || name.rfind("plugins/", 0) == 0 || name.rfind("Standalone", 0) == 0)
+            continue;
+        std::string text;
+        CHECK(tool::readFile(e.path().string(), text));
+        ++files;
+        for (const char* const word : { "#include \"Distrho", "#include <Distrho", "NAMESPACE_DISTRHO", "d_stderr", "d_stdout" }) {
+            const bool info = std::string(word) == "#include \"Distrho" && name == "PluginTarget.hpp"; // DistrhoPluginInfo.h
+            if (text.find(word) != std::string::npos && !info)
+                std::printf("  %s: %s\n", name.c_str(), word);
+            CHECK(text.find(word) == std::string::npos || info);
+        }
+    }
+    CHECK(files > 50);
+}
