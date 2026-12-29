@@ -24,6 +24,7 @@ import sessions as s  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 COMMA = "de_DE.UTF-8"
+SETTLES = ("1", "4", "16")  # seconds an instrument gets to load: the next where the machine is too busy
 
 
 def compare(fmt: str, path: Path, before: tuple, after: tuple, lock: list[dict], first: str) -> list[str]:
@@ -110,10 +111,18 @@ def jobs(folder: Path, formats: list[str], work: Path, locales: list[str]):
                 b.session(fmt, plugin, given, out)
                 wrong = compare(fmt, given, s.read_session(fmt, given), s.read_session(fmt, out), lock, first)
                 if fmt == "clap":
-                    wav = b.work / "out.wav"
-                    s.run([b.host(fmt), b.folder / f"{plugin}.clap", s.PLUGINS[plugin]["clap"], "--load", given, "--settle", "1",
-                           "--render", HERE / "phrase.txt", wav, "4"], **b.env)
-                    if peak(wav) != 0:
+                    there, wav = b.work / f"there.{s.EXT[fmt]}", b.work / "out.wav"
+                    s.edited(fmt, fixture, there, {"morph": ""}, {})
+
+                    def loudest(session, settle):
+                        s.run([b.host(fmt), b.folder / f"{plugin}.clap", s.PLUGINS[plugin]["clap"], "--load", session, "--settle", settle,
+                               "--render", HERE / "phrase.txt", wav, "4"], **b.env)
+                        return peak(wav)
+                    # the same session with its instrument sounds, so there was time to load one
+                    settle = next((t for t in SETTLES if loudest(there, t) > 0), None)
+                    if settle is None:
+                        wrong.append(f"the installed instrument is silent too, after {SETTLES[-1]} s")
+                    elif loudest(given, settle) != 0:
                         wrong.append("an instrument that is not installed sounds")
                 return wrong
             yield f"{plugin} {fmt} an instrument that is not installed", missing
@@ -142,8 +151,8 @@ def main() -> int:
             formats.append(f)
         else:
             print(f"skip {f}: its test host is not built")
-    if "clap" not in formats:
-        print("the CLAP host is missing: just submodules, then build again")
+    if "clap" in o.formats.split(",") and "clap" not in formats:
+        print("the CLAP host is missing: `just test-plugin` fetches what it needs and builds it")
         return 1
     known = subprocess.run(["locale", "-a"], capture_output=True, text=True).stdout.lower().replace("-", "")
     locales = [COMMA] if COMMA.lower().replace("-", "") in known else []

@@ -10,8 +10,9 @@
  * worker thread then has time to rebuild after parameter changes).
  * Blocks: random sizes 1…max block (default: fixed 256) to exercise the event splitting.
  * The instrument loads in the plugin's worker thread, so the host first runs four single
- * blocks over LV2RENDER_SETTLE seconds (4) and 0.5 s of silent ones (the engine arrives in the
- * same block each time: two runs give the same file); event times count from the end of that
+ * blocks over LV2RENDER_SETTLE seconds (4) and 0.5 s of silent ones (the engine arrives in one of
+ * the four: two runs with the same time give the same file, unless the machine is slow enough that it
+ * is a later one); event times count from the end of that
  * pre-roll. The output is not latency-compensated.
  * LV2RENDER_LOAD=<state.ttl>: a state restored first. LV2RENDER_SAVE=<dir>: the state after the
  * run, as a bundle's state.ttl. LV2RENDER_PORTS=<file>: the control ports, one per line: index, symbol,
@@ -19,6 +20,7 @@
  * Build: plugin/CMakeLists.txt, where lilv is; or
  * cc -O2 lv2render.c $(pkg-config --cflags --libs lilv-0) -o lv2render
  */
+#define _GNU_SOURCE /* strtod_l */
 #include <lilv/lilv.h>
 #include <lv2/atom/atom.h>
 #include <lv2/atom/util.h>
@@ -30,6 +32,7 @@
 #include <lv2/urid/urid.h>
 #include <lv2/worker/worker.h>
 
+#include <locale.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -146,15 +149,20 @@ static void set_port(const char* sym, void* data, const void* value, uint32_t si
         *to = (float)*(const int32_t*)value;
 }
 
+/* the host's own numbers have a decimal point, whatever the locale */
+static locale_t c_locale;
+static double number(const char* s) { return strtod_l(s, NULL, c_locale); }
+
 int main(int argc, char** argv)
 {
+    c_locale = newlocale(LC_ALL_MASK, "C", (locale_t)0);
     if (argc < 5) {
         fprintf(stderr, "usage: lv2render <URI> <events.txt> <out.wav> <seconds> [rate] [max block] [symbol=value ...]\n");
         return 1;
     }
-    const double rate = argc > 5 ? atof(argv[5]) : 48000.0;
+    const double rate = argc > 5 ? number(argv[5]) : 48000.0;
     const uint32_t max_block = argc > 6 ? (uint32_t)atoi(argv[6]) : 0;
-    const uint64_t total = (uint64_t)(atof(argv[4]) * rate);
+    const uint64_t total = (uint64_t)(number(argv[4]) * rate);
 
     /* events */
     FILE* ef = fopen(argv[2], "r");
@@ -189,7 +197,9 @@ int main(int argc, char** argv)
     }
     fclose(ef);
     const char* pace_env = getenv("LV2RENDER_PACE");
-    const double pace = pace_env ? atof(pace_env) : 0.0;
+    const double pace = pace_env ? number(pace_env) : 0.0;
+    /* as desktop hosts do, after the event file is read: a session under a comma-decimal locale is a test */
+    setlocale(LC_ALL, "");
 
     /* plugin */
     LilvWorld* world = lilv_world_new();
@@ -260,7 +270,7 @@ int main(int argc, char** argv)
             for (int a = 7; a < argc; ++a) {
                 const char* eq = strchr(argv[a], '=');
                 if (eq && (size_t)(eq - argv[a]) == strlen(sym) && !strncmp(argv[a], sym, strlen(sym)))
-                    controls[i] = (float)atof(eq + 1);
+                    controls[i] = (float)number(eq + 1);
             }
             lilv_instance_connect_port(inst, i, &controls[i]);
         } else if (lilv_port_is_a(plugin, port, atom)) {
@@ -290,6 +300,7 @@ int main(int argc, char** argv)
             perror(list);
             return 1;
         }
+        const locale_t host = uselocale(c_locale);
         for (uint32_t i = 0; i < n_ports; ++i) {
             const LilvPort* port = lilv_plugin_get_port_by_index(plugin, i);
             if (!lilv_port_is_a(plugin, port, control))
@@ -300,6 +311,7 @@ int main(int argc, char** argv)
                     min ? lilv_node_as_float(min) : 0.0, max ? lilv_node_as_float(max) : 0.0, def ? lilv_node_as_float(def) : 0.0);
             lilv_node_free(name);
         }
+        uselocale(host);
         fclose(f);
     }
 
@@ -307,7 +319,7 @@ int main(int argc, char** argv)
     /* pre-roll in silence while the instrument loads in the plugin's worker thread */
     if (total > 0) {
         const char* const settle_env = getenv("LV2RENDER_SETTLE");
-        const double settle = settle_env ? atof(settle_env) : 4.0;
+        const double settle = settle_env ? number(settle_env) : 4.0;
         const int silent = 4 + (int)(0.5 * rate / buf_frames + 1.0);
         LV2_Atom_Sequence* seq = (LV2_Atom_Sequence*)atom_buf;
         const long ns = (long)(settle / 4 * 1e9);

@@ -17,7 +17,7 @@ its editor. All three come from DPF, the framework the plugin is built on.
 ## Building and running
 
 ```sh
-just plugin        # the git submodules (DPF, the test hosts' headers) at their pinned commits; cmake into plugin/build (builds the engine too)
+just plugin        # DPF (a git submodule, plugin/dpf) at its pinned commit; cmake into plugin/build (builds the engine too)
 just install       # links (Dussek and Weidinger): ~/.lv2, ~/.clap, ~/.vst3; instruments/ into ~/.local/share/dussek
 just uninstall     # removes those links
 just standalone    # the JACK standalone under PipeWire (--weidinger: Weidinger's)
@@ -829,8 +829,9 @@ The last tab says what plays:
 
 ## For tests
 
-`plugin/tools/lv2render.c` is an offline LV2 host for tests, `claphost.cpp` a CLAP one. They read MIDI
-from a text file, with timed parameter changes (`@t symbol=value`; for CLAP the parameter's ID), and
-load and save a session; the LV2 one has random block sizes too. Two runs give the same file. The
+`plugin/tools/lv2render.c` is an offline LV2 host for tests, `claphost.cpp` a CLAP one and `vst3host.cpp` a VST3 one.
+They read MIDI from a text file, with timed parameter changes (`@t symbol=value`; for CLAP and VST3 the
+parameter's ID), and load and save a session; the LV2 one has random block sizes too. Two runs with the same time
+to load (`--settle`) give the same file. A cross build leaves them out (`-DPE_TEST_HOSTS=OFF`). The
 plugin matches the engine's own render bit for bit, up to float32 FFT rounding when the pre-roll
 shifts the block grid.

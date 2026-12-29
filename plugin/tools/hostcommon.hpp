@@ -1,6 +1,6 @@
 #pragma once
 // What the offline test hosts (claphost, vst3host) share: the event file (lv2render's format), the WAV,
-// and the text DPF saves a CLAP and a VST3 session as. Header only; ui_tests covers it.
+// and (ui_tests alone, so far) the text DPF saves a CLAP and a VST3 session as. Header only; ui_tests covers it.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>

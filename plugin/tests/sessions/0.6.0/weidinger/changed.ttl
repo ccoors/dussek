@@ -151,6 +151,6 @@
 		<urn:distrho:felt> "s:21=6,48=0;p:;c:;d:" ;
 		<urn:distrho:instrument> "horn" ;
 		<urn:distrho:morph> "" ;
-		<urn:distrho:ui> "tab=0;zoom=100;diag=0;view=0;lo=27.5;hi=16000;floor=-90" ;
+		<urn:distrho:ui> "tab=2;zoom=125;diag=1;view=1;lo=55;hi=8000;floor=-60" ;
 		<urn:distrho:velocity_curve> "1:1,64:90,127:127"
 	] .

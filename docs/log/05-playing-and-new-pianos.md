@@ -5399,10 +5399,10 @@ nothing to wrap until the UI is drawn another way. A test holds that no other fi
 too: `dsp_tests` plays the DSP side without any plugin format.
 
 **What 0.6.0 saved.** Its released plugins saved two sessions each in CLAP, VST3 and LV2: a new instance, and one with every
-parameter and state changed. `just test-plugin` loads them in the current build, saves them again and compares by key, and
+parameter and state changed (Weidinger has no partner to morph with). `just test-plugin` loads them in the current build, saves them again and compares by key, and
 compares the IDs a host stores. Three offline hosts do it (`claphost`, `vst3host`, `lv2render`), which also play a short
-phrase into a file, the same file at every run: the engine arrives during single blocks before the phrase, so always in
-the same one. An instrument that is not installed, a newer release's keys and a locale with decimal commas are
+phrase into a file, the same file at every run with the same time to load: the engine arrives in one of four single blocks before the
+phrase. An instrument that is not installed, a newer release's keys and a locale with decimal commas are
 checked as well.
 
 Measured before and after the change: the phrase is the same bytes in all three formats, in both plugins, with the

@@ -154,13 +154,13 @@ TEST(a_note_sounds)
 
 TEST(a_long_message_is_ignored)
 {
-    // two instances, the same notes; one hears a SysEx in between
+    // two instances, the same note; one is given a long message beside it, whose first bytes would be a loud note
     TestHost h;
     Player a(h), b(h);
     CHECK(a.load() && b.load());
-    host::MidiEvent sysex { 10, 300, { 0xF0, 0x7E, 0x7F, 0x09 } };
+    host::MidiEvent longOne { 10, 300, { 0x90, 72, 127, 0 } };
     a.run({ note(0x90, 60, 100) });
-    b.run({ note(0x90, 60, 100), sysex, { 20, 0, {} }, { 21, 1, { 0xF8 } } });
+    b.run({ note(0x90, 60, 100), longOne, { 20, 0, {} }, { 21, 1, { 0xF8 } } });
     CHECK(b.finite);
     for (int i = 0; i < 40; ++i) {
         a.run();

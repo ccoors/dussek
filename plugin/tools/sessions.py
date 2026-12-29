@@ -4,7 +4,7 @@
     python3 plugin/tools/sessions.py make <the release's folder> <its version, e.g. 0.6.0> [--formats clap,lv2]
 
 Every format and both plugins: `default` (a new instance, saved) and `changed` (every parameter away from its
-default, every state set, given to the release's plugin and saved by it again), and the parameters as a host
+default, every state set (Weidinger has no partner to morph with), given to the release's plugin and saved by it again), and the parameters as a host
 sees them. The parameters' names and ranges come from the locks at the tag v<version>. Python's
 standard library only; the hosts are plugin/build's.
 """
@@ -58,7 +58,8 @@ def changed_value(p: dict) -> float:
 def changed_states(plugin: str) -> dict[str, str]:
     c = PLUGINS[plugin]
     return {"instrument": c["other"], "morph": c["morph"], "velocity_curve": "1:1,64:90,127:127",
-            "felt": "s:21=6,48=0;p:;c:;d:", "scale_file": "/scales/example.scl"}
+            "felt": "s:21=6,48=0;p:;c:;d:", "scale_file": "/scales/example.scl",
+            "ui": "tab=2;zoom=125;diag=1;view=1;lo=55;hi=8000;floor=-60"}
 
 
 def number(v: float) -> str:

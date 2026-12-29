@@ -3,8 +3,8 @@
 //   claphost <file.clap> <plugin id> [--load f] [--save f] [--ids f] [--render events.txt out.wav seconds]
 //            [--set id=value ...] [--rate 48000] [--block 256] [--settle 4] [--twice session]
 // An event's target is a parameter's ID. The instrument loads in a worker of the plugin's: four single
-// blocks over --settle seconds (4) let it build and arrive, always in the same block whatever the machine
-// does (the engine's noises count from there), then 0.5 s of silence; the events' times count from its end.
+// blocks over --settle seconds (4) let it build and arrive in one of the four (the engine's noises count
+// from there: another --settle, or a much slower machine, can give another file), then 0.5 s of silence; the events' times count from its end.
 // --twice: a second instance with that session plays the same events beside the first, unheard.
 #include "hostcommon.hpp"
 #include <clap/clap.h>
