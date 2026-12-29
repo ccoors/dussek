@@ -5474,3 +5474,30 @@ Ours leaves it out, and reads the session's own file as none. A preset leaves th
 
 `lv2host.cpp` is that host, and one with a window under Xvfb; `check.py` runs both. Not checked: Ardour, and a real host on Windows or
 macOS.
+
+<a id="step-286"></a>
+### 286. The VST3 and the AudioUnit from our CLAP
+
+Both are now our CLAP inside clap-wrapper 0.18.0 (issue 16): `ClapPlugin.cpp` compiled once more, linked with the wrapper, the VST3 SDK or
+Apple's AudioUnitSDK into one file. DPF makes the standalone alone, and the drawing library.
+
+**What stayed.** The VST3's class ID and its parameters' IDs (from 2084, after what DPF counted before them), names, steps, texts with
+their units, the groups as units, the hidden parameters for MIDI controllers, the session's text. With our offline host DPF's VST3,
+ours and the CLAP play the same samples. A REAPER project saved with DPF's opens with ours, its automation lane on the same parameter;
+rendered there, notes, the pedal, the modulation wheel and the pitch bend give Dussek's samples to the bit.
+Weidinger's differ after 0.7 s, where DPF's own renders differ from one another; ours are the same every time.
+The AudioUnit keeps its codes, IDs and factory presets, and reads the dictionaries DPF's saved.
+
+**What changed.** Automation is followed at its place in the block; DPF's took a block's first value before it and its last after
+it (up to −58 dB apart in that project). Sound and window are one object, so the Analysis and Visualization panels need no help from
+the host. Automation of DPF's hidden "Current Program" is lost.
+
+**What the wrapper got wrong**, mended by nine patches (`plugin/patches/clap-wrapper/`), one of them the AudioUnit's; leaving
+out any one of the VST3's eight shows in a test: of a controller's points only a block's last was sent, its value cut off instead of rounded (67 of 128 one too
+low from a host that keeps 32-bit floats; a quick lift of the pedal was lost); without an input bus there was no sound; the window outlived
+its parent and ended the host; a process that ended with the plugin loaded was aborted; an unknown parameter ID crashed; a second
+view was not counted; 16 program lists and a unit for each MIDI channel; a window at 33 frames a second; a line on the console for every instance.
+
+`vst3host` got a window of its own, a careless mode, and two plugins in one process; `check.py` runs them. Built on Linux; compiled for
+Windows with MinGW. Not checked: the AudioUnit, which only a Mac can build (CI: `auval`, 0.6.0's sessions), and a real host on
+Windows or macOS.

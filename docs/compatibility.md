@@ -37,10 +37,11 @@ notes say how to move a project along.
   sessions 0.6.0 saved as CLAP, VST3 and LV2, by both plugins, are loaded in today's build and saved
   again. Every state and parameter comes out as it went in (an LV2 session without a Scala file names
   none now; 0.6.0 wrote an empty path, which is read as none), and the IDs hosts store (CLAP's and VST3's
-  parameter IDs, VST3's class, LV2's symbols) are the same. `plugin/tools/sessions.py` records another
+  parameter IDs, VST3's class, LV2's symbols) are the same. The AudioUnit's are checked on a Mac (CI), its factory presets' numbers
+  too. Not kept: automation of VST3's hidden "Current Program" and of the parameters that stand for MIDI controllers. `plugin/tools/sessions.py` records another
   release's.
 - **The state carries its version** (`plugin/src/StateVersion.hpp`). `_state_version` is restored
-  before the other keys: LV2 restores in declared order (it is declared first), DPF's VST3 and our CLAP
+  before the other keys: LV2 restores in declared order (it is declared first), the others
   in key order (the leading `_` sorts it first; a test pins it). Every other key passes
   through `migrateState(version, key, value)`, in the plugin and in its UI (the host hands both
   the saved values). A change to a key's name or form raises `kStateVersion` and adds a migration,

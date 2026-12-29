@@ -56,6 +56,8 @@ jobs:
             auval -v $id > auval.txt 2>&1 || { tail -n 60 auval.txt; exit 1; }
             grep -q "AU VALIDATION SUCCEEDED" auval.txt || { tail -n 60 auval.txt; exit 1; }
           done
+      - name: A released version's sessions (the AudioUnits the ones just installed)
+        run: python3 plugin/tests/sessions/check.py --formats clap,vst3,au
       - name: The standalone renders (Intel too)
         run: |
           bin=plugin/build/bin/dussek

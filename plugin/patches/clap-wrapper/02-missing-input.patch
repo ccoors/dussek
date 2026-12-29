@@ -1,0 +1,63 @@
+VST3: an input bus the host leaves out plays as silence.
+
+A host that gives no input to an instrument got no sound at all: the plugin was only flushed.
+
+diff --git a/src/detail/vst3/process.cpp b/src/detail/vst3/process.cpp
+--- a/src/detail/vst3/process.cpp
++++ b/src/detail/vst3/process.cpp
+@@ -39,6 +39,9 @@ void ProcessAdapter::setupProcessing(const clap_plugin_t *plugin, const clap_plu
+     _silent_output = std::make_unique<float[]>(numSamples);
+   }
+ 
++  _silence.assign(numSamples, 0.f);
++  _silentChannels.clear();
++
+   auto numInputs = (uint32_t)_audioinputs->size();
+   auto numOutputs = (uint32_t)_audiooutputs->size();
+ 
+@@ -58,6 +61,8 @@ void ProcessAdapter::setupProcessing(const clap_plugin_t *plugin, const clap_plu
+         bus.latency = 0;
+         bus.data64 = nullptr;
+         bus.data32 = nullptr;
++        if (_silentChannels.size() < bus.channel_count)
++          _silentChannels.resize(bus.channel_count, _silence.data());
+       }
+     }
+     _processData.audio_inputs = _input_ports.get();
+@@ -408,11 +413,19 @@ void ProcessAdapter::process(Steinberg::Vst::ProcessData &data)
+     auto inbusses = _audioinputs->size();
+     for (auto i = 0U; i < inbusses; ++i)
+     {
+-      // a host may provide fewer busses than we declared; treat a missing bus like a channel mismatch
+-      if (_vstdata->inputs && i < (uint32_t)_vstdata->numInputs &&
+-          _vstdata->inputs[i].numChannels == (Steinberg::int32)_input_ports[i].channel_count)
++      // a host may provide fewer busses than we declared, or one without buffers: silence
++      const auto channels = _input_ports[i].channel_count;
++      float **given = _vstdata->inputs && i < (uint32_t)_vstdata->numInputs &&
++                              _vstdata->inputs[i].numChannels == (Steinberg::int32)channels
++                          ? _vstdata->inputs[i].channelBuffers32
++                          : nullptr;
++      if (given && std::find(given, given + channels, nullptr) == given + channels)
++      {
++        _input_ports[i].data32 = given;
++      }
++      else if ((size_t)_vstdata->numSamples <= _silence.size())
+       {
+-        _input_ports[i].data32 = _vstdata->inputs[i].channelBuffers32;
++        _input_ports[i].data32 = _silentChannels.data();
+       }
+       else
+       {
+diff --git a/src/detail/vst3/process.h b/src/detail/vst3/process.h
+--- a/src/detail/vst3/process.h
++++ b/src/detail/vst3/process.h
+@@ -118,6 +118,9 @@ class ProcessAdapter
+   std::vector<ActiveNote> _activeNotes;
+ 
+   std::unique_ptr<clap_audio_buffer_t[]> _input_ports;
++  // what a bus the host leaves out is given: silence, and a pointer to it for every channel
++  std::vector<float> _silence;
++  std::vector<float *> _silentChannels;
+   std::unique_ptr<clap_audio_buffer_t[]> _output_ports;
+   clap_event_transport_t _transport = {};
+   clap_input_events_t _in_events = {};

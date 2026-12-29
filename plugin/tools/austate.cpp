@@ -1,6 +1,6 @@
 // Offline AudioUnit host for the tests (macOS): an installed AudioUnit's session (kAudioUnitProperty_ClassInfo),
 // as a binary property list (the numbers as they are; --xml: as text), and its parameters.
-//   austate <type> <subtype> <manufacturer> [--load f] [--save f] [--xml f] [--ids f]
+//   austate <type> <subtype> <manufacturer> [--load f] [--preset n] [--save f] [--xml f] [--ids f] [--presets f]
 #include "hostcommon.hpp"
 #include <AudioToolbox/AudioToolbox.h>
 #include <CoreFoundation/CoreFoundation.h>
@@ -30,11 +30,11 @@ std::string text(CFStringRef s)
 int main(int argc, char** argv)
 {
     if (argc < 4)
-        fail("usage: austate <type> <subtype> <manufacturer> [--load f] [--save f] [--ids f]");
-    std::string load, save, xml, ids;
+        fail("usage: austate <type> <subtype> <manufacturer> [--load f] [--preset n] [--save f] [--ids f] [--presets f]");
+    std::string load, save, xml, ids, presets, preset;
     for (int i = 4; i + 1 < argc; i += 2) {
         const std::string o = argv[i];
-        (o == "--load" ? load : o == "--save" ? save : o == "--xml" ? xml : o == "--ids" ? ids : (fail("unknown option " + o), ids)) = argv[i + 1];
+        (o == "--load" ? load : o == "--save" ? save : o == "--xml" ? xml : o == "--ids" ? ids : o == "--presets" ? presets : o == "--preset" ? preset : (fail("unknown option " + o), ids)) = argv[i + 1];
     }
     const AudioComponentDescription d { code(argv[1]), code(argv[2]), code(argv[3]), 0, 0 };
     const AudioComponent c = AudioComponentFindNext(nullptr, &d);
@@ -61,6 +61,22 @@ int main(int argc, char** argv)
         }
         if (!writeFile(ids, t.str()))
             fail("cannot write " + ids);
+    }
+    if (!presets.empty() || !preset.empty()) {
+        CFArrayRef list = nullptr;
+        UInt32 size = sizeof(list);
+        if (const OSStatus e = AudioUnitGetProperty(u, kAudioUnitProperty_FactoryPresets, kAudioUnitScope_Global, 0, &list, &size); e != noErr || list == nullptr)
+            fail("no factory presets", e);
+        std::string t;
+        for (CFIndex i = 0; i < CFArrayGetCount(list); ++i) {
+            const auto* const p = (const AUPreset*)CFArrayGetValueAtIndex(list, i);
+            t += std::to_string(p->presetNumber) + '\t' + text(p->presetName) + '\n';
+            if (preset == std::to_string(p->presetNumber))
+                if (const OSStatus e = AudioUnitSetProperty(u, kAudioUnitProperty_PresentPreset, kAudioUnitScope_Global, 0, p, sizeof(*p)); e != noErr)
+                    fail("the AudioUnit refused preset " + preset, e);
+        }
+        if (!presets.empty() && !writeFile(presets, t))
+            fail("cannot write " + presets);
     }
     if (!load.empty()) {
         std::string bytes;

@@ -1,0 +1,56 @@
+VST3, Linux: a plugin's timer runs at the period it asks for, down to 16 ms, and only on the host's run loop.
+
+The 30 ms floor drew a window at 33 frames a second. Between the host taking its run loop back and the window's end, the
+stand-in idle thread ran the plugin's timers beside the host's main thread: two threads in one window.
+
+diff --git a/src/wrapasvst3.cpp b/src/wrapasvst3.cpp
+--- a/src/wrapasvst3.cpp
++++ b/src/wrapasvst3.cpp
+@@ -1914,10 +1914,10 @@ bool ClapAsVst3::track_info_get(clap_track_info_t *info)
+ // ext-timer
+ bool ClapAsVst3::register_timer(uint32_t period_ms, clap_id *timer_id)
+ {
+-  // restrict the timer to 30ms
+-  if (period_ms < 30)
++  // restrict the timer to 16ms
++  if (period_ms < 16)
+   {
+-    period_ms = 30;
++    period_ms = 16;
+   }
+ 
+   auto l = _timersObjects.size();
+@@ -2145,12 +2145,10 @@ void ClapAsVst3::onIdle()
+     }
+   }
+ 
+-#if LIN
+-  // With a run loop the timers are registered on it directly and fire as
+-  // ITimerHandlers. Without one this idle belongs to the helper thread, and
+-  // driving them here is what makes clap timers work with no editor open.
+-  if (!_iRunLoop)
+-#endif
++#if !LIN
++  // On Linux the timers are registered on the host's run loop and fire as
++  // ITimerHandlers. Without one this idle belongs to the helper thread, which
++  // must not drive a window.
+   {
+     // handling timerobjects
+     auto now = os::getTickInMS();
+@@ -2163,6 +2161,7 @@ void ClapAsVst3::onIdle()
+       }
+     }
+   }
++#endif
+ }
+ 
+ #if LIN
+@@ -2213,7 +2212,7 @@ void ClapAsVst3::attachTimers(Steinberg::Linux::IRunLoop *r)
+     {
+       _idleHandler = Steinberg::owned(new IdleHandler(this));
+     }
+-    r->registerTimer(_idleHandler.get(), 30);
++    r->registerTimer(_idleHandler.get(), 16);
+ 
+     for (auto &t : _timersObjects)
+     {

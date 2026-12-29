@@ -152,10 +152,17 @@ class Bundle:
 
 
 def read_session(fmt: str, path: Path) -> tuple[dict[str, str], dict[str, float]]:
-    if fmt == "au":  # DPF's: arrays of dictionaries with one entry each
+    if fmt == "au":  # DPF's: arrays of dictionaries with one entry each; ours: the CLAP's text
         data = plistlib.loads(path.read_bytes())["data"]
+        if isinstance(data, bytes):
+            return parse_text(data)
         return tuple({k: v for d in data[name] for k, v in d.items()} for name in ("states", "params"))
     return parse_turtle(path.read_text()) if fmt == "lv2" else parse_text(path.read_bytes())
+
+
+def program(aupreset: Path) -> int:
+    """the shipped preset one of our AudioUnit's sessions names"""
+    return int(plistlib.loads(aupreset.read_bytes())["data"].split(b"\0")[1])
 
 
 def edited(fmt: str, default: Path, out: Path, states: dict[str, str], params: dict[str, float]) -> None:

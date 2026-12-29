@@ -4,7 +4,8 @@ license text (the licenses ask for their notice beside every copy of a binary).
 
     python3 packaging/notices.py <linux|macos|windows|all> <out.txt>
 
-From the sources themselves: DPF's parts from the submodule (plugin/dpf), the engine's Rust crates from
+From the sources themselves: DPF's parts from the submodule (plugin/dpf), clap-wrapper's and what it stands on
+from theirs (plugin/third_party), the engine's Rust crates from
 `cargo metadata` (the normal dependencies for the platform's targets) and each crate's own license files
 in cargo's registry, the CLAP headers' and Rust's standard library's from packaging/notices/ (no file of
 their own in the tree), Windows' winpthreads from MSYS2. A crate without a license file is an error (unless
@@ -21,6 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DPF = ROOT / "plugin" / "dpf"
+TP = ROOT / "plugin" / "third_party"
 HERE = ROOT / "packaging" / "notices"
 
 # the Rust targets each platform's binaries are built for (macOS: universal)
@@ -37,6 +39,7 @@ LICENSE_FILE = re.compile(r"^(licen[cs]e|copying|copyright|notice|unlicense)", r
 def leading_comment(path: Path) -> str:
     """The first comment block of a C file: its license header."""
     text = path.read_text(encoding="utf-8", errors="replace")
+    text = re.sub(r"\A(?:#.*\n|\s*\n)+", "", text)  # an #include before it
     m = re.match(r"\s*/\*(.*?)\*/", text, re.S)
     if m:
         lines = [re.sub(r"^\s*\* ?", "", l) for l in m.group(1).splitlines()]
@@ -61,7 +64,7 @@ def stb_license(path: Path) -> str:
 def dpf_parts(platform: str) -> list[tuple[str, str]]:
     """(title, text) of DPF and what it builds in."""
     parts = [
-        ("DPF, the DISTRHO Plugin Framework (every format)", (DPF / "LICENSE").read_text()),
+        ("DPF, the DISTRHO Plugin Framework (the windows of every format, the standalones)", (DPF / "LICENSE").read_text()),
         ("pugl, windows and events (in DPF: dgl/src/pugl-upstream)",
          (DPF / "dgl/src/pugl-upstream/COPYING").read_text()),
         ("NanoVG, drawing (in DPF: dgl/src/nanovg)", (DPF / "dgl/src/nanovg/LICENSE.txt").read_text()),
@@ -72,8 +75,14 @@ def dpf_parts(platform: str) -> list[tuple[str, str]]:
         ("RtAudio (the standalones)", (DPF / "distrho/src/jackbridge/rtaudio/LICENSE").read_text()),
         ("RtMidi (the standalones)", (DPF / "distrho/src/jackbridge/rtmidi/LICENSE").read_text()),
         ("The LV2 headers (the LV2 plugins)", (HERE / "lv2.txt").read_text()),
-        ("The CLAP headers (the CLAP plugins)", (HERE / "clap.txt").read_text()),
+        ("The CLAP headers (the CLAP and VST3 plugins, the AudioUnits)", (HERE / "clap.txt").read_text()),
+        ("clap-wrapper (the VST3 plugins, the AudioUnits)", (TP / "clap-wrapper/LICENSE").read_text()),
+        ("{fmt}, text (in clap-wrapper: libs/fmt)", leading_comment(TP / "clap-wrapper/libs/fmt/fmt/format.h")),
+        ("ARA's identifiers (in clap-wrapper: src/detail/ara)", leading_comment(TP / "clap-wrapper/src/detail/ara/ara.h")),
+        ("The VST3 SDK (the VST3 plugins)", (TP / "vst3sdk/public.sdk/LICENSE.txt").read_text()),
     ]
+    if platform in ("macos", "all"):
+        parts.append(("Apple's AudioUnitSDK (the AudioUnits)", (TP / "AudioUnitSDK/LICENSE.txt").read_text()))
     if platform in ("linux", "all"):
         parts.append(("libSOFD, the file dialog on Linux (in DPF: distrho/extra/sofd)",
                       leading_comment(DPF / "distrho/extra/sofd/libsofd.c")))

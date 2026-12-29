@@ -1,0 +1,86 @@
+VST3: the parameters that stand for MIDI controllers are hidden, in no unit, and there are no program lists.
+
+2080 of them stood in a host's list of what can be automated, in 16 units, each with a list of 128 programs named by
+number. The plugin still gets every controller through IMidiMapping.
+
+diff --git a/src/detail/vst3/parameter.cpp b/src/detail/vst3/parameter.cpp
+--- a/src/detail/vst3/parameter.cpp
++++ b/src/detail/vst3/parameter.cpp
+@@ -166,7 +166,8 @@ Vst3Parameter *Vst3Parameter::create(uint8_t bus, uint8_t channel, uint8_t cc, V
+   // v.unitId = channel + 1;
+ 
+   v.defaultNormalizedValue = 0;
+-  v.flags = Vst::ParameterInfo::kNoFlags;
++  v.unitId = Vst::kRootUnitId;
++  v.flags = Vst::ParameterInfo::kCanAutomate | Vst::ParameterInfo::kIsHidden;
+   if (cc == Vst::ControllerNumbers::kCtrlProgramChange)
+   {
+     v.flags |= Vst::ParameterInfo::kIsProgramChange | Vst::ParameterInfo::kCanAutomate;
+diff --git a/src/wrapasvst3.cpp b/src/wrapasvst3.cpp
+--- a/src/wrapasvst3.cpp
++++ b/src/wrapasvst3.cpp
+@@ -1419,17 +1419,6 @@ void ClapAsVst3::setupParameters(const clap_plugin_t *plugin, const clap_plugin_
+ 
+     for (uint8_t channel = 0; channel < _numMidiChannels; channel++)
+     {
+-      // the unit for that channel
+-      Vst::UnitInfo midiUnitInfo;
+-
+-      midiUnitInfo.id = (decltype(midiUnitInfo.id))units.size();
+-      midiUnitInfo.parentUnitId = 0;  // parented in the root unit
+-      midiUnitInfo.programListId = Vst::kNoProgramListId;
+-
+-      auto name = fmt::format("MIDI Channel {}", channel + 1);
+-
+-      stringconv::convert(name, midiUnitInfo.name);
+-
+       for (int i = 0; i < Vst::ControllerNumbers::kCountCtrlNumber; ++i)
+       {
+         while (parameters.getParameter(x))
+@@ -1440,46 +1429,9 @@ void ClapAsVst3::setupParameters(const clap_plugin_t *plugin, const clap_plugin_
+           x++;
+         }
+         auto p = Vst3Parameter::create(0, channel, i, x);
+-        p->setUnitID(midiUnitInfo.id);
+         parameters.addParameter(p);
+         _IMidiMappingIDs[channel][i] = x++;
+       }
+-      // if (false)
+-      {
+-        // program change parameter
+-        while (parameters.getParameter(x))
+-        {
+-          // if this happens there is a index clash between the parameter ids
+-          // and the ones reserved for the IMidiMapping
+-          _IMidiMappingEasy = false;
+-          x++;
+-        }
+-        auto p = Vst3Parameter::create(0, channel, Vst::ControllerNumbers::kCtrlProgramChange, x);
+-
+-        p->setUnitID(midiUnitInfo.id);
+-        _MIDIUnits.emplace_back(midiUnitInfo.id);
+-
+-        parameters.addParameter(p);
+-
+-        auto programlist = new Steinberg::Vst::ProgramList(STR16("Program Changes"), x, midiUnitInfo.id);
+-        for (int pc = 0; pc < 128; ++pc)
+-        {
+-          auto programname = fmt::format("Program {}", pc + 1);
+-
+-          programlist->addProgram(stringconv::convert(programname).c_str());
+-        }
+-        this->addProgramList(programlist);
+-
+-        auto newUnit = new Vst::Unit(midiUnitInfo);
+-
+-        addUnit(newUnit);
+-
+-        // the programlist ID is actually the parameter ID
+-        newUnit->setProgramListID(x);
+-
+-        //_IMidiMappingIDs[channel][Vst::ControllerNumbers::kCtrlProgramChange] = x++;
+-        x++;
+-      }
+     }
+   }
+ 

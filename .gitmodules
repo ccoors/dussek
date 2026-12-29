@@ -16,3 +16,9 @@
 [submodule "plugin/third_party/lv2"]
 	path = plugin/third_party/lv2
 	url = https://gitlab.com/lv2/lv2.git
+[submodule "plugin/third_party/clap-wrapper"]
+	path = plugin/third_party/clap-wrapper
+	url = https://github.com/free-audio/clap-wrapper.git
+[submodule "plugin/third_party/AudioUnitSDK"]
+	path = plugin/third_party/AudioUnitSDK
+	url = https://github.com/apple/AudioUnitSDK.git

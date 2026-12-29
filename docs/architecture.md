@@ -266,7 +266,7 @@ at -126.0 dB on a phrase with slurs, a key in the fade, a chord, a steal, the ai
 
 ## The plugin
 
-`plugin/` is C++17, its VST3, AudioUnit and standalone made by DPF, its CLAP [284] and LV2 [285] our own: LV2 and the JACK standalone are the main targets; CLAP and
+`plugin/` is C++17, its CLAP [284] and LV2 [285] our own, its VST3 and AudioUnit the CLAP inside clap-wrapper [286], its standalone made by DPF: LV2 and the JACK standalone are the main targets; CLAP and
 VST3 are tested on Linux and Windows too. The same sources build two plugins [239]: Dussek (the
 keyboard instruments) and Weidinger (the brass; a preview, in the same releases). Each target's
 `src/plugins/<name>/DistrhoPluginInfo.h` defines `PE_PLUGIN_KIND`; `PluginKind.hpp` holds what tells
@@ -287,6 +287,11 @@ through the audio thread by `StateOutbox.hpp`, without a lock). `Editor.hpp` giv
 UI class, or for a format of our own (`PE_OWN_EDITOR`) one on DPF's drawing library alone, which `Window.cpp` opens in
 the host's window. That window's edits reach the audio thread through `EditQueue`, and a session saved before they are taken has
 them already; `SessionText` is the session's text, the one DPF writes.
+The VST3 and the AudioUnit compile `ClapPlugin.cpp` once more (`PE_WRAPPED_VST3`, `PE_WRAPPED_AU`), linked with clap-wrapper into
+one file (`plugin/cmake/Wrappers.cmake`; no CLAP is looked up). What a project keeps is DPF's: the class ID, parameter IDs from 2084 in
+VST3 and from 0 in the AudioUnit, the session's text (`au/AuSession.cpp` reads the dictionaries DPF's AudioUnit saved). What is wrong in
+the wrapper is mended by `plugin/patches/clap-wrapper/`, each patch with its reason, on a copy in the build folder; one that
+no longer applies stops the build.
 `dsp_tests` plays the DSP side without a format. Sessions saved by 0.6.0 (`plugin/tests/sessions/`) are
 loaded in every format by offline hosts (`plugin/tools/`) in `just test-plugin`.
 
@@ -300,8 +305,8 @@ loaded in every format by offline hosts (`plugin/tools/`) in `just test-plugin`.
   re-export or the editor's rolled preview.
 - **Threads**: a worker builds engines and hands them to the audio thread through single-writer
   atomic slots; it runs at nice 10, its builds on the physical cores but one
-  (`pe_set_build_threads`), and builds nothing before the host's first `activate()` (DPF's VST3
-  editor side is a second instance that never plays). The audio thread swaps them and calls `adopt`.
+  (`pe_set_build_threads`), and builds nothing before the host's first `activate()` (an instance
+  may be made only to be asked). The audio thread swaps them and calls `adopt`.
   A change waits for its engine from the request until the audio thread takes it (a quick build's
   felt still to be measured included); the DSP says so on an output parameter (`diag_working`,
   `Working.hpp`), which the bottom bar shows as "updating…" once it has lasted 0.2 s [229]. The UI

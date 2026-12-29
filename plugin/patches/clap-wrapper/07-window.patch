@@ -1,0 +1,83 @@
+VST3: removed() ends the plugin's window, a content scale is kept for the next one, a second view is counted.
+
+The plugin's window stayed in a parent the host then destroyed: its next frame drew into nothing (an X error ends the
+host). A host that keeps the view opens it again with attached().
+
+diff --git a/src/detail/vst3/plugview.cpp b/src/detail/vst3/plugview.cpp
+--- a/src/detail/vst3/plugview.cpp
++++ b/src/detail/vst3/plugview.cpp
+@@ -37,14 +37,15 @@ void WrappedView::ensure_ui()
+ #endif
+ 
+     if (_extgui->is_api_supported(_plugin, api, false)) _extgui->create(_plugin, api, false);
++    if (_scale > 0) _extgui->set_scale(_plugin, _scale);
+ 
+-    _created = true;
++    _created = _everCreated = true;
+   }
+ }
+ 
+ void WrappedView::drop_ui()
+ {
+-  if (_created)
++  if (_everCreated)
+   {
+     releaseAdditionalReferences();
+     _attached = false;
+@@ -52,8 +53,8 @@ void WrappedView::drop_ui()
+     {
+       _onDestroy(true);
+     }
+-    _extgui->destroy(_plugin);
+-    _created = false;
++    if (_created) _extgui->destroy(_plugin);
++    _created = _everCreated = false;
+   }
+   else
+   {
+@@ -138,6 +139,11 @@ tresult PLUGIN_API WrappedView::removed()
+   releaseAdditionalReferences();
+   _attached = false;
+   _window.ptr = nullptr;
++  if (_created)
++  {
++    _extgui->destroy(_plugin);
++    _created = false;
++  }
+   return kResultOk;
+ }
+ 
+@@ -282,6 +288,7 @@ bool WrappedView::request_resize(uint32_t width, uint32_t height)
+ tresult WrappedView::setContentScaleFactor(IPlugViewContentScaleSupport::ScaleFactor factor)
+ {
+   ensure_ui();
++  _scale = factor;
+   if (_extgui->set_scale(_plugin, factor))
+   {
+     return kResultOk;
+diff --git a/src/detail/vst3/plugview.h b/src/detail/vst3/plugview.h
+--- a/src/detail/vst3/plugview.h
++++ b/src/detail/vst3/plugview.h
+@@ -106,6 +106,8 @@ class WrappedView : public Steinberg::IPlugView,
+   IPlugFrame *_plugFrame = nullptr;
+   ViewRect _rect = {0, 0, 0, 0};
+   bool _created = false;
++  bool _everCreated = false;
++  ScaleFactor _scale = 0;  // the host's, 0: none yet
+   bool _attached = false;
+ 
+ #if LIN
+diff --git a/src/wrapasvst3.cpp b/src/wrapasvst3.cpp
+--- a/src/wrapasvst3.cpp
++++ b/src/wrapasvst3.cpp
+@@ -734,6 +734,10 @@ IPlugView *PLUGIN_API ClapAsVst3::createView(FIDString /*name*/)
+ #endif
+           });
+     }
++    else
++    {
++      _wrappedview->addRef();
++    }
+     return _wrappedview;
+   }
+   return nullptr;

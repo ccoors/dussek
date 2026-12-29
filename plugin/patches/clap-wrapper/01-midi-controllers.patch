@@ -1,0 +1,53 @@
+VST3: every point of a MIDI controller's queue becomes an event, its value rounded.
+
+Only a block's last point was sent: a pedal lifted and pressed again within one block never lifted. The value was cut
+off, not rounded: a host that keeps 32-bit floats sent 67 of the 128 values one too low.
+
+diff --git a/src/detail/vst3/process.cpp b/src/detail/vst3/process.cpp
+--- a/src/detail/vst3/process.cpp
++++ b/src/detail/vst3/process.cpp
+@@ -319,8 +319,10 @@ void ProcessAdapter::process(Steinberg::Vst::ProcessData &data)
+ 
+           Vst::ParamValue value;
+           int32 offset;
+-          if (k->getPoint(nums - 1, offset, value) == kResultOk)
++          for (decltype(nums) point = 0; point < nums; ++point)
+           {
++            if (k->getPoint(point, offset, value) != kResultOk) continue;
++            const int midivalue = (int)(param->asClapValue(std::clamp(value, 0.0, 1.0)) + 0.5);
+             // create MIDI event
+             clap_multi_event_t n;
+             n.param.header.type = CLAP_EVENT_MIDI;
+@@ -334,12 +336,12 @@ void ProcessAdapter::process(Steinberg::Vst::ProcessData &data)
+             {
+               case Vst::ControllerNumbers::kAfterTouch:
+                 n.midi.data[0] = 0xD0 | param->channel;
+-                n.midi.data[1] = param->asClapValue(value);
++                n.midi.data[1] = (uint8_t)midivalue;
+                 n.midi.data[2] = 0;
+                 break;
+               case Vst::ControllerNumbers::kPitchBend:
+               {
+-                auto val = (uint16_t)param->asClapValue(value);
++                auto val = (uint16_t)midivalue;
+                 n.midi.data[0] = 0xE0 | param->channel;  // $Ec
+                 n.midi.data[1] = (val & 0x7F);           // LSB
+                 n.midi.data[2] = (val >> 7) & 0x7F;      // MSB
+@@ -347,7 +349,7 @@ void ProcessAdapter::process(Steinberg::Vst::ProcessData &data)
+               break;
+               case Vst::ControllerNumbers::kCtrlProgramChange:
+               {
+-                auto val = (uint16_t)param->asClapValue(value);
++                auto val = (uint16_t)midivalue;
+                 n.midi.data[0] = 0xC0 | param->channel;  // $Cc
+                 n.midi.data[1] = (val & 0x7F);           // only one byte
+                 n.midi.data[2] = 0;
+@@ -356,7 +358,7 @@ void ProcessAdapter::process(Steinberg::Vst::ProcessData &data)
+               default:
+                 n.midi.data[0] = 0xB0 | param->channel;
+                 n.midi.data[1] = param->controller;
+-                n.midi.data[2] = param->asClapValue(value);
++                n.midi.data[2] = (uint8_t)midivalue;
+                 break;
+             }
+ 

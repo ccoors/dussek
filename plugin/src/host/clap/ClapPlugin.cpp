@@ -1,6 +1,9 @@
 // Our CLAP: holds a pe::host::Plugin, is its Host and, with a window, the window's owner.
 // What it saves, the IDs and the order things are applied in are DPF's, which made the CLAP up to 0.6.0
 // (docs/compatibility.md): a parameter's ID is its host index, the session is SessionText.
+// Compiled once more inside clap-wrapper (cmake/Wrappers.cmake) it is the VST3 (PE_WRAPPED_VST3), with the IDs and the
+// class ID of DPF's, and the AudioUnit (PE_WRAPPED_AU), with the shipped presets as its factory presets. In both a
+// parameter shows itself as it did in DPF's (PE_WRAPPED).
 #include "host/EditQueue.hpp"
 #include "host/Plugin.hpp"
 #include "host/SessionText.hpp"
@@ -10,8 +13,15 @@
 #include "About.hpp"
 #include "Numbers.hpp"
 #include "PluginTarget.hpp"
+#include "Presets.hpp"
 
 #include <clap/clap.h>
+#if defined(PE_WRAPPED_VST3) || defined(PE_WRAPPED_AU)
+#define PE_WRAPPED
+#endif
+#ifdef PE_WRAPPED_VST3
+#include <clapwrapper/vst3.h>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -23,7 +33,16 @@
 namespace pe::host {
 namespace {
 
-std::string gPath; // the .clap file, or macOS's bundle (the entry's init)
+std::string gPath; // the .clap file, or macOS's bundle (the entry's init); of a VST3 the bundle
+
+// a parameter's ID: its host index, after what DPF's VST3 had before it (its own, one for each MIDI controller)
+#if !defined(PE_WRAPPED_VST3)
+constexpr clap_id kFirstId = 0;
+#elif defined(PE_CLAP_UI)
+constexpr clap_id kFirstId = 2084;
+#else
+constexpr clap_id kFirstId = 2082;
+#endif
 
 #if defined(__APPLE__)
 constexpr const char* kWindowApi = CLAP_WINDOW_API_COCOA;
@@ -63,7 +82,7 @@ private:
     bool requestParameter(uint32_t index, float value) override;
     std::string resources() const override
     {
-#if defined(__APPLE__)
+#if defined(__APPLE__) || defined(PE_WRAPPED_VST3)
         return gPath + "/Contents/Resources";
 #elif defined(_WIN32)
         return gPath + "\\resources";
@@ -79,7 +98,7 @@ private:
     // ---- playing (audio thread)
     clap_process_status process(const clap_process_t& p);
     void takeEdits(const clap_output_events_t* out);
-    void takeEvent(const clap_event_header_t& e, bool notes);
+    void takeEvent(const clap_event_header_t& e, bool notes, const clap_output_events_t* out);
     void addMidi(uint32_t frame, uint8_t a, uint8_t b, uint8_t c);
     void sendOutputs(const clap_output_events_t* out, uint32_t frame);
     void showValue(uint32_t index, float value);
@@ -88,7 +107,8 @@ private:
     // ---- params
     void flush(const clap_input_events_t* in, const clap_output_events_t* out);
     float value(uint32_t index) const; // main thread
-    bool known(clap_id id) const { return id < fParams.size(); }
+    /// false: no parameter has this ID
+    bool indexOf(clap_id id, uint32_t& index) const { return (index = id - kFirstId) < fParams.size(); }
     bool paramInfo(uint32_t index, clap_param_info_t& info) const;
     bool valueText(clap_id id, double v, char* to, uint32_t size) const;
     bool textValue(clap_id id, const char* text, double& v) const;
@@ -96,6 +116,8 @@ private:
     // ---- state
     bool save(const clap_ostream_t& to) const;
     bool load(const clap_istream_t& from);
+    void setProgram(uint32_t index);
+    void valuesChanged(); // told to the host and the window
 
     static const void* extension(const clap_plugin_t* p, const char* id);
 
@@ -259,10 +281,10 @@ void ClapPlugin::tell(const clap_output_events_t* out, uint16_t type, uint32_t i
     if (out == nullptr)
         return;
     if (type == CLAP_EVENT_PARAM_VALUE) {
-        const clap_event_param_value_t e = { { sizeof(e), frame, CLAP_CORE_EVENT_SPACE_ID, type, CLAP_EVENT_IS_LIVE }, index, nullptr, -1, -1, -1, -1, value };
+        const clap_event_param_value_t e = { { sizeof(e), frame, CLAP_CORE_EVENT_SPACE_ID, type, CLAP_EVENT_IS_LIVE }, index + kFirstId, nullptr, -1, -1, -1, -1, value };
         out->try_push(out, &e.header);
     } else {
-        const clap_event_param_gesture_t e = { { sizeof(e), frame, CLAP_CORE_EVENT_SPACE_ID, type, CLAP_EVENT_IS_LIVE }, index };
+        const clap_event_param_gesture_t e = { { sizeof(e), frame, CLAP_CORE_EVENT_SPACE_ID, type, CLAP_EVENT_IS_LIVE }, index + kFirstId };
         out->try_push(out, &e.header);
     }
 }
@@ -307,16 +329,19 @@ void ClapPlugin::addMidi(uint32_t frame, uint8_t a, uint8_t b, uint8_t c)
         fEvents[fEventCount++] = { frame, 3, { a, b, c, 0 } };
 }
 
-void ClapPlugin::takeEvent(const clap_event_header_t& h, bool notes)
+void ClapPlugin::takeEvent(const clap_event_header_t& h, bool notes, const clap_output_events_t* out)
 {
     if (h.space_id != CLAP_CORE_EVENT_SPACE_ID)
         return;
     if (h.type == CLAP_EVENT_PARAM_VALUE && h.size >= sizeof(clap_event_param_value_t)) {
         const auto& e = (const clap_event_param_value_t&)h;
-        if (!known(e.param_id) || fParams[e.param_id].output)
+        uint32_t index;
+        if (!indexOf(e.param_id, index) || fParams[index].output)
             return;
-        fPlugin->setParameter(e.param_id, (float)e.value);
-        showValue(e.param_id, (float)e.value);
+        const ParamDesc& p = fParams[index]; // a wrapper's steps come back from 0..1, a little off
+        const float v = p.integer || p.boolean ? std::round((float)e.value) : (float)e.value;
+        fPlugin->setParameter(index, v);
+        showValue(index, v);
     } else if (notes && h.type == CLAP_EVENT_MIDI && h.size >= sizeof(clap_event_midi_t)) {
         const auto& e = (const clap_event_midi_t&)h;
         if (e.port_index == 0)
@@ -328,6 +353,10 @@ void ClapPlugin::takeEvent(const clap_event_header_t& h, bool notes)
             return;
         const int velocity = std::clamp((int)(std::clamp(e.velocity, 0.0, 1.0) * 127 + 0.5), 0, 127);
         addMidi(h.time, (uint8_t)((h.type == CLAP_EVENT_NOTE_ON ? 0x90 : 0x80) | (std::max<int>(e.channel, 0) & 0x0F)), (uint8_t)e.key, (uint8_t)velocity);
+        if (h.type == CLAP_EVENT_NOTE_OFF && out != nullptr) { // else a host, or a wrapper, keeps it among the sounding ones
+            const clap_event_note_t end = { { sizeof(end), h.time, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_NOTE_END, 0 }, e.note_id, e.port_index, e.channel, e.key, 0 };
+            out->try_push(out, &end.header);
+        }
     }
 }
 
@@ -352,7 +381,7 @@ clap_process_status ClapPlugin::process(const clap_process_t& p)
     if (p.in_events != nullptr)
         for (uint32_t i = 0, n = p.in_events->size(p.in_events); i < n; ++i)
             if (const clap_event_header_t* const e = p.in_events->get(p.in_events, i))
-                takeEvent(*e, true);
+                takeEvent(*e, true, p.out_events);
     const uint32_t last = fEventCount != 0 ? fEvents[fEventCount - 1].frame : 0;
     for (uint32_t i = 0; i < fKeyCount; ++i)
         addMidi(last, fKeys[i].data[0], fKeys[i].data[1], fKeys[i].data[2]);
@@ -392,7 +421,7 @@ void ClapPlugin::flush(const clap_input_events_t* in, const clap_output_events_t
     if (in != nullptr)
         for (uint32_t i = 0, n = in->size(in); i < n; ++i)
             if (const clap_event_header_t* const e = in->get(in, i))
-                takeEvent(*e, false);
+                takeEvent(*e, false, out);
     sendOutputs(out, 0);
 }
 
@@ -408,11 +437,19 @@ bool ClapPlugin::paramInfo(uint32_t index, clap_param_info_t& info) const
         return false;
     const ParamDesc& p = fParams[index];
     info = {};
-    info.id = index;
+    info.id = index + kFirstId;
     info.flags = (p.output ? CLAP_PARAM_IS_READONLY : p.automatable ? CLAP_PARAM_IS_AUTOMATABLE : 0)
         | (p.boolean || p.integer ? CLAP_PARAM_IS_STEPPED : 0);
     copyText(info.name, p.name);
+#ifdef PE_WRAPPED
+    // the module becomes the folder a host shows the parameter in
+    if (p.group >= 0)
+        copyText(info.module, fPlugin->group((uint32_t)p.group).name);
+    if (!p.labels.empty())
+        info.flags |= CLAP_PARAM_IS_ENUM;
+#else
     copyText(info.module, (p.group >= 0 ? fPlugin->group((uint32_t)p.group).symbol + "/" : "") + p.symbol);
+#endif
     info.min_value = p.min;
     info.max_value = p.max;
     info.default_value = p.def;
@@ -421,9 +458,10 @@ bool ClapPlugin::paramInfo(uint32_t index, clap_param_info_t& info) const
 
 bool ClapPlugin::valueText(clap_id id, double v, char* to, uint32_t size) const
 {
-    if (!known(id) || size == 0)
+    uint32_t index;
+    if (!indexOf(id, index) || size == 0)
         return false;
-    const ParamDesc& p = fParams[id];
+    const ParamDesc& p = fParams[index];
     if (p.boolean)
         v = v > p.min + (p.max - p.min) * 0.5f ? p.max : p.min;
     else if (p.integer)
@@ -434,14 +472,20 @@ bool ClapPlugin::valueText(clap_id id, double v, char* to, uint32_t size) const
         std::snprintf(to, size, "%d", (int)v);
     else
         std::snprintf(to, size, "%f", v); // as the player writes numbers: the locale's comma
+#ifdef PE_WRAPPED
+    // the wrapper has no word for a unit; DPF named it
+    if (const size_t n = std::strlen(to); !p.unit.empty() && p.labels.empty())
+        std::snprintf(to + n, size - n, " %s", p.unit.c_str());
+#endif
     return true;
 }
 
 bool ClapPlugin::textValue(clap_id id, const char* text, double& v) const
 {
-    if (!known(id) || text == nullptr)
+    uint32_t index;
+    if (!indexOf(id, index) || text == nullptr)
         return false;
-    const ParamDesc& p = fParams[id];
+    const ParamDesc& p = fParams[index];
     if (const auto l = std::find(p.labels.begin(), p.labels.end(), text); l != p.labels.end()) {
         v = (double)(l - p.labels.begin());
         return true;
@@ -488,10 +532,8 @@ bool ClapPlugin::load(const clap_istream_t& from)
     if (!parseSession(text, s) && s.states.empty() && s.params.empty())
         return false; // cut off, what is whole of it counts
     // the program first: a parameter an older session does not know gets the program's value, its default
-    if (s.program >= 0 && (uint32_t)s.program < counts().programs) {
-        fProgram = s.program;
-        fPlugin->loadProgram((uint32_t)s.program);
-    }
+    if (s.program >= 0 && (uint32_t)s.program < counts().programs)
+        setProgram((uint32_t)s.program);
     for (const auto& [k, v] : s.states)
         if (std::binary_search(fStates.begin(), fStates.end(), k))
             fPlugin->setState(k.c_str(), v.c_str());
@@ -501,12 +543,23 @@ bool ClapPlugin::load(const clap_istream_t& from)
                 fPlugin->setParameter(i, v);
                 break;
             }
+    valuesChanged();
+    return true;
+}
+
+void ClapPlugin::setProgram(uint32_t index)
+{
+    fProgram = (int)index;
+    fPlugin->loadProgram(index);
+}
+
+void ClapPlugin::valuesChanged()
+{
     if (fHostParams != nullptr)
         fHostParams->rescan(fHost, CLAP_PARAM_RESCAN_VALUES | CLAP_PARAM_RESCAN_TEXT);
 #ifdef PE_CLAP_UI
     refreshWindow();
 #endif
-    return true;
 }
 
 // ---- the window
@@ -523,7 +576,7 @@ void ClapPlugin::push(const Edit& e)
 
 void ClapPlugin::editParameter(uint32_t index, bool begin)
 {
-    if (!known(index) || fGestures[index] == begin)
+    if (index >= fParams.size() || fGestures[index] == begin)
         return;
     fGestures[index] = begin;
     push({ begin ? Edit::Begin : Edit::End, index });
@@ -531,7 +584,7 @@ void ClapPlugin::editParameter(uint32_t index, bool begin)
 
 void ClapPlugin::setParameterValue(uint32_t index, float value)
 {
-    if (known(index))
+    if (index < fParams.size())
         push({ Edit::Set, index, value });
 }
 
@@ -741,10 +794,22 @@ const clap_plugin_gui_t* ClapPlugin::gui()
 const void* ClapPlugin::extension(const clap_plugin_t*, const char* id)
 {
     using P = const clap_plugin_t*;
+#ifdef PE_WRAPPED_AU
+    static const clap_plugin_preset_load_t presets = { [](P p, uint32_t kind, const char*, const char* key) {
+        const uint32_t i = key != nullptr ? (uint32_t)std::strtoul(key, nullptr, 10) : ~0u;
+        if (kind != CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN || i >= counts().programs)
+            return false;
+        self(p).setProgram(i);
+        self(p).valuesChanged();
+        return true;
+    } };
+    if (std::strcmp(id, CLAP_EXT_PRESET_LOAD) == 0)
+        return &presets;
+#endif
     static const clap_plugin_params_t params = {
         [](P p) { return (uint32_t)self(p).fParams.size(); },
         [](P p, uint32_t i, clap_param_info_t* info) { return self(p).paramInfo(i, *info); },
-        [](P p, clap_id i, double* v) { return self(p).known(i) && (*v = self(p).value(i), true); },
+        [](P p, clap_id i, double* v) { uint32_t k; return self(p).indexOf(i, k) && (*v = self(p).value(k), true); },
         [](P p, clap_id i, double v, char* to, uint32_t size) { return self(p).valueText(i, v, to, size); },
         [](P p, clap_id i, const char* text, double* v) { return self(p).textValue(i, text, *v); },
         [](P p, const clap_input_events_t* in, const clap_output_events_t* out) { self(p).flush(in, out); },
@@ -802,12 +867,91 @@ const clap_plugin_factory_t kFactory = {
     },
 };
 
+#ifdef PE_WRAPPED_VST3
+// The class ID a project names: DPF's, on every system the same 16 bytes: "DPF clas", the plugin's four letters and the
+// maker's, each four back to front. The wrapper swaps the first eight as COM writes a GUID, except on Windows.
+#define PE_TEXT_OF(x) #x
+#define PE_TEXT(x) PE_TEXT_OF(x)
+constexpr const char* kFour = PE_TEXT(DISTRHO_PLUGIN_UNIQUE_ID) PE_TEXT(DISTRHO_PLUGIN_BRAND_ID);
+const uint8_t kClassId[16] = {
+#ifdef _WIN32
+    ' ', 'F', 'P', 'D', 's', 'a', 'l', 'c',
+#else
+    'D', 'P', 'F', ' ', 'a', 's', 'c', 'l',
+#endif
+    (uint8_t)kFour[3], (uint8_t)kFour[2], (uint8_t)kFour[1], (uint8_t)kFour[0],
+    (uint8_t)kFour[7], (uint8_t)kFour[6], (uint8_t)kFour[5], (uint8_t)kFour[4]
+};
+const clap_plugin_info_as_vst3_t kVst3Class = { nullptr, &kClassId, DISTRHO_PLUGIN_VST3_CATEGORIES };
+const clap_plugin_factory_as_vst3_t kVst3Factory = { nullptr, nullptr, "",
+    [](const clap_plugin_factory_as_vst3_t*, uint32_t) { return &kVst3Class; }, nullptr };
+#endif
+
+#ifdef PE_WRAPPED_AU
+// The shipped presets, by number, for the wrapper's list of factory presets (a project keeps the number). Not in the
+// CLAP: hosts there would show them in their browsers, which DPF's CLAP did not do.
+const clap_preset_discovery_provider_descriptor_t kPresetsDesc = { CLAP_VERSION, "shipped", "Shipped presets", kPluginBrand };
+
+/// on a thread of the wrapper's
+bool presetNames(const clap_preset_discovery_provider_t*, uint32_t kind, const char*, const clap_preset_discovery_metadata_receiver_t* to)
+{
+    if (kind != CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN)
+        return false;
+    const clap_universal_plugin_id_t id = { "clap", identity(kKind).clapId };
+    const std::vector<const Preset*> presets = shippedFullPresets(kKind); // the programs (PianoPlugin.cpp)
+    for (size_t i = 0; i < presets.size(); ++i) {
+        char key[8]; // the wrapper sorts them as text
+        std::snprintf(key, sizeof(key), "%04u", (unsigned)(i % 10000));
+        if (!to->begin_preset(to, presets[i]->name.c_str(), key))
+            break;
+        to->add_plugin_id(to, &id);
+        to->set_flags(to, CLAP_PRESET_DISCOVERY_IS_FACTORY_CONTENT);
+    }
+    return true;
+}
+
+const clap_preset_discovery_factory_t kPresetFactory = {
+    [](const clap_preset_discovery_factory_t*) { return 1u; },
+    [](const clap_preset_discovery_factory_t*, uint32_t i) { return i == 0 ? &kPresetsDesc : nullptr; },
+    [](const clap_preset_discovery_factory_t*, const clap_preset_discovery_indexer_t* indexer, const char* id) -> const clap_preset_discovery_provider_t* {
+        if (std::strcmp(id, kPresetsDesc.id) != 0)
+            return nullptr;
+        return new clap_preset_discovery_provider_t { &kPresetsDesc, (void*)indexer,
+            [](const clap_preset_discovery_provider_t* p) {
+                const auto* const to = (const clap_preset_discovery_indexer_t*)p->provider_data;
+                const clap_preset_discovery_location_t inside = { CLAP_PRESET_DISCOVERY_IS_FACTORY_CONTENT, "Shipped presets", CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN, nullptr };
+                return to->declare_location(to, &inside);
+            },
+            [](const clap_preset_discovery_provider_t* p) { delete p; }, presetNames,
+            [](const clap_preset_discovery_provider_t*, const char*) -> const void* { return nullptr; } };
+    }
+};
+#endif
+
+bool init(const char* path)
+{
+    gPath = path != nullptr ? path : "";
+#if defined(PE_WRAPPED_VST3) && !defined(__APPLE__)
+    for (int i = 0; i < 3; ++i) // <bundle>/Contents/<system>/<file>
+        gPath.erase(std::min(gPath.find_last_of("/\\"), gPath.size()));
+#endif
+    return true;
+}
+
+const void* factory(const char* id)
+{
+#ifdef PE_WRAPPED_VST3
+    if (std::strcmp(id, CLAP_PLUGIN_FACTORY_INFO_VST3) == 0)
+        return &kVst3Factory;
+#endif
+#ifdef PE_WRAPPED_AU
+    if (std::strcmp(id, CLAP_PRESET_DISCOVERY_FACTORY_ID) == 0)
+        return &kPresetFactory;
+#endif
+    return std::strcmp(id, CLAP_PLUGIN_FACTORY_ID) == 0 ? &kFactory : nullptr;
+}
+
 } // namespace
 } // namespace pe::host
 
-extern "C" CLAP_EXPORT const clap_plugin_entry_t clap_entry = {
-    CLAP_VERSION,
-    [](const char* path) { pe::host::gPath = path != nullptr ? path : ""; return true; },
-    [] {},
-    [](const char* id) -> const void* { return std::strcmp(id, CLAP_PLUGIN_FACTORY_ID) == 0 ? &pe::host::kFactory : nullptr; },
-};
+extern "C" CLAP_EXPORT const clap_plugin_entry_t clap_entry = { CLAP_VERSION, pe::host::init, [] {}, pe::host::factory };

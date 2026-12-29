@@ -1,7 +1,8 @@
 # The plugin
 
-A C++ plugin around the engine's C interface, the LV2 and the CLAP our own, the rest made by DPF: LV2, CLAP, VST3 and a JACK standalone, on
-macOS also an AudioUnit (AUv2, for Logic Pro and GarageBand). LV2 and the standalone are the main
+A C++ plugin around the engine's C interface, as LV2, CLAP, VST3 and a JACK standalone, on
+macOS also an AudioUnit (AUv2, for Logic Pro and GarageBand). The formats are our own, the VST3 and the AudioUnit
+made from the CLAP; DPF makes the standalone and draws the window. LV2 and the standalone are the main
 targets; all four are tested on Linux, Windows and macOS, the AudioUnit on macOS too. The macOS build is
 universal (Apple silicon and Intel): CI runs its UI tests on both chips (Intel under Rosetta) and
 the AudioUnits through Apple's `auval`. The brass are
@@ -9,15 +10,13 @@ a second plugin's, built from the same sources and shipped in the same release a
 
 Where a host offers LV2 or CLAP, use them: the VST3 is kept for hosts that load nothing else.
 In VST3 the shipped presets are missing from the host's own preset menu (the plugin's Preset menu
-has them), a host's generic controls list 2080 hidden MIDI parameters before the plugin's own (a
-VST3 receives MIDI controllers, the sustain pedal among them, only as parameters), and the
-Analysis and Visualization panels work only in hosts that pass the plugin's output values on to
-its editor. All three come from DPF, the framework the VST3, the AudioUnit and the standalone are built on.
+has them), and there are 2080 more parameters, one for each MIDI controller on each channel: a VST3
+receives controllers, the sustain pedal among them, only as parameters. They are marked hidden, but a host may list them.
 
 ## Building and running
 
 ```sh
-just plugin        # DPF, the CLAP and the LV2 headers (git submodules) at their pinned commits; cmake into plugin/build (builds the engine too)
+just plugin        # its libraries (git submodules) at their pinned commits; cmake into plugin/build (builds the engine too)
 just install       # links (Dussek and Weidinger): ~/.lv2, ~/.clap, ~/.vst3; instruments/ into ~/.local/share/dussek
 just uninstall     # removes those links
 just standalone    # the JACK standalone under PipeWire (--weidinger: Weidinger's)
@@ -174,9 +173,8 @@ The UI is NanoVG and scalable: the host's HiDPI factor × a zoom of 100–400 %.
   The AudioUnit leaves a 24-point footer below these controls. GarageBand owns a resize target over
   the bottom center of its AudioUnit view; the footer keeps the keyboard above that target.
 
-  Both panels read what the sound side shares with the window. In VST3 that needs a host that
-  passes the plugin's output values on to its editor (DPF runs the two as separate objects); where
-  the host does not, the panels stay empty and the sound is unaffected.
+  Both panels read what the sound side shares with the window. In LV2 that goes through the host; where it passes
+  nothing on, the panels stay empty and the sound is unaffected.
 - **"updating…"**, in the bottom bar beside its tabs, shows while a change is still being built
   into the instrument; until it goes, the previous setting plays. It shows once the work has taken
   0.2 s and stays at least 0.5 s, so the quick rebuilds (the tuning, the condition, the
@@ -833,8 +831,9 @@ The last tab says what plays:
 They read MIDI from a text file, with timed parameter changes (`@t symbol=value`; for CLAP and VST3 the
 parameter's ID), and load and save a session; the LV2 one has random block sizes too. Two runs with the same time
 to load (`--settle`) give the same file. `austate.cpp` (macOS) loads and saves
-an installed AudioUnit's session. `claphost --describe` lists all a host can ask of the CLAP, `--hostile` treats it as a
-careless host would, and `--window` (X11) opens, clicks, resizes and closes its window; `lv2host.cpp` does the last two to the LV2.
-`-DPE_DPF_FORMATS="clap;lv2"` builds DPF's CLAP and LV2 in place of ours, to compare them. A cross build leaves them out (`-DPE_TEST_HOSTS=OFF`). The
+an installed AudioUnit's session and chooses its factory presets. `claphost --describe` lists all a host can ask of the CLAP, `--hostile` treats it as a
+careless host would, and `--window` (X11) opens, clicks, resizes and closes its window; `lv2host.cpp` does the last two to the LV2,
+`vst3host` to the VST3 (`--beside` runs two plugins in one process, `--no-input` leaves the input bus out).
+`-DPE_DPF_FORMATS="clap;lv2;vst3;au"` builds DPF's in place of ours, to compare them. A cross build leaves them out (`-DPE_TEST_HOSTS=OFF`). The
 plugin matches the engine's own render bit for bit, up to float32 FFT rounding when the pre-roll
 shifts the block grid.

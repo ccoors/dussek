@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """A released version's sessions in today's plugins: each loads, and comes out again as it went in.
 
-    python3 plugin/tests/sessions/check.py [<folder of the plugins, default plugin/build/bin>] [--formats clap,lv2,vst3]
+    python3 plugin/tests/sessions/check.py [<folder of the plugins, default plugin/build/bin>] [--formats clap,lv2,vst3,au]
 
 By key: every state and every parameter of the session is unchanged; a parameter the release did not know is at
 its default. The IDs hosts store (CLAP and VST3 IDs, LV2 symbols and port numbers) are unchanged.
 Then what a session may meet: an instrument that is not installed, a newer release's keys, a locale with
-decimal commas; and for the CLAP a careless host and one with a window. A format whose test host was not built is skipped, and says so. Exit 1 on any difference.
+decimal commas; a careless host and one with a window; the VST3 plays the CLAP's samples. The AudioUnits
+(on a Mac by default) are the installed ones. A format whose test host was not built is skipped, and says so. Exit 1 on any difference.
 The sessions: tools/sessions.py, README.md.
 """
 import argparse
@@ -51,6 +52,31 @@ def compare(fmt: str, before: tuple, after: tuple, lock: list[dict], first: str)
     return out
 
 
+def same_parameter(a: str, b: str) -> bool:
+    """two VST3 parameters' lines as hosts keep them: ID, title, the default within 0..1, steps, flags. The plain range
+    is each build's own: DPF's had the units', the wrapper's is 0..1"""
+    def default(f):
+        low, high, value = map(float, f[2:5])
+        return (value - low) / (high - low)
+    a, b = a.split("\t"), b.split("\t")
+    return a[:2] + a[5:7] == b[:2] + b[5:7] and math.isclose(default(a), default(b), abs_tol=1e-5)
+
+
+def texts(ids: str) -> list[str]:
+    """parameters of a VST3 whose text does not lead back to their value (a step's to the nearest)"""
+    out = []
+    for line in ids.splitlines():
+        f = line.split("\t")
+        if not f[0].isdigit():
+            continue
+        (low, high, default), steps = map(float, f[2:5]), int(f[5])
+        for value, said in zip((0, (default - low) / (high - low), 0.4, 1), f[7:]):
+            text, back = said.rsplit("=", 1)
+            if not text or abs(float(back) - value) > (0.51 / steps if steps else 1e-5):
+                out.append(f"{f[1]}: {value:g} is {text!r}, read back as {back}")
+    return out
+
+
 def check_ids(fmt: str, before: str, after: str, old_symbols: set[str], count: int) -> list[str]:
     """the user parameters' lines, unchanged (the diagnostics after them move when the table grows)"""
     if fmt == "lv2":
@@ -59,10 +85,14 @@ def check_ids(fmt: str, before: str, after: str, old_symbols: set[str], count: i
                 if l.split("\t")[1] in old_symbols and now.get(l.split("\t")[1]) != l]
     a, b = before.splitlines(), after.splitlines()
     out = []
-    if fmt == "vst3":  # the component's class a project names, then our parameters without the wrapper's own
+    if fmt == "vst3":  # the component's class a project names, then our parameters without DPF's own
         out = [f"{l!r} is gone" for l in a if l.startswith("class") and "Audio Module Class" in l and l not in b]
+        # what a host lists beside them: no controller to be seen (hidden 16, automatable 1), nothing invented
+        out += [f"{l!r} is not there" for l in ("midi\t2080", "midi flags\t17", "program lists\t0") if l not in b]
         a, b = ([l for l in x if l[0].isdigit() and int(l.split("\t")[0]) >= s.VST3_FIRST] for x in (a, b))
-    return out + [f"ID {x!r} became {y!r}" for x, y in zip(a[:count], b[:count] + [""] * count) if x != y]
+    if fmt == "au":  # the flags are each wrapper's own
+        a, b = (["\t".join(l.split("\t")[:6]) for l in x] for x in (a, b))
+    return out + [f"ID {x!r} became {y!r}" for x, y in zip(a[:count], b[:count] + [""] * count) if x != y and not (fmt == "vst3" and y and same_parameter(x, y))]
 
 
 def peak(wav: Path) -> float:
@@ -76,7 +106,8 @@ SLIDER = {"dussek": ("740,122", 8, "hammer_hardness"), "weidinger": ("650,36", 0
 
 def said_in_a_window(b, plugin: str, fmt: str) -> dict[str, str]:
     """what the test host prints of the plugin's window, on a display of its own"""
-    host = [b.host("clap"), b.folder / f"{plugin}.clap", s.PLUGINS[plugin]["clap"]] if fmt == "clap" else [s.BUILD / "lv2host", s.uri(plugin)]
+    host = {"clap": [b.host("clap"), b.folder / f"{plugin}.clap", s.PLUGINS[plugin]["clap"]], "lv2": [s.BUILD / "lv2host", s.uri(plugin)],
+            "vst3": [b.host("vst3"), b.folder / f"{plugin}.vst3", "-"]}[fmt]
     shown = subprocess.Popen(["Xvfb", "-displayfd", "1", "-screen", "0", "1400x1000x24"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     try:
         env = {**b.env, "LV2_PATH": b.folder, "DISPLAY": ":" + shown.stdout.readline().strip(), "LC_ALL": "C", "WAYLAND_DISPLAY": ""}
@@ -100,6 +131,10 @@ def window(b, plugin: str, fmt: str) -> list[str]:
         edit = rf" begin {slider} set {slider}=\S+ end {slider}"
         want = {"opened": "900x624, inside 900x624, timers 1", "a click, not active": edit, "a click before the host comes": "saved",
                 "a click, playing": edit, "resized": "1100x800", "timers hidden, shown twice": "0, 1", "timers closed": "0", "timers, destroyed with its window open": "0", "again": "900x624"}
+    elif fmt == "vst3":
+        edit = rf" begin {slider + s.VST3_FIRST} set {slider + s.VST3_FIRST}=\S+ end {slider + s.VST3_FIRST}"
+        want = {"opened": "900x624, inside 900x624, timers 16", "a click, not active": edit, "a click, playing": edit, "resized": "1100x800",
+                "timers, out of its window": "none", "in another window": "there", "a click there": edit, "timers closed": "none", "again": "900x624"}
     else:
         want = {"opened": "900x624, the widget it names", "a click": rf" begin {symbol} set {symbol}=\S+ end {symbol}", "resized": "1100x800", "closed": "none",
                 "on its own": "shown", "closed by the player": "the host is told", "shown again": "yes"}
@@ -112,9 +147,34 @@ def window(b, plugin: str, fmt: str) -> list[str]:
     return wrong
 
 
+def same_samples(b, plugin: str) -> list[str]:
+    """the VST3 plays what the CLAP plays: a pedal lifted and pressed again within a block, a host without an input bus"""
+    def play(fmt: str, settle: str, *more) -> bytes:
+        wav = b.work / f"{fmt}{len(more)}.wav"
+        s.run([b.host(fmt), b.folder / f"{plugin}.{fmt}", s.PLUGINS[plugin]["clap"] if fmt == "clap" else "-",
+               "--settle", settle, "--render", HERE / "pedal.txt", wav, "3", *more], **b.env)
+        return wav.read_bytes()
+    for settle in SETTLES:
+        with ThreadPoolExecutor(3) as three:
+            want, *got = three.map(lambda a: play(a[0], settle, *a[1:]), [("clap",), ("vst3",), ("vst3", "--no-input")])
+        if peak(b.work / "clap0.wav") > 0 and all(g == want for g in got):
+            return []  # else the instrument may not have been there in time
+    return [f"{name} differs" for name, g in zip(("the VST3", "the VST3 without an input bus"), got) if g != want] or ["silent"]
+
+
+def factory_presets(b, plugin: str) -> list[str]:
+    """the shipped presets, by the numbers a project keeps, and the last one chosen comes with a session"""
+    want = [f"{i}\t{n}" for i, n in enumerate(s.run([s.BUILD / f"{plugin}-presets"], **b.env).splitlines())]
+    host = [b.host("au"), "aumu", s.PLUGINS[plugin]["au"], "Ccrs"]
+    s.run([*host, "--presets", b.work / "list", "--preset", len(want) - 1, "--save", b.work / "chosen.aupreset"], **b.env)
+    got = (b.work / "list").read_text().splitlines()
+    program = s.program(b.work / "chosen.aupreset")
+    return ([f"the factory presets are {got}"] if got != want else []) + ([f"preset {program} was chosen"] if program != len(want) - 1 else [])
+
+
 def windowed(fmt: str) -> bool:
     """the test host was built with a window (X11), and there is a display to be had"""
-    host = s.BUILD / ("claphost" if fmt == "clap" else "lv2host")
+    host = s.BUILD / {"clap": "claphost", "vst3": "vst3host", "lv2": "lv2host"}[fmt]
     return shutil.which("Xvfb") is not None and host.exists() and b"XOpenDisplay" in host.read_bytes()
 
 
@@ -127,6 +187,11 @@ def jobs(folder: Path, formats: list[str], work: Path, locales: list[str]):
         n += 1
         return s.Bundle(folder, work / str(n), **env)
 
+    if "vst3" in formats:
+        def beside(b=bundle()):
+            s.run([b.host("vst3"), b.folder / "dussek.vst3", "-", "--beside", b.folder / "weidinger.vst3"], **b.env)
+            return []
+        yield "both VST3s in one process", beside
     for plugin, c in s.PLUGINS.items():
         lock = s.read_lock((HERE.parent / c["lock"]).read_text())
         for release in sorted(p for p in HERE.iterdir() if p.is_dir() and re.match(r"\d", p.name)):
@@ -148,7 +213,8 @@ def jobs(folder: Path, formats: list[str], work: Path, locales: list[str]):
                     text = (release / plugin / f"changed.{s.EXT[fmt]}")
                     known = set(s.read_session(fmt, text)[1])
                     old = {p["symbol"] for p in lock} & known
-                    return check_ids(fmt, (release / plugin / f"ids-{fmt}.txt").read_text(), (b.work / "ids").read_text(), old, len(old))
+                    now = (b.work / "ids").read_text()
+                    return check_ids(fmt, (release / plugin / f"ids-{fmt}.txt").read_text(), now, old, len(old)) + (texts(now) if fmt == "vst3" else [])
                 yield f"{release.name} {plugin} {fmt} IDs", ids
 
         if "clap" in formats:
@@ -162,7 +228,19 @@ def jobs(folder: Path, formats: list[str], work: Path, locales: list[str]):
                 s.run([s.BUILD / "lv2host", s.uri(plugin), "--hostile"], **{**b.env, "LV2_PATH": b.folder})
                 return []
             yield f"{plugin} lv2 a careless host", careless_lv2
-        for fmt in (f for f in ("clap", "lv2") if f in formats and windowed(f)):
+        if "vst3" in formats:
+            def careless_vst3(b=bundle(), plugin=plugin):
+                s.run([b.host("vst3"), b.folder / f"{plugin}.vst3", "-", "--hostile"], **b.env)
+                s.run([b.host("vst3"), b.folder / f"{plugin}.vst3", "-", "--leave"], **b.env)
+                return []
+            yield f"{plugin} vst3 a careless host", careless_vst3
+        if "vst3" in formats and "clap" in formats:
+            yield f"{plugin} vst3 the CLAP's samples", lambda b=bundle(), plugin=plugin: same_samples(b, plugin)
+        # what the AudioUnit offers a host, asked of the same code without its wrapper
+        yield f"{plugin} the shipped presets for a host", lambda b=bundle(), plugin=plugin: [] if s.run([s.BUILD / f"{plugin}-presets"], **b.env) else ["none"]
+        if "au" in formats:
+            yield f"{plugin} au factory presets", lambda b=bundle(), plugin=plugin: factory_presets(b, plugin)
+        for fmt in (f for f in ("clap", "lv2", "vst3") if f in formats and windowed(f)):
             yield f"{plugin} {fmt} its window", lambda b=bundle(), plugin=plugin, fmt=fmt: window(b, plugin, fmt)
 
         for fmt in formats:
@@ -191,7 +269,7 @@ def jobs(folder: Path, formats: list[str], work: Path, locales: list[str]):
                 return wrong
             yield f"{plugin} {fmt} an instrument that is not installed", missing
 
-            if fmt != "lv2":  # a turtle state names its ports: lilv drops an unknown one before the plugin sees it
+            if fmt not in ("lv2", "au"):  # a turtle state names its ports: lilv drops an unknown one before the plugin sees it
                 def newer(b=bundle(), fmt=fmt, plugin=plugin, fixture=fixture, lock=lock, first=c["first"]):
                     states, params = s.read_session(fmt, fixture)
                     given, out = b.work / f"given.{s.EXT[fmt]}", b.work / f"out.{s.EXT[fmt]}"
@@ -207,16 +285,19 @@ def jobs(folder: Path, formats: list[str], work: Path, locales: list[str]):
 def main() -> int:
     a = argparse.ArgumentParser()
     a.add_argument("folder", nargs="?", type=Path, default=s.BUILD / "bin")
-    a.add_argument("--formats", default="clap,lv2,vst3")
+    a.add_argument("--formats", default="clap,lv2,vst3" + (",au" if sys.platform == "darwin" else ""))
     o = a.parse_args()
     formats = []
     for f in o.formats.split(","):
-        if any(s.BUILD.joinpath(h + e).exists() for h in [{"clap": "claphost", "vst3": "vst3host", "lv2": "lv2render"}[f]] for e in ("", ".exe")):
+        if any(s.BUILD.joinpath(h + e).exists() for h in [{"clap": "claphost", "vst3": "vst3host", "lv2": "lv2render", "au": "austate"}[f]] for e in ("", ".exe")):
             formats.append(f)
         else:
             print(f"skip {f}: its test host is not built")
     if "clap" in o.formats.split(",") and "clap" not in formats:
         print("the CLAP host is missing: `just test-plugin` fetches what it needs and builds it")
+        return 1
+    if "vst3" in formats and not (o.folder / "dussek.vst3").exists():
+        print(f"the VST3s are missing in {o.folder}")
         return 1
     known = subprocess.run(["locale", "-a"], capture_output=True, text=True).stdout.lower().replace("-", "")
     locales = [COMMA] if COMMA.lower().replace("-", "") in known else []

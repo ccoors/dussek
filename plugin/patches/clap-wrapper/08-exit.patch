@@ -1,0 +1,18 @@
+Linux: a process that ends with a plugin still there ends quietly.
+
+The stand-in idle thread was still running as its std::thread was destroyed, which ends the process by abort().
+
+diff --git a/src/detail/os/linux.cpp b/src/detail/os/linux.cpp
+--- a/src/detail/os/linux.cpp
++++ b/src/detail/os/linux.cpp
+@@ -63,7 +63,9 @@ class LinuxHelper
+   std::thread _standInThread;
+   std::vector<IPlugObject *> _plugs;
+   bool _standInRunning{false};
+-} gLinuxHelper;
++};
++// never destroyed: the module's end stops the thread (terminate()), a process's end does not wait for it
++LinuxHelper &gLinuxHelper = *new LinuxHelper;
+ 
+ #if 0
+ 	class WindowsHelper

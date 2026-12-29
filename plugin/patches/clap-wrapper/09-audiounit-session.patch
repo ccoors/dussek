@@ -1,0 +1,46 @@
+AudioUnit: a session DPF's AudioUnit saved (0.6.0 and before) opens.
+
+Its "data" is a dictionary, not bytes: the wrapper refused it. pe_old_au_session (src/host/au/AuSession.cpp) writes it as
+the text our CLAP reads.
+
+diff --git a/src/wrapasauv2.cpp b/src/wrapasauv2.cpp
+--- a/src/wrapasauv2.cpp
++++ b/src/wrapasauv2.cpp
+@@ -2448,6 +2448,11 @@ OSStatus WrapAsAUV2::SaveState(CFPropertyListRef *ptPList)
+   return noErr;
+ }
+ 
++}  // namespace free_audio::auv2_wrapper
++bool pe_old_au_session(CFDictionaryRef data, std::string &out);
++namespace free_audio::auv2_wrapper
++{
++
+ OSStatus WrapAsAUV2::RestoreState(CFPropertyListRef plist)
+ {
+   if (!plist) return kAudioUnitErr_InvalidParameter;
+@@ -2465,7 +2470,10 @@ OSStatus WrapAsAUV2::RestoreState(CFPropertyListRef plist)
+ 
+   // Find 'data' key
+   const void *pData = CFDictionaryGetValue(tDict, CFSTR(kAUPresetDataKey));
+-  if (!pData || CFGetTypeID(CFTypeRef(pData)) != CFDataGetTypeID())
++  std::string old;
++  const bool isOld = pData && CFGetTypeID(CFTypeRef(pData)) == CFDictionaryGetTypeID() &&
++                     pe_old_au_session(static_cast<CFDictionaryRef>(pData), old);
++  if (!isOld && (!pData || CFGetTypeID(CFTypeRef(pData)) != CFDataGetTypeID()))
+   {
+     return -1;
+   }
+@@ -2510,6 +2518,13 @@ OSStatus WrapAsAUV2::RestoreState(CFPropertyListRef plist)
+   }
+ #endif
+ 
++  if (isOld)
++  {
++    Clap::StateMemento chunk;
++    chunk.setData(reinterpret_cast<const uint8_t *>(old.data()), old.size());
++    return _plugin->_ext._state->load(_plugin->_plugin, chunk) ? noErr : -1;
++  }
++
+   CFDataRef tData = CFDataRef(pData);
+ 
+   if (tData)

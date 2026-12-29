@@ -28,14 +28,11 @@ plugin: dpf
 editor:
     cargo build --release --manifest-path editor/Cargo.toml
 
-# DPF (DISTRHO Plugin Framework, ISC license) and the CLAP headers (MIT), submodules at the commits this repository pins (a no-op when they are there)
+# What the plugin is built on, submodules at the commits this repository pins (a no-op when they are there): DPF (ISC), the CLAP (MIT)
+# and LV2 (ISC) headers, clap-wrapper (MIT), the VST3 SDK (MIT), Apple's AudioUnitSDK (Apache 2.0)
 [group('build')]
 dpf:
-    git submodule update --init --recursive plugin/dpf plugin/third_party/clap plugin/third_party/lv2
-
-# What only the plugin's test hosts need, submodules too: parts of the VST3 SDK (MIT)
-[group('build')]
-test-hosts:
+    git submodule update --init --recursive plugin/dpf
     git submodule update --init plugin/third_party
 
 # ---------------------------------------------------------------- test
@@ -85,7 +82,7 @@ test-engine *args:
 
 # The plugin's UI logic tests, its DSP side's, then 0.6.0's sessions in today's plugins (builds the plugin first)
 [group('test')]
-test-plugin: dpf test-hosts
+test-plugin: dpf
     [ -f plugin/build/CMakeCache.txt ] || cmake -S plugin -B plugin/build -DCMAKE_BUILD_TYPE=Release
     cmake plugin/build > /dev/null  # the hosts are found when it configures: a build older than their submodules has none
     cmake --build plugin/build

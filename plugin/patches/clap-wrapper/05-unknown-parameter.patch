@@ -1,0 +1,21 @@
+VST3: an unknown parameter ID is refused, not followed as a null pointer.
+
+diff --git a/src/wrapasvst3.cpp b/src/wrapasvst3.cpp
+--- a/src/wrapasvst3.cpp
++++ b/src/wrapasvst3.cpp
+@@ -746,6 +746,7 @@ tresult PLUGIN_API ClapAsVst3::getParamStringByValue(Vst::ParamID id, Vst::Param
+   // plug-in's idle. \see _mainThreadLock
+   std::lock_guard<std::recursive_mutex> mainThreadGuard(_mainThreadLock);
+   auto param = (Vst3Parameter *)this->getParameterObject(id);
++  if (!param) return kInvalidArgument;
+   auto val = param->asClapValue(valueNormalized);
+ 
+   if (param->getInfo().flags & Vst::ParameterInfo::kIsProgramChange)
+@@ -790,6 +791,7 @@ tresult PLUGIN_API ClapAsVst3::getParamValueByString(Vst::ParamID id, Vst::TChar
+   // plug-in's idle. \see _mainThreadLock
+   std::lock_guard<std::recursive_mutex> mainThreadGuard(_mainThreadLock);
+   auto param = (Vst3Parameter *)this->getParameterObject(id);
++  if (!param) return kInvalidArgument;
+   Steinberg::String m(string);
+   char inbuf[128];
+   m.copyTo8(inbuf, 0, 128);

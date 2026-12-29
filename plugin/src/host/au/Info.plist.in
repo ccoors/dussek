@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+  <dict>
+    <key>CFBundleExecutable</key>
+    <string>@AU_FILE@</string>
+    <key>CFBundleIdentifier</key>
+    <string>@AU_ID@</string>
+    <key>CFBundleName</key>
+    <string>@AU_FILE@</string>
+    <key>CFBundleDisplayName</key>
+    <string>@AU_NAME@</string>
+    <key>CFBundlePackageType</key>
+    <string>BNDL</string>
+    <key>CFBundleSignature</key>
+    <string>????</string>
+    <key>CFBundleShortVersionString</key>
+    <string>@PROJECT_VERSION@</string>
+    <key>CFBundleVersion</key>
+    <string>@PROJECT_VERSION@</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>AGPL-3.0-or-later</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>AudioComponents</key>
+    <array>
+      <dict>
+        <key>name</key>
+        <string>@AU_MAKER@: @AU_NAME@</string>
+        <key>factoryFunction</key>
+        <string>PluginAUFactory</string>
+        <key>type</key>
+        <string>aumu</string>
+        <key>subtype</key>
+        <string>@AU_SUBTYPE@</string>
+        <key>manufacturer</key>
+        <string>Ccrs</string>
+        <key>version</key>
+        <integer>@AU_VERSION@</integer>
+        <key>resourceUsage</key>
+        <dict>
+          <key>network.client</key>
+          <true/>
+          <key>temporary-exception.files.all.read-write</key>
+          <true/>
+        </dict>
+      </dict>
+    </array>
+  </dict>
+</plist>

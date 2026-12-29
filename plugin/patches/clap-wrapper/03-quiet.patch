@@ -1,0 +1,26 @@
+Nothing to the host's stderr and stdout.
+
+diff --git a/src/wrapasauv2.cpp b/src/wrapasauv2.cpp
+--- a/src/wrapasauv2.cpp
++++ b/src/wrapasauv2.cpp
+@@ -168,8 +168,6 @@ WrapAsAUV2::WrapAsAUV2(const std::string &clapname, const std::string &clapid, i
+   _underlying_hostname = os::getHostAppName();
+   _plugin = Clap::Plugin::createInstance(_library._pluginFactory, _desc->id, this);
+   ausdk::ThrowExceptionIf(!_plugin || !_plugin->initialize(), kAudioUnitErr_FailedInitialization);
+-  std::cout << "[clap-wrapper] auv2: Initialized '" << _desc->id << "' / '" << _desc->name << "' / '"
+-            << _desc->version << "'" << std::endl;
+ 
+   // Logic may initialize an AU on a worker while its editor and idle timer run.
+   // The SDK holds this lock across its complete non-realtime dispatch, including
+diff --git a/src/wrapasvst3.cpp b/src/wrapasvst3.cpp
+--- a/src/wrapasvst3.cpp
++++ b/src/wrapasvst3.cpp
+@@ -1314,8 +1314,6 @@ void ClapAsVst3::setupAudioBusses(const clap_plugin_t *plugin,
+   auto numAudioInputs = audioports->count(plugin, true);
+   auto numAudioOutputs = audioports->count(plugin, false);
+ 
+-  fprintf(stderr, "\tAUDIO in: %d, out: %d\n", (int)numAudioInputs, (int)numAudioOutputs);
+-
+   for (decltype(numAudioInputs) i = 0; i < numAudioInputs; ++i)
+   {
+     clap_audio_port_info_t info;
