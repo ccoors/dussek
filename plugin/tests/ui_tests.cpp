@@ -4326,6 +4326,21 @@ TEST(user_presets_save_load_and_delete)
     CHECK(pe::matchingPreset(PluginKind::Keys, grand, v) == 0);
     CHECK(pe::deleteUserPreset(user[1]) && pe::loadUserPresets(PluginKind::Keys, dir).size() == 1);
     CHECK(!pe::deleteUserPreset(*grand[0])); // a shipped one stays
+
+    // names that make the same file name do not replace each other; the same name does, wherever it lies
+    const auto save = [&](const char* name, pe::PresetScope scope) {
+        CHECK(pe::saveUserPreset(PluginKind::Keys, dir, pe::presetFrom(PluginKind::Keys, name, scope, 0, v, {}), err));
+        return pe::loadUserPresets(PluginKind::Keys, dir);
+    };
+    using Scope = pe::PresetScope;
+    CHECK(save("Caf\u00e9", Scope::All).size() == 2);
+    CHECK(save("Caf\u00fc", Scope::All).size() == 3);
+    CHECK(save("Caf\u00fc", Scope::All).size() == 3);
+    CHECK(save("Caf\u00e9", Scope::Mics).size() == 4); // the microphones' list is another
+    user = pe::loadUserPresets(PluginKind::Keys, dir);
+    const auto first = std::find_if(user.begin(), user.end(), [](const pe::Preset& p) { return p.name == "Caf\u00e9" && p.scope == Scope::All; });
+    CHECK(first != user.end() && pe::deleteUserPreset(*first));
+    CHECK(save("Caf\u00fc", Scope::All).size() == 3); // not a second one in the file that came free
     std::filesystem::remove_all(tmpl);
 }
 

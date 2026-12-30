@@ -394,6 +394,7 @@ struct WindowHost : HostWindow {
     clap_id nextTimer = 1;
     int flushes = 0, closed = 0;
     bool playing = false, deaf = false, full = false; // deaf: comes for no flush; full: no room for a larger window
+    double late = 0; // the scale, told after the size
     std::pair<uint32_t, uint32_t> want {}; // the size the host knows before the window is there, 0: it asks
     clap_id echo = CLAP_INVALID_ID; // sent back to the plugin with `echoed`
     double echoed = 0;
@@ -485,7 +486,7 @@ struct WindowHost : HostWindow {
     }
     void open(uint32_t& x, uint32_t& y, double scale = 0)
     {
-        if (!gui->create(p, kWindowApi, false) || (scale > 0 && !gui->set_scale(p, scale)) || (want.first != 0 && !gui->set_size(p, want.first, want.second)) || !gui->get_size(p, &x, &y))
+        if (!gui->create(p, kWindowApi, false) || (scale > 0 && !gui->set_scale(p, scale)) || (want.first != 0 && !gui->set_size(p, want.first, want.second)) || (late > 0 && !gui->set_scale(p, late)) || !gui->get_size(p, &x, &y))
             fail("the window was not created");
         make(x, y);
         clap_window_t cw {};
@@ -699,6 +700,23 @@ void windowed(const clap_plugin_factory_t* factory, const char* id, const std::s
     h.open(cx, cy);
     say("at the size its host knows", std::to_string(cx) + "x" + std::to_string(cy) + ", inside " + h.place());
     h.close();
+    // the size it had at 150 %, handed back before the scale (REAPER); one of another scale; the default is one of 100 %
+    const auto size = [&](uint32_t w, uint32_t height, double late) {
+        h.want = { w, height };
+        h.late = late;
+        h.open(cx, cy);
+        h.run(0.3);
+        const std::string s = h.place();
+        h.close();
+        return s;
+    };
+    h.open(cx, cy, 1.5);
+    h.size(1000, 700);
+    h.gui->set_size(h.p, 1000, 700);
+    h.run(0.3);
+    h.close();
+    say("a size, then the scale", size(1000, 700, 1.5) + ", " + size(1500, 1050, 3) + ", " + size(first.first, first.second, 1.5));
+    h.late = 0;
     h.want = first;
     h.open(cx, cy);
     h.want = {};

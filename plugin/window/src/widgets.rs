@@ -3,7 +3,7 @@
 use crate::data::{Choice, Edit, Item, formatted};
 use crate::page::Page;
 use crate::{Shared, look};
-use egui::accesskit::{Action, ActionData};
+use egui::accesskit::{Action, ActionData, HasPopup, Role};
 use egui::{Align, Button, Id, Key, Label, Layout, Popup, PopupCloseBehavior, Pos2, Rect, Response, RichText, Sense, Ui, pos2, vec2};
 
 /// a fader in hand: its value is the hand's until it lets go
@@ -46,6 +46,12 @@ pub struct Typing {
     code: i32,
     text: String,
     fresh: bool,
+}
+
+/// for a reader: whether what this opens is open, and that it may ask for it
+fn opens(n: &mut egui::accesskit::Node, open: bool) {
+    n.set_expanded(open);
+    n.add_action(if open { Action::Collapse } else { Action::Expand });
 }
 
 /// `Page::entered`: a group's own menu
@@ -228,8 +234,14 @@ impl Page {
             (more as f32 - less as f32, n.modifiers.shift, asked.last())
         });
         let step = if i.integer { 1.0 } else { range / if shift { 1000.0 } else { 100.0 } };
-        let v = asked.unwrap_or(shown + steps * step).clamp(i.min, i.max);
-        if (steps != 0.0 || asked.is_some()) && v != shown && self.hold.is_none() {
+        let (pages, end) = ui.input(|n| {
+            let pages = n.num_presses(Key::PageUp) as f32 - n.num_presses(Key::PageDown) as f32;
+            (pages, if n.key_pressed(Key::Home) { Some(i.min) } else { n.key_pressed(Key::End).then_some(i.max) })
+        });
+        let (pages, end) = if focus { (pages, end) } else { (0.0, None) };
+        let far = if i.integer { (range / 10.0).round().max(1.0) } else { range / 10.0 };
+        let v = asked.or(end).unwrap_or(shown + steps * step + pages * far).clamp(i.min, i.max);
+        if (steps != 0.0 || pages != 0.0 || end.is_some() || asked.is_some()) && v != shown && self.hold.is_none() {
             self.set(i.id, if i.integer { v.round() } else { v }, out);
         }
 
@@ -291,17 +303,19 @@ impl Page {
     /// the item's open text field, if it has one
     fn typed_here(&mut self, ui: &mut Ui, i: &Item, size: egui::Vec2, out: &Shared) -> bool {
         let Some(t) = self.typing.as_mut().filter(|t| t.id == i.id) else { return false };
-        let e = ui.add_sized(size, egui::TextEdit::singleline(&mut t.text).id_salt(("typing", i.id)));
+        let id = Id::unique(("typing", i.id));
+        let fresh = std::mem::take(&mut t.fresh);
+        if fresh {
+            // before it is drawn: keys that came since the click are its own already, over the old text
+            ui.memory_mut(|m| m.request_focus(id));
+            let end = egui::text::CCursor::new(t.text.chars().count());
+            let mut s = egui::text_edit::TextEditState::default();
+            s.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::default(), end)));
+            s.store(ui.ctx(), id);
+        }
+        let e = ui.add_sized(size, egui::TextEdit::singleline(&mut t.text).id(id));
         ui.ctx().accesskit_node_builder(e.id, |n| n.set_label(i.name.as_str()));
-        if t.fresh {
-            e.request_focus();
-            if let Some(mut s) = egui::TextEdit::load_state(ui.ctx(), e.id) {
-                let end = egui::text::CCursor::new(t.text.chars().count());
-                s.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::default(), end)));
-                s.store(ui.ctx(), e.id);
-            }
-            t.fresh = false;
-        } else if e.lost_focus() {
+        if e.lost_focus() {
             let (enter, escape) = ui.input(|n| (n.key_pressed(Key::Enter), n.key_pressed(Key::Escape)));
             // what a choice asked for is meant only with Enter; a value also by a click elsewhere
             if enter || !escape && t.code == 0 {
@@ -356,13 +370,27 @@ impl Page {
             self.typed = None;
             b.request_focus();
         }
-        b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, &i.name));
+        let popup = Popup::default_response_id(&b);
+        // a reader opens and closes it by what it is, too
+        let asked = |a| ui.input(|n| n.has_accesskit_action_request(b.id, a));
+        if asked(Action::Expand) {
+            self.entered = Some(i.id);
+            Popup::open_id(ui.ctx(), popup);
+        } else if asked(Action::Collapse) {
+            Popup::close_id(ui.ctx(), popup);
+        }
+        let open = Popup::is_id_open(ui.ctx(), popup);
+        let orders = i.id == self.ids.menu; // nothing is chosen there
+        b.widget_info(|| egui::WidgetInfo::labeled(if orders { egui::Role::Button } else { egui::Role::ComboBox }, true, &i.name));
         ui.ctx().accesskit_node_builder(b.id, |n| {
-            n.set_value(shown);
+            if !orders {
+                n.set_value(shown);
+            }
             n.set_description(i.tip.as_str());
+            n.set_has_popup(if orders { HasPopup::Menu } else { HasPopup::Listbox });
+            opens(n, open);
         });
         self.arrows(ui, &b, i, out);
-        let open = Popup::is_id_open(ui.ctx(), Popup::default_response_id(&b));
         if b.clicked() && !open && self.by_keys {
             self.entered = Some(i.id);
         }
@@ -421,6 +449,12 @@ impl Page {
                         }
                         self.list(ui, i, part, false, out);
                     });
+                    let open = Popup::is_id_open(ui.ctx(), egui::containers::menu::SubMenu::id_from_widget_id(s.response.id));
+                    ui.ctx().accesskit_node_builder(s.response.id, |n| {
+                        n.set_role(Role::MenuItem);
+                        n.set_has_popup(HasPopup::Menu);
+                        n.set_expanded(open);
+                    });
                     if enter && (now || !any) {
                         (enter, self.entered) = (false, None);
                         s.response.request_focus();
@@ -435,6 +469,16 @@ impl Page {
     fn list(&mut self, ui: &mut Ui, i: &Item, choices: &[Choice], headings: bool, out: &Shared) {
         let room = (ui.ctx().content_rect().height() - 60.0).max(120.0);
         egui::ScrollArea::vertical().max_height(room).show(ui, |ui| {
+            // for a reader: a list, and where in it an entry stands
+            let values = choices.iter().filter(|c| c.steps).count();
+            let mut at = 0;
+            if values > 0 {
+                ui.ctx().accesskit_node_builder(ui.unique_id(), |n| {
+                    n.set_role(Role::ListBox);
+                    n.set_label(i.name.as_str());
+                    n.set_size_of_set(values);
+                });
+            }
             let mut group = &None;
             for c in choices {
                 if headings && c.group != *group {
@@ -443,6 +487,17 @@ impl Page {
                     ui.label(RichText::new(group.as_deref().unwrap_or("")).small().color(look::DIM));
                 }
                 let s = ui.push_id(c.code, |ui| ui.selectable_label(c.chosen, &c.text)).inner;
+                ui.ctx().accesskit_node_builder(s.id, |n| {
+                    n.clear_toggled();
+                    if c.steps {
+                        n.set_role(Role::ListBoxOption);
+                        n.set_selected(c.chosen);
+                        n.set_position_in_set(at);
+                    } else {
+                        n.set_role(Role::MenuItem);
+                    }
+                });
+                at += c.steps as usize;
                 if c.chosen && ui.is_sizing_pass() {
                     s.scroll_to_me(Some(Align::Center));
                 }
@@ -453,6 +508,8 @@ impl Page {
                 if s.clicked() {
                     self.pick(i, c, out);
                     if !c.stays_open {
+                        // the keyboard goes back to the menu it came from
+                        self.typed = (self.by_keys && c.asks.is_none()).then_some(i.id);
                         Popup::close_all(ui.ctx());
                     }
                 }

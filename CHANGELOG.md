@@ -37,6 +37,7 @@ break is allowed but listed under "Breaking" (`docs/compatibility.md`).
 
 ### Fixed
 
+- Presets whose names differ only in accented letters or signs no longer replace each other (Café, Cafü).
 - In the standalones a bank select on channel 1 (controller 0, which many keyboards send with a program change) moved the first
   control: it muted Weidinger, and turned a harpsichord's 8' stop off in Dussek.
 

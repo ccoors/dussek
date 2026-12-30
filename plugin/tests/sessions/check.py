@@ -110,7 +110,7 @@ def said_in_a_window(b, plugin: str, fmt: str) -> dict[str, str]:
     """what the test host prints of the plugin's window, on a display of its own"""
     host = {"clap": [b.host("clap"), b.folder / f"{plugin}.clap", s.PLUGINS[plugin]["clap"]], "lv2": [s.BUILD / "lv2host", s.uri(plugin)],
             "vst3": [b.host("vst3"), b.folder / f"{plugin}.vst3", "-"]}[fmt]
-    shown = subprocess.Popen(["Xvfb", "-displayfd", "1", "-screen", "0", "1700x1200x24"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    shown = subprocess.Popen(["Xvfb", "-displayfd", "1", "-screen", "0", "2400x1700x24"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     try:
         env = {**b.env, "LV2_PATH": b.folder, "DISPLAY": ":" + shown.stdout.readline().strip(), "LC_ALL": "C", "WAYLAND_DISPLAY": ""}
         said = subprocess.run([*host, "--window", b.work / "w", "--click", SLIDER[plugin][0]],
@@ -134,6 +134,7 @@ def window(b, plugin: str, fmt: str) -> list[str]:
         want = {"opened": f"{SIZE}, inside {SIZE}, timers 1", "a click, not active": edit, "a click before the host comes": "saved",
                 "a click, playing": edit, "resized": "1100x800", "timers hidden, shown twice": "0, 1", "timers closed": "0", "timers, destroyed with its window open": "0", "again": "1100x800",
                 "a host's late echo": "the hand's value stays", "at the size its host knows": "900x640, inside 900x640",
+                "a size, then the scale": "1000x700, 1500x1050, 1536x1050",
                 "at 150 %": f"{LARGE}, inside {LARGE}", "back at 100 %": SIZE, "at 200 % without room": SIZE, "on its own": "above the host's", "renamed": "above the host's"}
     elif fmt == "vst3":
         edit = rf" begin {slider + s.VST3_FIRST} set {slider + s.VST3_FIRST}=\S+ end {slider + s.VST3_FIRST}"
@@ -204,7 +205,7 @@ def same_samples(b, plugin: str) -> list[str]:
 def standalone(b, plugin: str, case: str) -> list[str]:
     """the program on a JACK server that is only pretended (tools/fakejack.cpp): what it plays and what it asks of the server"""
     name = plugin.capitalize()
-    shown = subprocess.Popen(["Xvfb", "-displayfd", "1", "-screen", "0", "1700x1200x24"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    shown = subprocess.Popen(["Xvfb", "-displayfd", "1", "-screen", "0", "2400x1700x24"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
 
     def play(run: str, settle: str, events: str, **more) -> tuple[str, bytes, str]:
         """how it ended, the samples, the server's log"""

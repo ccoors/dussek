@@ -1,0 +1,16 @@
+VST3: an edit in the window is the controller's value before the host hears of it.
+
+The controller kept the old one until the host sent it back from the audio side. A host that asks at the edit (REAPER) could
+note the old value, for good when the whole edit came at once: a typed value, an arrow key.
+
+--- a/src/wrapasvst3.cpp	2026-12-30 17:42:42.846761255 +0100
++++ b/src/wrapasvst3.cpp	2026-12-30 17:42:42.867602771 +0100
+@@ -2050,6 +2050,8 @@
+       {
+         auto param = (Vst3Parameter *)(parameters.getParameter(n._data._value.param_id & 0x7FFFFFFF));
+         auto v = n._data._value.value;
++        // the controller's own first: a host may read it back at once, and keep what it reads
++        param->setNormalized(param->asVst3Value(v));
+         performEdit(param->getInfo().id, param->asVst3Value(v));
+       }
+       break;

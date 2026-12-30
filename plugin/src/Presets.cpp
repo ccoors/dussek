@@ -355,7 +355,18 @@ bool saveUserPreset(PluginKind k, const std::string& dir, const Preset& p, std::
         error = "cannot make " + dir + ": " + ec.message();
         return false;
     }
-    const std::string path = presetFile(k, dir, p.name), tmp = path + ".tmp";
+    // the file it has already, wherever that is; else one no other has: names may differ in what a file name leaves out
+    std::string path;
+    for (const Preset& q : loadUserPresets(k, dir))
+        if (q.name == p.name && q.scope == p.scope && (q.scope == PresetScope::All || q.body == p.body))
+            path = q.file;
+    if (path.empty()) {
+        const std::string first = presetFile(k, dir, p.name), ext = identity(k).presetExtension;
+        path = first;
+        for (int n = 2; std::filesystem::exists(path, ec); ++n)
+            path = first.substr(0, first.size() - ext.size()) + " " + std::to_string(n) + ext;
+    }
+    const std::string tmp = path + ".tmp";
     {
         std::ofstream f(tmp, std::ios::trunc);
         f << formatPreset(k, p);

@@ -1584,3 +1584,66 @@ fn a_panic_ends_the_window_and_not_the_host() {
     drop(g);
     assert_eq!(falls.get(), 2);
 }
+
+#[test]
+fn what_is_chosen_by_keyboard_leaves_the_keyboard_on_the_menu() {
+    for group in [None, Some("Grands")] {
+        let id = if group.is_some() { IDS.instrument } else { 8 };
+        let mut b = Bench::new(vec![menu(id, "Preset", &[("Soft", group, 1), ("Hard", group, 2)])]);
+        b.h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Preset").focus();
+        b.h.run_steps(3);
+        for _ in 0..if group.is_some() { 3 } else { 2 } {
+            b.h.key_press(Key::Enter);
+            b.h.run_steps(4);
+        }
+        assert_eq!(b.edits(), [Edit::Choice(id, 1)]);
+        assert!(b.h.query_by_label("Hard").is_none(), "closed");
+        assert!(b.h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Preset").is_focused());
+    }
+}
+
+#[test]
+fn keys_right_after_the_click_on_a_value_are_typed() {
+    let mut b = Bench::new(vec![slider(7, "Bass")]);
+    let p = b.h.get_by_label("Bass: 2.0 dB, type a value").rect().center();
+    b.button(p, true, Modifiers::NONE);
+    b.button(p, false, Modifiers::NONE);
+    b.h.event(Event::Text("5".into())); // before the field was drawn once
+    b.h.step();
+    b.h.key_press(Key::Enter);
+    b.h.run_steps(3);
+    assert_eq!(b.edits(), [Edit::Text(7, 0, "5".into())]);
+}
+
+#[test]
+fn a_fader_goes_far_with_page_keys_and_to_its_ends() {
+    let mut b = Bench::new(vec![slider(7, "Bass")]);
+    b.h.get_by_role_and_label(egui::accesskit::Role::Slider, "Bass").focus();
+    b.h.run_steps(3);
+    for (key, want) in [(Key::PageUp, 4.0), (Key::PageDown, 2.0), (Key::Home, -10.0), (Key::End, 10.0)] {
+        b.h.key_press(key);
+        b.h.run_steps(2);
+        let v = values(&b.edits());
+        assert!(v.len() == 1 && (v[0] - want).abs() < 1e-4, "{key:?}: {v:?}");
+    }
+}
+
+#[test]
+fn a_reader_hears_a_menu_s_state_and_where_an_entry_stands() {
+    use egui::accesskit::Role;
+    let choices = [("Soft", 1, true), ("Hard", 2, true), ("Save as…", 3, false)];
+    let choices = choices.iter().map(|(t, code, steps)| Choice { text: (*t).into(), code: *code, steps: *steps, chosen: *code == 2, ..Default::default() });
+    let mut b = Bench::new(vec![Item { choices: choices.collect(), ..menu(8, "Preset", &[]) }, menu(IDS.menu, "Menu", &[("Copy", Some("More"), 4)])]);
+    let state = |b: &Bench, role, name: &str| b.h.get_by_role_and_label(role, name).accesskit_node().data().is_expanded();
+    assert_eq!(state(&b, Role::ComboBox, "Preset"), Some(false));
+    assert_eq!(state(&b, Role::Button, "Menu"), Some(false), "not a choice of a value");
+    b.h.get_by_role_and_label(Role::ComboBox, "Preset").click_accesskit();
+    b.h.run_steps(3);
+    assert_eq!(state(&b, Role::ComboBox, "Preset"), Some(true));
+    let hard = b.h.get_by_role_and_label(Role::ListBoxOption, "Hard");
+    let n = hard.accesskit_node();
+    assert_eq!((n.data().is_selected(), n.data().position_in_set()), (Some(true), Some(1))); // from 0
+    let list = std::iter::successors(n.parent(), |p| p.parent()).find(|p| p.role() == Role::ListBox);
+    assert_eq!(list.and_then(|l| l.data().size_of_set()), Some(2));
+    b.h.get_by_role_and_label(Role::MenuItem, "Save as…");
+}

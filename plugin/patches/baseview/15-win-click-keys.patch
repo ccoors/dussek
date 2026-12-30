@@ -1,0 +1,16 @@
+Windows: the keys right after a click are the window's, until its next frame says whether it wants them. On a slow machine the first
+ones typed into a value went to the host.
+
+diff -ru a/src/platform/win/window.rs b/src/platform/win/window.rs
+--- a/src/platform/win/window.rs	2026-12-30 17:42:42.917232780 +0100
++++ b/src/platform/win/window.rs	2026-12-30 17:42:42.885777503 +0100
+@@ -586,6 +586,9 @@
+                 _ => None,
+             };
+ 
++            // what the click opens may want the keys that follow, before the next frame says so
++            window_state.keys_wanted.set(true);
++
+             if let Some(button) = button {
+                 let event = match msg {
+                     WM_LBUTTONDOWN | WM_MBUTTONDOWN | WM_RBUTTONDOWN | WM_XBUTTONDOWN => {

@@ -62,7 +62,7 @@ std::string presetDir(PluginKind k);
 std::vector<Preset> loadUserPresets(PluginKind k, const std::string& dir);
 /// a file name for a preset's name in `dir`: the name made safe (letters, digits, - _ and spaces kept)
 std::string presetFile(PluginKind k, const std::string& dir, const std::string& name);
-/// writes the preset to presetFile(dir, p.name) (the folder made if missing); false and `error` on failure
+/// writes the preset over the one of its name, else to presetFile(dir, p.name), numbered if another has that (the folder made if missing); false and `error` on failure
 bool saveUserPreset(PluginKind k, const std::string& dir, const Preset& p, std::string& error);
 bool deleteUserPreset(const Preset& p);
 

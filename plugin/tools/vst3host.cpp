@@ -47,8 +47,14 @@ namespace {
 
 struct Handler : public Vst::IComponentHandler {
     std::string edits;
+    Vst::IEditController* controller = nullptr;
     tresult PLUGIN_API beginEdit(Vst::ParamID id) override { return say(" begin ", id); }
-    tresult PLUGIN_API performEdit(Vst::ParamID id, Vst::ParamValue v) override { return say(" set ", id, "=" + std::to_string(v)); }
+    tresult PLUGIN_API performEdit(Vst::ParamID id, Vst::ParamValue v) override 
+    {
+        // a host may read the value back at once (REAPER keeps what it reads)
+        const bool there = controller == nullptr || std::abs(controller->getParamNormalized(id) - v) < 1e-9;
+        return say(" set ", id, "=" + std::to_string(v) + (there ? "" : "(the controller has another)"));
+    }
     tresult PLUGIN_API endEdit(Vst::ParamID id) override { return say(" end ", id); }
     tresult say(const char* what, Vst::ParamID id, const std::string& more = "")
     {
@@ -102,6 +108,7 @@ struct Instance {
             a = FUnknownPtr<Vst::IConnectionPoint>(component);
             b = FUnknownPtr<Vst::IConnectionPoint>(controller);
         }
+        handler.controller = controller;
         controller->setComponentHandler(&handler);
         if (a && b) {
             a->connect(b);

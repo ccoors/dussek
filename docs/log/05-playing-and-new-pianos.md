@@ -5562,8 +5562,8 @@ applies to an instrument, the limits, the labels) stayed where they were tested,
 the felt, the morph's pad, the strip, the two panels) are the crate's; the spectrogram's and the visualization's numbers were compared with the old code's
 before it went. A plugin holds one Rust library, with the engine in it: two would each bring their own standard library.
 
-**What it took outside our code**: fourteen patches to baseview (`plugin/patches/baseview/`, each with its reason: a host's resize, the
-keyboard's modifiers, closing without a crash when the driver goes with the file on Ubuntu 22.04, GLX where there is no EGL, a panic that closes the window and not the host, …) and two more to clap-wrapper (eleven there).
+**What it took outside our code**: fifteen patches to baseview (`plugin/patches/baseview/`, each with its reason: a host's resize, the
+keyboard's modifiers, closing without a crash when the driver goes with the file on Ubuntu 22.04, GLX where there is no EGL, a panic that closes the window and not the host, …) and three more to clap-wrapper (twelve there).
 
 **What changes for a player.** Inter instead of DejaVu Sans, 1024 × 700 instead of 900 × 624, rows with more room, their name, slider and value on
 one line; everything by keyboard; names and values for screen readers through AccessKit (read back over Linux' accessibility bus).
@@ -5585,6 +5585,13 @@ touched last. A click left the keyboard with the plugin, so the host's Space did
 On a Mac without a graphics card (CI's) the window now draws in software, so CI opened one there for the first time, and found an AudioUnit's view that stayed empty
 while the host still kept the one before.
 
-**Checked**: `ui_tests` (281; about 120 tests of the old layout's pixels went with it), the crate's 140 without a display, the session checks with windows opened, resized
-and closed in every format on Linux, also on Ubuntu 22.04; the Windows program's tests in CI. By hand on Windows 11 (REAPER, over Remote Desktop), and with NVDA by the reporter of issue 17. Not checked: a screen reader on macOS, the window by hand on a Mac, and Windows again after what follows.
+**And the second.** All of that held (the crash was provoked in the old build by the same steps, and not in the new), NVDA read every control it met, and
+at 150 % the window was sharp and in place. New: in the VST3 REAPER kept an old value after about one typed one in four. clap-wrapper told the host of an edit while the controller's
+own value was still the one before, and a host that reads it back at once notes that; a drag's last value came after it, a typed one has no after. At 150 % REAPER tells
+a window's size before its scale, and the size was dropped with the scale. Presets named Café and Cafü shared the file `Caf__`, the second over the first:
+a preset now goes over the one of its name only. After a choice by keyboard the focus stays on its menu, keys typed right after a click on a value are the value's, and
+a reader hears whether a menu is open and which entry of how many it is on. Page Up and Down move a slider by a tenth, Home and End to its ends.
+
+**Checked**: `ui_tests` (281; about 120 tests of the old layout's pixels went with it), the crate's 144 without a display, the session checks with windows opened, resized
+and closed in every format on Linux, also on Ubuntu 22.04; the Windows program's tests in CI. By hand on Windows 11 (REAPER, over Remote Desktop), and with NVDA by the reporter of issue 17. Not checked: a screen reader on macOS, the window by hand on a Mac.
 What a project keeps still carries DPF's names (step 288), and the standalone's `NativeDriver.cpp`, begun as a file of DPF's, its author's notice.

@@ -649,10 +649,10 @@ bool ClapPlugin::createWindow(bool floating)
 void ClapPlugin::destroyWindow()
 {
     hide();
-    if (fWindow != nullptr && !fFloating) { // it opens as large as it was, unless at another scale
+    if (fWindow != nullptr && !fFloating) { // it opens as large as it was
         const WindowSize s = fWindow->size();
         fSize = { (uint32_t)(s.width / unit()), (uint32_t)(s.height / unit()) };
-        fSizeScale = fScale;
+        fSizeScale = fScale > 0 ? fScale : fWindow->scale();
     }
     fWindow.reset();
     for (uint32_t i = 0; i < fGestures.size(); ++i)
@@ -732,8 +732,12 @@ const clap_plugin_gui_t* ClapPlugin::gui()
             if (s.fScale != scale && s.fWindow != nullptr)
                 s.fWindow->scaleChanged(scale);
             s.fScale = scale;
-            if (s.fWindow == nullptr && s.fSizeScale != scale)
-                s.fSize = {};
+            if (s.fWindow == nullptr) {
+                // a size of another scale grows with it; one told before any scale is as the host means it
+                if (const double k = s.fSizeScale > 0 ? scale / s.fSizeScale : 1; k != 1)
+                    s.fSize = { (uint32_t)std::lround(s.fSize.width * k), (uint32_t)std::lround(s.fSize.height * k) };
+                s.fSizeScale = scale;
+            }
 #endif
             return true;
         },
@@ -771,8 +775,13 @@ const clap_plugin_gui_t* ClapPlugin::gui()
             if (w < 2 || h < 2)
                 return false;
             if (s.fWindow == nullptr) { // REAPER knows it before the window has a parent
-                s.fSize = { w, h };
-                s.fSizeScale = s.fScale;
+                const WindowSize d = Window::defaultSize();
+                if (s.fScale <= 0 && w == d.width && h == d.height) {
+                    s.fSize = {}; // what get_size() said before the scale: the default, at any
+                } else if (w != s.fSize.width || h != s.fSize.height) {
+                    s.fSize = { w, h };
+                    s.fSizeScale = s.fScale;
+                }
                 return true;
             }
             s.fWindow->setSize({ (uint32_t)(w * s.unit()), (uint32_t)(h * s.unit()) });

@@ -136,6 +136,7 @@ fn a_reader_hears_every_control_of_every_instrument() {
                 let role = match i.kind {
                     Kind::Slider => Role::Slider,
                     Kind::Switch => Role::Switch,
+                    Kind::Menu if i.id == f.ids.menu => Role::Button, // it holds no value
                     Kind::Menu => Role::ComboBox,
                     Kind::Button if i.choices.is_empty() => Role::Button,
                     _ => continue,

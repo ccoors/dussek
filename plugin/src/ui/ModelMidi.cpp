@@ -149,10 +149,10 @@ void WindowModel::audio(uint32_t id, const std::string& entry)
     std::string err;
     if (id == kItemAudioEngine && verb == "engine") {
         if (!selectStandaloneAudioEngine(name, &err))
-            fPort.note(kAudioEngineTitle, err.empty() ? "Could not switch audio engine." : err, id, 4000);
+            fPort.note(kAudioEngineTitle, err.empty() ? "Could not switch audio engine." : err, id, 10000);
     } else if (id == kItemAudioDevice && verb == "device") {
         if (!selectStandaloneAudioDevice(name, &err))
-            fPort.note(kAudioDeviceTitle, err.empty() ? "Could not open audio device." : err, id, 4000);
+            fPort.note(kAudioDeviceTitle, err.empty() ? "Could not open audio device." : err, id, 10000);
     } else if (id == kItemAudioDevice && verb == "panel") {
         if (!openStandaloneAudioControlPanel())
             fPort.note("ASIO", "The driver's ASIO control panel could not be opened.", id, 4000);
