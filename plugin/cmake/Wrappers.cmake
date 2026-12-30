@@ -11,36 +11,7 @@ if(NOT EXISTS ${TP}/clap-wrapper/src/wrapasvst3.cpp OR NOT EXISTS ${TP}/vst3sdk/
   message(FATAL_ERROR "clap-wrapper or the VST3 SDK is missing: run `just submodules`")
 endif()
 
-file(GLOB _patches CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/patches/clap-wrapper/*.patch)
-list(SORT _patches)
-file(GLOB_RECURSE _wrapper_files ${TP}/clap-wrapper/src/*)
-set(_stamp "")
-foreach(f ${_patches} ${_wrapper_files})
-  file(SHA256 ${f} _h)
-  string(APPEND _stamp ${_h})
-endforeach()
-string(SHA256 _stamp "${_stamp}")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_patches})
-set(_done "")
-if(EXISTS ${CLAP_WRAPPER}/stamp)
-  file(READ ${CLAP_WRAPPER}/stamp _done)
-endif()
-if(NOT _done STREQUAL _stamp)
-  find_package(Git REQUIRED)
-  file(REMOVE_RECURSE ${CLAP_WRAPPER})
-  file(COPY ${TP}/clap-wrapper/src ${TP}/clap-wrapper/include ${TP}/clap-wrapper/libs ${TP}/clap-wrapper/LICENSE DESTINATION ${CLAP_WRAPPER})
-  foreach(f ${_patches})
-    # GIT_DIR: a folder that is no repository, else git takes ours and passes over what lies in an ignored folder.
-    # --ignore-whitespace: a checkout with Windows' line ends
-    execute_process(COMMAND ${CMAKE_COMMAND} -E env GIT_DIR=${CLAP_WRAPPER}/none GIT_WORK_TREE=${CLAP_WRAPPER}
-                            ${GIT_EXECUTABLE} apply --ignore-whitespace --whitespace=nowarn ${f}
-      WORKING_DIRECTORY ${CLAP_WRAPPER} RESULT_VARIABLE _r ERROR_VARIABLE _e)
-    if(NOT _r EQUAL 0)
-      message(FATAL_ERROR "clap-wrapper: ${f} does not apply\n${_e}")
-    endif()
-  endforeach()
-  file(WRITE ${CLAP_WRAPPER}/stamp ${_stamp})
-endif()
+pe_patched_copy(clap-wrapper ${TP}/clap-wrapper ${CLAP_WRAPPER} src include libs LICENSE)
 
 if(APPLE)
   enable_language(OBJC OBJCXX)

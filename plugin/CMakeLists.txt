@@ -20,16 +20,20 @@ if(MINGW)
 endif()
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# the engine, built by cargo
+include(cmake/PatchedCopy.cmake)
+
+# the engine, built by cargo. With a UI, the window's crate (window/) with the engine in it: two Rust libraries
+# cannot go into one file
 find_program(CARGO cargo REQUIRED)
-set(ENGINE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../engine)
-# a trial: the window in egui (window/, one tab), the engine in the same library
-option(PE_EGUI "the trial window in egui: the standalones and the CLAPs" OFF)
-set(ENGINE_NAME dussek)
-if(PE_EGUI)
+option(PE_EGUI "the window in egui (window/), not DPF's drawing library's: not finished" OFF)
+if(PE_UI)
+  pe_patched_copy(baseview ${CMAKE_CURRENT_SOURCE_DIR}/third_party/baseview ${CMAKE_CURRENT_SOURCE_DIR}/window/baseview
+    src Cargo.toml LICENSE-MIT LICENSE-APACHE) # beside the crate, whose Cargo.toml names it; every build folder's
   set(ENGINE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/window)
   set(ENGINE_NAME dussek_window)
-  execute_process(COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/window/prepare.sh COMMAND_ERROR_IS_FATAL ANY)
+else()
+  set(ENGINE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../engine)
+  set(ENGINE_NAME dussek)
 endif()
 if(APPLE AND CMAKE_OSX_ARCHITECTURES)
   # macOS: the engine once per chip (rustup target add aarch64-apple-darwin x86_64-apple-darwin), then one
@@ -47,9 +51,9 @@ if(APPLE AND CMAKE_OSX_ARCHITECTURES)
     list(APPEND _engine_builds
       COMMAND ${CMAKE_COMMAND} -E env MACOSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}
               ${CARGO} build --release --lib --target ${_triple} --manifest-path ${ENGINE_DIR}/Cargo.toml)
-    list(APPEND _engine_libs ${ENGINE_DIR}/target/${_triple}/release/libdussek.a)
+    list(APPEND _engine_libs ${ENGINE_DIR}/target/${_triple}/release/lib${ENGINE_NAME}.a)
   endforeach()
-  set(ENGINE_LIB ${CMAKE_CURRENT_BINARY_DIR}/engine/libdussek.a)
+  set(ENGINE_LIB ${CMAKE_CURRENT_BINARY_DIR}/engine/lib${ENGINE_NAME}.a)
   add_custom_target(engine_cargo
     ${_engine_builds}
     COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/engine
@@ -178,6 +182,8 @@ endforeach()
 function(pe_add_window t p)
   if(PE_EGUI)
     target_sources(${t} PRIVATE src/host/EguiWindow.cpp)
+    target_include_directories(${t} PRIVATE src src/plugins/${p})
+    target_link_libraries(${t} PRIVATE pe_flags pe_common)
     if(UNIX AND NOT APPLE) # AccessKit's thread outlives the last window: the file stays loaded
       target_link_options(${t} PRIVATE "LINKER:-z,nodelete")
     endif()

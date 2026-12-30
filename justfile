@@ -85,6 +85,7 @@ test-plugin: submodules
     [ -f plugin/build/CMakeCache.txt ] || cmake -S plugin -B plugin/build -DCMAKE_BUILD_TYPE=Release
     cmake plugin/build > /dev/null  # the hosts are found when it configures: a build older than their submodules has none
     cmake --build plugin/build
+    cargo nextest run --release --manifest-path plugin/window/Cargo.toml
     plugin/build/ui_tests
     plugin/build/dsp_tests
     python3 plugin/tests/sessions/check.py

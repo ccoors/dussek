@@ -215,3 +215,37 @@ impl Page {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui_kittest::{Harness, kittest::{NodeT, Queryable}};
+
+    extern "C" fn db(_: u32, value: f32, out: *mut std::ffi::c_char, size: usize) {
+        for (i, b) in format!("{value:.1} dB\0").bytes().enumerate().take(size) {
+            unsafe { *out.add(i) = b as _ };
+        }
+    }
+
+    #[test]
+    fn a_reader_hears_a_slider_s_name_and_value() {
+        let row = Row {
+            id: 7,
+            kind: Kind::Slider,
+            header: false,
+            name: "Bass level".into(),
+            tip: String::new(),
+            value: 1.5,
+            min: -12.0,
+            max: 12.0,
+            def: 0.0,
+            integer: false,
+            labels: vec![],
+            groups: vec![],
+        };
+        let (mut page, out) = (Page::new(db), Shared::default());
+        let h = Harness::new_ui(|ui| page.show(ui, std::slice::from_ref(&row), &out));
+        let s = h.get_by_role_and_label(egui::accesskit::Role::Slider, "Bass level");
+        assert_eq!(s.accesskit_node().value().as_deref(), Some("1.5 dB"));
+    }
+}

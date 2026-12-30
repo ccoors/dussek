@@ -1,5 +1,5 @@
-# A trial (PE_EGUI): the plugins' window in egui, on baseview. One static library with the engine in it, since
-# two Rust libraries cannot go into one file.
+# The plugins' window in egui, on baseview. One static library with the engine in it, since two Rust libraries cannot
+# go into one file.
 [package]
 name = "dussek-window"
 version = "0.0.0"
@@ -21,8 +21,11 @@ raw-window-handle = "0.6.2"
 accesskit = "0.25.2"
 accesskit_unix = "0.24.2"
 
+[dev-dependencies]
+egui_kittest = "0.37.0"
+
 [workspace]
 exclude = ["baseview"]
 
 [patch.crates-io]
-baseview = { path = "baseview" } # prepare.sh
+baseview = { path = "baseview" } # plugin/CMakeLists.txt makes it: third_party/baseview with our patches
