@@ -311,7 +311,7 @@ private:
 };
 } // namespace
 
-WindowSize Window::defaultSize() { return { kWidth, kHeight }; }
+WindowSize Window::defaultSize() { return { kWidth, kHeight + kBottom }; }
 
 std::unique_ptr<Window> Window::open(WindowOwner& owner, uintptr_t parent, double scale)
 {

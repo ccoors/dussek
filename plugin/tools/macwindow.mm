@@ -10,8 +10,8 @@ NSWindow* window(const MacWindow& m) { return (NSWindow*)m.w; }
 NSView* child(const MacWindow& m)
 {
     NSView* v = window(m).contentView.subviews.firstObject;
-    while (v != nil && ![NSStringFromClass(v.class) containsString:@"aseview"] && v.subviews.count > 0)
-        v = v.subviews.firstObject; // an AudioUnit's wrapper has a view of its own around it
+    while (v != nil && ![NSStringFromClass(v.class) containsString:@"aseview"])
+        v = v.subviews.firstObject; // an AudioUnit's wrapper has a view of its own around it: none if that is empty
     return v;
 }
 } // namespace
@@ -42,6 +42,7 @@ void MacWindow::unmake()
 void MacWindow::size(unsigned width, unsigned height) { [window(*this) setContentSize:NSMakeSize(width, height)]; }
 void* MacWindow::handle() const { return window(*this).contentView; }
 void MacWindow::put(void* view) { [window(*this).contentView addSubview:(NSView*)view]; }
+void MacWindow::take(void* view) { [(NSView*)view removeFromSuperview]; }
 
 std::string MacWindow::place() const
 {

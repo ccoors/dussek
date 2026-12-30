@@ -2,7 +2,7 @@
 // as a binary property list (the numbers as they are; --xml: as text), and its parameters.
 //   austate <type> <subtype> <manufacturer> [--load f] [--preset n] [--save f] [--xml f] [--ids f] [--presets f]
 //   --window x,y --moves id: opens its view, clicks there, and says what the parameter was before and after, and
-//   the same for the view opened again (60 pixels to the left)
+//   the same for the view opened twice more (60 pixels to the left each)
 #include "hostcommon.hpp"
 #include "macwindow.hpp"
 #include <AudioToolbox/AudioToolbox.h>
@@ -145,7 +145,8 @@ int main(int argc, char** argv)
                 fail("the AudioUnit saved nothing");
             return list;
         };
-        for (const char* const what : { "opened", "again" }) {
+        // "again": the first view is kept, its window only closed; "removed": the second was taken out of its window
+        for (const std::string what : { "opened", "again", "removed" }) {
             AudioUnitCocoaViewInfo info {};
             UInt32 size = sizeof(info);
             if (const OSStatus e = AudioUnitGetProperty(u, kAudioUnitProperty_CocoaUI, kAudioUnitScope_Global, 0, &info, &size); e != noErr)
@@ -161,10 +162,12 @@ int main(int argc, char** argv)
             w.click(x, y);
             run(1);
             const CFPropertyListRef is = session();
-            std::printf("%s: %s, %g to %g, the session %s\n", what, w.place().c_str(), before, value(), CFEqual(was, is) ? "the same" : "changed");
+            std::printf("%s: %s, %g to %g, the session %s\n", what.c_str(), w.place().c_str(), before, value(), CFEqual(was, is) ? "the same" : "changed");
             CFRelease(was);
             CFRelease(is);
             x -= 60;
+            if (what == "again")
+                w.take(view);
             w.unmake();
             run(0.3);
         }

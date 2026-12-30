@@ -5563,7 +5563,7 @@ the felt, the morph's pad, the strip, the two panels) are the crate's; the spect
 before it went. A plugin holds one Rust library, with the engine in it: two would each bring their own standard library.
 
 **What it took outside our code**: fourteen patches to baseview (`plugin/patches/baseview/`, each with its reason: a host's resize, the
-keyboard's modifiers, closing without a crash when the driver goes with the file on Ubuntu 22.04, GLX where there is no EGL, a panic that closes the window and not the host, …) and a tenth to clap-wrapper.
+keyboard's modifiers, closing without a crash when the driver goes with the file on Ubuntu 22.04, GLX where there is no EGL, a panic that closes the window and not the host, …) and two more to clap-wrapper (eleven there).
 
 **What changes for a player.** Inter instead of DejaVu Sans, 1024 × 700 instead of 900 × 624, rows with more room, their name, slider and value on
 one line; everything by keyboard; names and values for screen readers through AccessKit (read back over Linux' accessibility bus).
@@ -5582,7 +5582,8 @@ on a hidden window it never destroyed, and that window's messages went to a file
 diagnostics are numbers of 24 bits, told as steps; they are hidden now, no steps, and no longer told to the host, which took them for the parameter
 touched last. A click left the keyboard with the plugin, so the host's Space did nothing; the hook that takes keys from a host took a menu's too. A value moved shortly after another could show the one before
 (the host's echo, taken for the news). And the mutes no longer wrapped. A tester's wishes: Up and Down choose in a closed menu, and the portable archive's plugin finds the instruments beside it.
-On a Mac without a graphics card (CI's) the window now draws in software.
+On a Mac without a graphics card (CI's) the window now draws in software, so CI opened one there for the first time, and found an AudioUnit's view that stayed empty
+while the host still kept the one before.
 
 **Checked**: `ui_tests` (281; about 120 tests of the old layout's pixels went with it), the crate's 140 without a display, the session checks with windows opened, resized
 and closed in every format on Linux, also on Ubuntu 22.04; the Windows program's tests in CI. By hand on Windows 11 (REAPER, over Remote Desktop), and with NVDA by the reporter of issue 17. Not checked: a screen reader on macOS, the window by hand on a Mac, and Windows again after what follows.

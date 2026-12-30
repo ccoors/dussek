@@ -19,6 +19,7 @@ struct MacWindow {
     /// what a plugin's view goes into (NSView)
     void* handle() const;
     void put(void* view);
+    void take(void* view); // as a host does when it closes
     /// the plugin's view, "none" without one
     std::string place() const;
     /// the program's events, the timers and the drawing, for a while

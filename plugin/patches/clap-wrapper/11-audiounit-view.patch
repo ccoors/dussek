@@ -1,0 +1,21 @@
+AudioUnit: a new view gets the window while the host still keeps an earlier one.
+
+create() was refused then (the window was there already), and the new view stayed empty.
+
+--- a/src/wrapasauv2.cpp	2026-12-30 16:45:11.395098664 +0100
++++ b/src/wrapasauv2.cpp	2026-12-30 16:45:11.412413387 +0100
+@@ -1203,6 +1203,14 @@
+         _uiconn._window = nullptr;
+         _uiconn._registerWindow = [this](auto *x, auto *y)
+         {
++          // the plugin has one editor: an earlier view the host still keeps (its window closed, not
++          // released) hands it over, else the new view stays empty
++          if (this->_uiIsOpened && this->_uiconn._canary)
++          {
++            *(this->_uiconn._canary) = 0;
++            _plugin->_ext._gui->destroy(_plugin->_plugin);
++            this->_uiIsOpened = false;
++          }
+           this->_uiconn._window = x;
+           this->_uiconn._canary = y;
+         };
