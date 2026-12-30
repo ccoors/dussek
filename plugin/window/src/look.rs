@@ -9,6 +9,11 @@ pub const TEXT: Color32 = Color32::from_rgb(216, 218, 221);
 pub const DIM: Color32 = Color32::from_rgb(154, 160, 166);
 pub const ACCENT: Color32 = Color32::from_rgb(91, 154, 194);
 pub const ACCENT_TEXT: Color32 = Color32::from_rgb(156, 204, 228);
+// the drawings' instruments
+pub const WOOD: Color32 = Color32::from_rgb(58, 53, 48);
+pub const EDGE: Color32 = Color32::from_rgb(107, 96, 85);
+pub const KEYS: Color32 = Color32::from_rgb(85, 85, 85);
+pub const MARKER: Color32 = Color32::from_rgb(90, 94, 99);
 
 pub const ROW: f32 = 30.0;
 pub const NAME: f32 = 130.0; // at least, where there is room
@@ -30,6 +35,7 @@ pub fn value(ctx: &egui::Context) -> f32 {
 
 pub fn apply(ctx: &egui::Context) {
     ctx.set_theme(egui::Theme::Dark);
+    ctx.add_plugin(crate::widgets::Held::default());
     // the arrows and the ⋯ are in the second font alone
     let mut fonts = egui::FontDefinitions::default();
     let second = fonts.families[&FontFamily::Monospace].clone();

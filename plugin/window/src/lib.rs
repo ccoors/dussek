@@ -7,6 +7,10 @@ mod curve;
 mod data;
 mod felt;
 mod look;
+mod mics;
+#[cfg(test)]
+mod mics_tests;
+mod pad;
 mod page;
 mod points;
 #[cfg(test)]
@@ -19,7 +23,7 @@ pub use dussek::ffi::*;
 use baseview::dpi::{LogicalSize, PhysicalSize};
 use baseview::host::{Host, HostCallbacks};
 use egui_baseview::{EguiWindow, EguiWindowSettings, Frame, RepaintNotifier};
-use data::{Edit, Item, Note, PeEdit, PeItem, PeScene, PeWindowSetup, Scene, text};
+use data::{Edit, Item, Note, PeEdit, PeIds, PeItem, PeScene, PeWindowSetup, Scene, text};
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle};
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
@@ -32,6 +36,7 @@ use std::time::Instant;
 
 #[derive(Default)]
 pub struct Shared {
+    ids: PeIds,
     items: Mutex<Vec<Item>>,
     scene: Mutex<Arc<Scene>>,
     edits: Mutex<VecDeque<Edit>>,
@@ -53,11 +58,16 @@ fn put(items: &mut [Item], e: &Edit) {
     }
 }
 
-fn state(scene: &mut Scene, e: &Edit) {
-    let Edit::State(t) = e else { return };
-    match t.split_once('=') {
-        Some(("velocity_curve", v)) => scene.curve = v.into(),
-        Some(("felt", v)) => scene.felt = v.into(),
+fn state(scene: &mut Scene, ids: &PeIds, e: &Edit) {
+    match e {
+        Edit::Value(id, v) if *id == ids.morph_x => scene.morph_at[0] = *v,
+        Edit::Value(id, v) if *id == ids.morph_y => scene.morph_at[1] = *v,
+        Edit::Value(id, v) => _ = scene.mics.put(ids, *id, *v),
+        Edit::State(t) => match t.split_once('=') {
+            Some(("velocity_curve", v)) => scene.curve = v.into(),
+            Some(("felt", v)) => scene.felt = v.into(),
+            _ => {}
+        },
         _ => {}
     }
 }
@@ -67,7 +77,7 @@ impl Shared {
     pub fn set(&self, mut new: Scene) -> bool {
         let mut scene = lock(&self.scene);
         for e in lock(&self.edits).iter() {
-            state(&mut new, e);
+            state(&mut new, &self.ids, e);
         }
         let changed = **scene != new;
         *scene = Arc::new(new);
@@ -78,7 +88,7 @@ impl Shared {
     pub fn edit(&self, e: Edit) {
         let mut items = lock(&self.items);
         put(&mut items, &e);
-        state(Arc::make_mut(&mut lock(&self.scene)), &e);
+        state(Arc::make_mut(&mut lock(&self.scene)), &self.ids, &e);
         lock(&self.edits).push_back(e);
     }
 
@@ -204,7 +214,7 @@ fn safely<T>(otherwise: T, f: impl FnOnce() -> T) -> T {
 pub unsafe extern "C" fn pe_window_open(s: *const PeWindowSetup) -> *mut PeWindow {
     safely(std::ptr::null_mut(), || {
         let s = unsafe { &*s };
-        let shared = Arc::new(Shared::default());
+        let shared = Arc::new(Shared { ids: s.ids, ..Default::default() });
         let repaint = RepaintNotifier::new();
         let mut settings = EguiWindowSettings::new()
             .with_title(text(s.title))

@@ -24,7 +24,9 @@ fn menu(id: u32, name: &str, choices: &[(&str, Option<&str>, i32)]) -> Item {
     Item { id, kind: Kind::Menu, name: name.into(), text: Some("now".into()), choices, ..Default::default() }
 }
 
-const IDS: PeIds = PeIds { instrument: 500, menu: 501, panic: 502, tab_mics: 4, curve: 510, felt: 511, felt_original: 512, ..EMPTY };
+const IDS: PeIds = PeIds { instrument: 500, menu: 501, panic: 502, tab_mics: 4, curve: 510, felt: 511, felt_original: 512,
+    mic_position: 20, mic_distance: 21, mic_spacing: 22, mic_lx: 23, mic_wall: 29, mic_l_pattern: 30, mic_first: 20, mic_last: 35,
+    morph_x: 40, morph_y: 41, morph_pad: 513, morph_add: 514, ..EMPTY };
 const EMPTY: PeIds = unsafe { std::mem::zeroed() };
 
 struct Bench {
@@ -34,7 +36,7 @@ struct Bench {
 
 impl Bench {
     fn sized(items: Vec<Item>, scene: Scene, w: f32, h: f32) -> Self {
-        let out = Arc::new(Shared::default());
+        let out = Arc::new(Shared { ids: IDS, ..Default::default() });
         out.show(items);
         let shared = out.clone();
         *crate::lock(&out.scene) = Arc::new(scene);
@@ -694,4 +696,245 @@ fn a_click_beside_a_point_s_middle_does_not_move_it() {
     let out = 1.0 + (g.bottom() - to.y) / g.height() * 126.0;
     let s = states(&b);
     assert!(s.len() == 1 && s[0].ends_with(&format!(":{out:.0},127:127")), "{s:?} {out}");
+}
+
+fn mics(pair: crate::mics::Pair) -> Bench {
+    let mut b = Bench::sized(vec![], Scene { mics: pair, lid: 1.0, tab: 4, ..Default::default() }, 1000.0, 600.0);
+    b.h.step();
+    b
+}
+
+const PLAYER: crate::mics::Pair = crate::mics::Pair { position: 1, distance: 0.0, spacing_cm: 50.0, setup: unsafe { std::mem::zeroed() } };
+
+fn dragged(b: &mut Bench, from: Pos2, by: egui::Vec2, keys: Modifiers) -> Vec<Edit> {
+    b.button(from, true, keys);
+    b.h.hover_at(from + by / 2.0);
+    b.h.step();
+    b.button(from + by, false, keys);
+    b.edits()
+}
+
+fn last(e: &[Edit], id: u32) -> Option<f32> {
+    e.iter().rev().find_map(|e| if let Edit::Value(i, v) = e { (*i == id).then_some(*v) } else { None })
+}
+
+/// each of `ids` opened and closed once, its values between; no other touched
+fn each_once(e: &[Edit], ids: std::ops::RangeInclusive<u32>) {
+    for id in ids.clone() {
+        let at = |x: Edit| e.iter().enumerate().filter(|(_, e)| **e == x).map(|(k, _)| k).collect::<Vec<_>>();
+        let (begin, end) = (at(Edit::Begin(id)), at(Edit::End(id)));
+        assert!(begin.len() == 1 && end.len() == 1, "{id}: {e:?}");
+        assert!(e.iter().enumerate().all(|(k, e)| !matches!(e, Edit::Value(i, _) if *i == id) || begin[0] < k && k < end[0]));
+    }
+    assert!(e.iter().all(|e| matches!(e, Edit::Begin(i) | Edit::Value(i, _) | Edit::End(i) if ids.contains(i))), "{e:?}");
+}
+
+#[test]
+fn a_drag_opens_and_closes_every_mic_parameter_once() {
+    let mut b = mics(PLAYER);
+    let m = b.h.state().mics.dots[0][1];
+    let e = dragged(&mut b, m, vec2(8.0, 12.0), Modifiers::NONE); // the pair: distance and spacing
+    each_once(&e, 21..=22);
+    assert!(last(&e, 21).unwrap() > 1.25 && last(&e, 22).unwrap() > 50.0, "{e:?}");
+    // Alt: this one alone, from where the preset had both
+    let mut b = mics(PLAYER);
+    let (m, other) = (b.h.state().mics.dots[0][1], b.h.state().mics.dots[0][0]);
+    let e = dragged(&mut b, m, vec2(8.0, 12.0), Modifiers::ALT);
+    each_once(&e, 20..=35);
+    assert_eq!(last(&e, 20), Some(5.0));
+    assert!((last(&e, 23).unwrap() + 0.25).abs() < 1e-3 && last(&e, 26).unwrap() > 0.26, "{e:?}");
+    b.h.step();
+    let now = b.h.state().mics.dots[0];
+    assert!(now[0].distance(now[1]) > other.distance(m) + 4.0);
+    // at Custom a plain drag does the same, and starts from no preset
+    let e = dragged(&mut b, now[0], vec2(-6.0, 0.0), Modifiers::NONE);
+    each_once(&e, 20..=35);
+    assert!(last(&e, 20).is_none() && last(&e, 26).is_none() && last(&e, 23).unwrap() < -0.25, "{e:?}");
+}
+
+#[test]
+fn a_click_on_a_microphone_changes_nothing() {
+    let mut b = mics(PLAYER);
+    let m = b.h.state().mics.dots[0][1] + vec2(3.0, 2.0);
+    let e = dragged(&mut b, m, egui::Vec2::ZERO, Modifiers::NONE);
+    assert!(values(&e).is_empty(), "{e:?}");
+    // away and back is where it was
+    b.button(m, true, Modifiers::NONE);
+    for p in [m + vec2(20.0, 9.0), m] {
+        b.h.hover_at(p);
+        b.h.step();
+    }
+    b.button(m, false, Modifiers::NONE);
+    let e = b.edits();
+    assert!((last(&e, 21).unwrap() - 1.25).abs() < 1e-3 && (last(&e, 22).unwrap() - 50.0).abs() < 0.1, "{e:?}");
+}
+
+#[test]
+fn an_arrow_turns_its_microphone() {
+    let mut b = mics(PLAYER);
+    let m = b.h.state().mics.dots[0][1];
+    dragged(&mut b, m, vec2(2.0, 2.0), Modifiers::ALT);
+    b.out.edit(Edit::Value(33, 50.0)); // the right one: a cardioid
+    b.edits();
+    b.h.step();
+    let (m, tip) = (b.h.state().mics.dots[0][1], b.h.state().mics.tips[0][1].unwrap());
+    let e = dragged(&mut b, tip, m + vec2(60.0, 0.0) - tip, Modifiers::NONE);
+    each_once(&e, 20..=35);
+    assert!((last(&e, 34).unwrap() - 90.0).abs() < 1.0 && last(&e, 35).is_none(), "{e:?}");
+}
+
+#[test]
+fn a_marker_s_click_moves_there_at_its_own_distance() {
+    let mut b = mics(crate::mics::Pair { distance: 2.0, ..PLAYER });
+    let at = b.h.state().mics.markers[2].unwrap();
+    b.button(at, true, Modifiers::NONE);
+    b.button(at, false, Modifiers::NONE);
+    let e = b.edits();
+    assert_eq!(e, [Edit::Begin(20), Edit::Value(20, 2.0), Edit::End(20), Edit::Begin(21), Edit::Value(21, 0.0), Edit::End(21)]);
+}
+
+/// what the plugin sent before it saw the edit does not take the microphone back
+#[test]
+fn an_older_scene_does_not_undo_a_drag() {
+    let mut b = mics(PLAYER);
+    b.out.edit(Edit::Value(21, 3.0));
+    b.out.set(Scene { mics: PLAYER, lid: 1.0, tab: 4, ..Default::default() });
+    assert_eq!(crate::lock(&b.out.scene).mics.distance, 3.0);
+    b.edits();
+    b.out.set(Scene { mics: PLAYER, lid: 1.0, tab: 4, ..Default::default() });
+    assert_eq!(crate::lock(&b.out.scene).mics.distance, 0.0);
+    b.h.step();
+}
+
+#[test]
+fn microphones_that_go_close_their_edits() {
+    let mut b = Bench::sized(vec![], Scene { mics: PLAYER, lid: 1.0, tab: 4, ..Default::default() }, 600.0, 700.0); // one column
+    b.h.step();
+    let m = b.h.state().mics.dots[0][1];
+    b.button(m, true, Modifiers::NONE);
+    b.out.set(Scene { mics: PLAYER, lid: 1.0, tab: 3, ..Default::default() });
+    b.h.step();
+    each_once(&b.edits(), 21..=22);
+}
+
+fn pad(names: usize, at: [f32; 2]) -> Bench {
+    let morph = ["Grand A", "Upright B", "Harp A"][..names].iter().map(|n| (n.to_string(), 1.0 / names as f32)).collect();
+    let item = Item { learn: vec![Choice { text: "Morph X: Learn".into(), code: 9, ..Default::default() }], ..drawing(513, "Morph") };
+    let mut b = Bench::sized(vec![item], Scene { morph, morph_at: at, ..Default::default() }, 700.0, 600.0);
+    b.h.step();
+    b
+}
+
+#[test]
+fn the_pad_s_point_follows_and_stays_in_the_shape() {
+    let mut b = pad(3, [0.0, 0.0]);
+    let r = b.h.state().pad.rect;
+    b.button(r.center(), true, Modifiers::NONE);
+    b.h.hover_at(r.center() + vec2(0.0, -400.0));
+    b.h.step();
+    b.button(r.center() + vec2(0.0, -400.0), false, Modifiers::NONE);
+    let e = b.edits();
+    each_once(&e, 40..=41);
+    assert!(last(&e, 40).unwrap().abs() < 1e-3 && (last(&e, 41).unwrap() - 1.0).abs() < 1e-3, "the first one's corner: {e:?}");
+    // the model takes x and y as a pair, y last
+    let v: Vec<u32> = e.iter().filter_map(|e| if let Edit::Value(i, _) = e { Some(*i) } else { None }).collect();
+    assert!(!v.is_empty() && v.chunks(2).all(|p| p == [40, 41]), "{v:?}");
+    b.h.step();
+    assert_eq!(crate::lock(&b.out.scene).morph_at, [last(&e, 40).unwrap(), last(&e, 41).unwrap()]);
+}
+
+#[test]
+fn a_pad_with_one_instrument_moves_nothing() {
+    let mut b = pad(1, [0.0, 0.0]);
+    let r = b.h.state().pad.rect;
+    b.h.get_by_label("Add an instrument to morph");
+    b.button(r.center(), true, Modifiers::NONE);
+    b.button(r.center(), false, Modifiers::NONE);
+    assert!(b.edits().is_empty());
+}
+
+#[test]
+fn the_pad_learns_and_answers_to_the_keyboard() {
+    let mut b = pad(2, [0.0, 0.0]);
+    let r = b.h.state().pad.rect;
+    b.h.get_by_label("Morph").click_secondary();
+    b.h.run_steps(3);
+    assert!(b.edits().is_empty());
+    b.h.get_by_label("Morph X: Learn").click();
+    b.h.run_steps(3);
+    assert_eq!(b.edits(), [Edit::Learn(513, 9)]);
+    b.h.get_by_label("Morph").focus();
+    b.h.step();
+    b.h.key_press(Key::ArrowUp);
+    b.h.step();
+    let e = b.edits();
+    each_once(&e, 40..=41);
+    assert!((last(&e, 41).unwrap() - 0.05).abs() < 1e-6, "{e:?}");
+    assert!(b.h.get_by_label("Morph").accesskit_node().value().unwrap().contains("Grand A 50 %"));
+    assert!(r.width() > 100.0);
+}
+
+/// the click that gives the window the keyboard: egui forgets the keys held at the change, the hand does not
+#[test]
+fn alt_and_shift_survive_the_click_into_the_window() {
+    let mut b = mics(PLAYER);
+    let m = b.h.state().mics.dots[0][1];
+    let press = Event::PointerButton { pos: m, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::ALT };
+    let focus = [Event::WindowFocused(false), Event::WindowFocused(true)];
+    b.h.input_mut().events.extend([Event::PointerMoved(m), Event::ModifiersChanged(Modifiers::ALT), press].into_iter().chain(focus));
+    b.h.step();
+    assert!(b.edits().contains(&Edit::Value(20, 5.0)));
+    assert!(b.h.ctx.input(|i| i.modifiers.alt), "and in the frames after");
+    // let go elsewhere: known with the next change
+    b.h.input_mut().events.extend([Event::WindowFocused(false), Event::WindowFocused(true), Event::ModifiersChanged(Modifiers::NONE)]);
+    b.h.step();
+    assert!(!b.h.ctx.input(|i| i.modifiers.any()));
+}
+
+#[test]
+fn a_microphone_stays_where_the_engine_lets_it() {
+    let mut b = mics(PLAYER);
+    let m = b.h.state().mics.dots[1][1];
+    let e = dragged(&mut b, m, vec2(0.0, 600.0), Modifiers::ALT); // from the front, far below the floor
+    let g = crate::mics::geometry(0, &Default::default(), 1.0, &PLAYER).unwrap();
+    let z = last(&e, 28).unwrap() as f64;
+    assert!(z >= g.floor_z && z < g.mics[1][2], "{z} {}", g.floor_z);
+}
+
+#[test]
+fn a_preset_hands_over_its_sound() {
+    let mut was = PLAYER;
+    (was.setup.pattern, was.setup.yaw) = ([0.5; 2], [70.0; 2]);
+    let mut b = mics(was.clone());
+    let g = crate::mics::geometry(0, &Default::default(), 1.0, &was).unwrap();
+    let m = b.h.state().mics.dots[0][1];
+    let e = dragged(&mut b, m, vec2(8.0, 0.0), Modifiers::ALT);
+    let near = |id, v: f64| assert!((last(&e, id).unwrap() as f64 - v).abs() < 1e-3, "{id} {v}: {e:?}");
+    for i in 0..2 {
+        let at = 30 + 3 * i as u32;
+        near(at, 0.0); // omni
+        near(at + 1, g.yaw[i]);
+        near(at + 2, g.pitch[i]);
+    }
+}
+
+#[test]
+fn from_the_front_an_arrow_tilts() {
+    let mut own = crate::mics::Pair { position: 5, ..PLAYER };
+    own.setup = Default::default();
+    (own.setup.pattern, own.setup.yaw, own.setup.pitch) = ([0.5; 2], [0.0; 2], [0.0; 2]);
+    let mut b = mics(own);
+    let (m, tip) = (b.h.state().mics.dots[1][1], b.h.state().mics.tips[1][1].unwrap());
+    let e = dragged(&mut b, tip, m + vec2(30.0, -30.0) - tip, Modifiers::NONE);
+    assert!((last(&e, 35).unwrap() - 45.0).abs() < 1.0 && last(&e, 34).is_none(), "{e:?}");
+}
+
+#[test]
+fn a_pad_that_goes_closes_its_edits() {
+    let mut b = pad(3, [0.0, 0.0]);
+    let r = b.h.state().pad.rect;
+    b.button(r.center() + vec2(9.0, 9.0), true, Modifiers::NONE);
+    b.out.show(vec![]);
+    b.h.step();
+    each_once(&b.edits(), 40..=41);
 }

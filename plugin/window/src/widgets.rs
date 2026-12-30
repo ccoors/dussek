@@ -68,6 +68,31 @@ pub fn button(i: &egui::InputState, down: bool) -> Option<egui::Pos2> {
     })
 }
 
+/// The keys held through a change of the window's focus: egui forgets them there, and egui-baseview tells of a change
+/// alone. A click into a window that had no keyboard (a host's) is such a change, in the frame of the click.
+#[derive(Default)]
+pub struct Held(egui::Modifiers);
+
+impl egui::Plugin for Held {
+    fn debug_name(&self) -> &'static str {
+        "held keys"
+    }
+    fn input_hook(&mut self, _: &egui::Context, input: &mut egui::RawInput) {
+        let mut events = Vec::with_capacity(input.events.len());
+        for e in input.events.drain(..) {
+            let lost = matches!(e, egui::Event::WindowFocused(false));
+            if let egui::Event::ModifiersChanged(m) = e {
+                self.0 = m;
+            }
+            events.push(e);
+            if lost && self.0.any() {
+                events.push(egui::Event::ModifiersChanged(self.0));
+            }
+        }
+        input.events = events;
+    }
+}
+
 impl Page {
     /// the hand on its fader, before anything is drawn: the fader may be gone from the page by now
     pub fn follow(&mut self, ui: &Ui, out: &Shared) {
@@ -136,7 +161,7 @@ impl Page {
     }
 
     /// what a control's right-click offers
-    fn learn(&self, s: &Response, i: &Item, out: &Shared) {
+    pub fn learn(&self, s: &Response, i: &Item, out: &Shared) {
         if i.learn.is_empty() {
             return;
         }

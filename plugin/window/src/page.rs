@@ -4,6 +4,8 @@
 use crate::curve::Touch;
 use crate::data::{Edit, Format, Item, Kind, Note, PeIds, Place, Scene};
 use crate::felt::FeltTab;
+use crate::mics::Mics;
+use crate::pad::Pad;
 use crate::widgets::{Hold, Typing, elsewhere};
 use crate::{Shared, look};
 use egui::{Align, Key, Label, Layout, Margin, Panel, Rect, RichText, Ui, vec2};
@@ -26,6 +28,8 @@ pub struct Page {
     pub rects: HashMap<u32, Rect>,
     pub touch: Touch,
     pub felt: FeltTab,
+    pub mics: Mics,
+    pub pad: Pad,
 }
 
 fn bar(name: &str, fill: egui::Color32, y: i8) -> Panel {
@@ -53,6 +57,8 @@ impl Page {
             rects: HashMap::new(),
             touch: Touch::default(),
             felt: FeltTab::default(),
+            mics: Mics::default(),
+            pad: Pad::default(),
         }
     }
 
@@ -81,6 +87,8 @@ impl Page {
         if !shown(self.ids.felt) {
             self.felt.gone();
         }
+        self.mics.done(out);
+        self.pad.done(&self.ids, out);
         self.message(ui);
     }
 
@@ -96,7 +104,7 @@ impl Page {
             let w = ((ui.available_width() - 3.0 * look::PAD as f32) * look::SHARE).floor() + 2.0 * look::PAD as f32;
             let frame = egui::Frame::new().fill(look::BACK).inner_margin(Margin { left: look::PAD, right: look::PAD, top: 14, bottom: 8 });
             Panel::left("drawing").exact_size(w).resizable(false).show_separator_line(false).frame(frame).show(ui, |ui| {
-                egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| self.side(ui, items, out));
+                egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| self.side(ui, items, scene, true, out));
             });
         }
         bar("tabs", look::BACK, 8).show(ui, |ui| self.tabs(ui, scene, out));
@@ -120,7 +128,7 @@ impl Page {
 
     fn tab(&mut self, ui: &mut Ui, items: &[Item], scene: &Scene, wide: bool, out: &Shared) {
         if !wide && scene.tab == self.ids.tab_mics {
-            self.side(ui, items, out);
+            self.side(ui, items, scene, false, out);
             ui.add_space(10.0);
         }
         let rows: Vec<&Item> = items.iter().filter(|i| i.place == Place::Tab).collect();
@@ -131,6 +139,9 @@ impl Page {
                 self.touch.show(ui, i, scene, out);
             } else if i.id == self.ids.felt {
                 self.felt.show(ui, i, &self.ids, scene, out);
+            } else if i.id == self.ids.morph_pad {
+                let s = self.pad.show(ui, i, &self.ids, scene, out);
+                self.learn(&s, i, out);
             }
         }
     }
@@ -204,7 +215,8 @@ impl Page {
     }
 
     /// the drawing and its rows
-    fn side(&mut self, ui: &mut Ui, items: &[Item], out: &Shared) {
+    fn side(&mut self, ui: &mut Ui, items: &[Item], scene: &Scene, two: bool, out: &Shared) {
+        self.mics.show(ui, two, &self.ids, scene, out);
         let mine = || items.iter().filter(|i| i.place == Place::Drawing);
         self.measure(ui, mine());
         for i in mine() {

@@ -1,6 +1,7 @@
 //! What passes between the two sides: `plugin/src/ui/WindowItems.h` and `Window.h` as they are in C, and the window's own
 //! copies of them.
 
+use crate::mics::Pair;
 use dussek::ffi::{PeBellPose, PeFeltKeys, PeMicSetup};
 use std::ffi::{CStr, c_char};
 
@@ -238,11 +239,8 @@ pub struct Scene {
     pub floor_db: f32,
     pub zoom: i32,
     pub body: u32,
-    pub mic_position: u32,
-    pub mic_distance: f32,
-    pub mic_spacing_cm: f32,
+    pub mics: Pair,
     pub lid: f32,
-    pub mic_setup: PeMicSetup,
     pub bell: PeBellPose,
     pub mute: u32,
     pub curve: String,
@@ -389,11 +387,8 @@ pub unsafe fn scene(s: &PeScene) -> Scene {
         floor_db: s.floor_db,
         zoom: s.zoom,
         body: s.body,
-        mic_position: s.mic_position,
-        mic_distance: s.mic_distance,
-        mic_spacing_cm: s.mic_spacing_cm,
+        mics: Pair { position: s.mic_position, distance: s.mic_distance, spacing_cm: s.mic_spacing_cm, setup: s.mic_setup },
         lid: s.lid,
-        mic_setup: s.mic_setup,
         bell: s.bell,
         mute: s.mute,
         curve: text(s.curve),
