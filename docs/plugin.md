@@ -2,7 +2,7 @@
 
 A C++ plugin around the engine's C interface, as LV2, CLAP, VST3 and a JACK standalone, on
 macOS also an AudioUnit (AUv2, for Logic Pro and GarageBand). The formats and the standalone are our own, the VST3 and the
-AudioUnit made from the CLAP; the window is drawn with the drawing library of DPF. LV2 and the standalone are the main
+AudioUnit made from the CLAP; the window is drawn by egui. LV2 and the standalone are the main
 targets; all four are tested on Linux, Windows and macOS, the AudioUnit on macOS too. The macOS build is
 universal (Apple silicon and Intel): CI runs its UI tests on both chips (Intel under Rosetta) and
 the AudioUnits through Apple's `auval`. The brass are
@@ -30,8 +30,7 @@ quicker: `cmake -S plugin -B plugin/build -DCMAKE_OSX_ARCHITECTURES=arm64`.
 
 Two CMake options serve a device without a screen, such as a Raspberry Pi:
 
-- `-DPE_UI=OFF` builds both plugins without their window. The build then needs neither OpenGL nor
-  X11; a host shows its own controls.
+- `-DPE_UI=OFF` builds both plugins without their window. A host shows its own controls.
 - `-DPE_RUST_TARGET=<triple>` (Linux and Windows) builds the engine for another target, for example
   `aarch64-unknown-linux-gnu`. It needs that Rust target (`rustup target add`), and for the C++ side a
   cross compiler, which CMake is told about as usual (`CMAKE_TOOLCHAIN_FILE`). The LV2 build runs a
@@ -131,7 +130,8 @@ is the platform's own: on Linux `$XDG_DATA_HOME/dussek`, else `~/.local/share/du
 
 ## The window
 
-The UI is NanoVG and scalable: the host's HiDPI factor × a zoom of 100–400 %.
+The window opens at 1024 × 700 points and is scalable: the host's or the display's HiDPI factor × a zoom of 100–400 %.
+On Linux it needs OpenGL.
 
 - **The header**:
   - the instrument menu: a menu of groups (grand pianos, upright pianos, rolled pianos,
@@ -139,8 +139,8 @@ The UI is NanoVG and scalable: the host's HiDPI factor × a zoom of 100–400 %.
     names), each opening its instruments beside it, by name. A list longer than the window is cut
     to it and scrolls (the wheel, or its bar at the right edge), opened at the chosen instrument;
     every list does the same (Mallet, the MIDI learn menus, …);
-  - the stops, the motor, the sustain latch and Volume. They go on two rows where one leaves
-    Volume too little room, or the toggles less than their labels;
+  - the stops, the motor, the sustain latch and Volume. They go on further rows where one is
+    too short;
   - **Panic**;
   - the **⋯** menu.
 - **The microphone drawing**, from above and from the front:
@@ -154,8 +154,8 @@ The UI is NanoVG and scalable: the host's HiDPI factor × a zoom of 100–400 %.
   partners), and a saved choice comes back with an instrument it applies to. Only the controls
   that act on the instrument, at its microphone position and with its preparation, are shown
   (`engine/tests/no_effect.rs`).
-- **Layout**: wide windows put the drawing beside the panel and flow the panel into up to three
-  columns. Narrow ones show one column, with the drawing in the Mics tab.
+- **Layout**: from 760 points of width on the drawing stands beside the tabs, whose rows go into two columns where there
+  is room. Narrower windows show the drawing in the Mics tab.
 - **The bottom**: three toggles. **Keyboard** opens the player strip (keys to play with the mouse,
   the pedals); **Analysis** and **Visualization** open their panel above it, one at a time, with or
   without the strip:
@@ -183,8 +183,7 @@ The UI is NanoVG and scalable: the host's HiDPI factor × a zoom of 100–400 %.
   measures a hammer piano's loudness again: Hammer hardness, Bass hardness, Mid hardness and the felt (about 1 s, 2 s the first
   time on an instrument), and another instrument or point while either is changed (about 2 s more,
   the quick build playing meanwhile). The Felt tab's "measuring…" and the Morph tab's "building…" say the same where the
-  change was made. With the keyboard open, a window under 487 px has no room for it beside
-  Visualization.
+  change was made. A narrow window has no room for it.
 
 Using the controls:
 
@@ -192,6 +191,8 @@ Using the controls:
 - Drag a slider (Shift: finer); double-click it for the default; click the value to type it.
 - Right-click a control to tie it to a MIDI CC (MIDI learn, below).
 - Resting the pointer on a control shows what it does.
+- By keyboard: Tab goes through the controls, the arrow keys move a slider (Shift: finer), Enter opens or presses. A screen reader
+  finds every control under its name with its value (tried with Linux' accessibility bus; the Windows and macOS sides are built, not tried).
 
 The header's buttons:
 
@@ -222,7 +223,7 @@ is kept for the next window (`window.txt` in the config folder, beside the MIDI 
 also saves its window size and position, centered on screen on first launch). The standalone saves
 its last session (`session.txt` in the config folder, `weidinger-session.txt` for Weidinger:
 instrument, parameters, sound states and UI state) and restores it on launch.
-`plugin/build/ui_tests` tests the UI's logic without a window. The
+`plugin/build/ui_tests` tests the UI's logic without a window, `plugin/window`'s tests the drawing without a display. The
 parameter table only grows from release to release ([compatibility.md](compatibility.md)).
 
 ## The header's controls

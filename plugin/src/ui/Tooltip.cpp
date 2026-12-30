@@ -6,34 +6,6 @@
 
 namespace pe {
 
-void TooltipTimer::hover(int row, uint64_t nowMs)
-{
-    if (row == fRow)
-        return;
-    fRow = row;
-    fSince = nowMs;
-    fDismissed = false;
-}
-
-void TooltipTimer::dismiss() { fDismissed = true; }
-
-int TooltipTimer::visible(uint64_t nowMs, bool busy) const
-{
-    return fRow >= 0 && !fDismissed && !busy && nowMs >= fSince + kTooltipDelayMs ? fRow : -1;
-}
-
-Rect tooltipRect(const Rect& row, float labelRight, float w, float h, float viewW, float viewH)
-{
-    constexpr float m = 4;
-    w = std::max(1.0f, std::min(w, viewW - 2 * m));
-    const float x = std::max(m, std::min(labelRight, viewW - w - m));
-    float y = row.y + row.h + m;
-    if (y + h > viewH - m)
-        y = row.y - h - m;
-    y = std::max(m, std::min(y, viewH - h - m));
-    return { x, std::max(m, y), w, h };
-}
-
 std::string tooltipTitle(uint32_t param, const InstrumentEntry& e)
 {
     return param == kHammerHardness ? displayName(param, e) : paramInfo(param).name;

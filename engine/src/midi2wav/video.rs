@@ -49,7 +49,7 @@ pub fn parse_size(s: &str) -> std::result::Result<(u32, u32), String> {
     Ok((w, h))
 }
 
-// the hammers, as the plugin's (plugin/src/ui/Viz.hpp)
+// the hammers, as the plugin's (plugin/window/src/viz.rs)
 /// the hammer's travel from rest to the string (m), the backcheck's height, the fall after a release (heights/s)
 const BLOW_M: f64 = 0.047;
 const CHECK: f64 = 0.45;

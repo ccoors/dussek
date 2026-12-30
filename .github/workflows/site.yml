@@ -33,9 +33,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             cmake ninja-build pkg-config \
-            libgl-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libdbus-1-dev \
             libasound2-dev libpulse-dev \
-            jackd2 xvfb xdotool imagemagick ffmpeg libgl1-mesa-dri
+            jackd2 xvfb xdotool x11-xserver-utils imagemagick ffmpeg libegl1 libgl1-mesa-dri
       - uses: dtolnay/rust-toolchain@stable
       - uses: taiki-e/install-action@v2
         with:

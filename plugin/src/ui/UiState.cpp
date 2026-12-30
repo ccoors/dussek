@@ -1,5 +1,5 @@
+#include "Tabs.hpp"
 #include "UiState.hpp"
-#include "Layout.hpp"
 #include "Params.hpp"
 #include <algorithm>
 #include "Numbers.hpp"
@@ -54,7 +54,7 @@ UiState parseUiState(const char* s)
     int diag = 0;
     if (const char* d = std::strstr(s, ";diag=")) {
         std::sscanf(d, ";diag=%d", &diag);
-        st.diag = diag >= 0 && diag <= 5 ? diag : 0; // StripInteraction.hpp: 4 and 5 a panel without the strip
+        st.diag = diag >= 0 && diag <= 5 ? diag : 0; // 4 and 5: a panel without the strip
     }
     int view = 0;
     if (const char* v = std::strstr(s, ";view=")) {
@@ -84,21 +84,6 @@ std::string formatUiState(const UiState& s)
     char head[96];
     std::snprintf(head, sizeof head, "tab=%u;zoom=%d;diag=%d;view=%d;", s.tab, s.zoom, s.diag, s.view); // integers only
     return std::string(head) + "lo=" + num(s.lo) + ";hi=" + num(s.hi) + ";floor=" + num(s.floorDb);
-}
-
-void minimumWindowSize(double hostScale, uint32_t& width, uint32_t& height)
-{
-    width = (uint32_t)(kMinWidth * hostScale);
-    height = (uint32_t)(kMinHeight * hostScale);
-}
-
-void minimumWindowSize(double hostScale, double scale, float diagLogical, uint32_t& width, uint32_t& height)
-{
-    minimumWindowSize(hostScale, width, height);
-    constexpr float kControlsViewport = 240.0f; // the drawing's rows and a few of the tab's (ui_tests)
-    const uint32_t diagHeight = (uint32_t)std::lround(diagLogical * scale);
-    const uint32_t controlsHeight = (uint32_t)std::lround(kControlsViewport * hostScale);
-    height = std::max(height, diagHeight + controlsHeight);
 }
 
 bool WindowResizeTracker::pending(uint64_t nowMs) const

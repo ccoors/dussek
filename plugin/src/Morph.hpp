@@ -3,14 +3,14 @@
 // (the "morph" state) and which instruments may join it.
 #pragma once
 #include "Catalog.hpp"
-#include "Layout.hpp"
-#include "MicMap.hpp"
 
 #include <cstdint>
 #include <string>
 #include <vector>
 
 namespace pe {
+
+struct Point2 { float x, y; };
 
 /// the most instruments in a morph (the main one and four partners)
 constexpr uint32_t kMorphMax = 5;
@@ -31,15 +31,6 @@ std::string formatPartners(const std::vector<std::string>& ids);
 /// the partners that may join `mainId`: known to the catalog, of the main instrument's (nonzero)
 /// morph family, not the main itself, at most kMorphMax - 1, in order
 std::vector<std::string> validPartners(const std::vector<std::string>& ids, const Catalog& catalog, const std::string& mainId);
-
-/// the pad's margin inside its square (the corners' labels)
-constexpr float kPadMargin = 30;
-/// a point in the pad's square ↔ the polygon's plane (the unit circle around its middle, y up)
-Point2 padToPlane(const Rect& pad, float x, float y);
-Point2 planeToPad(const Rect& pad, Point2 p);
-
-/// a corner's label on the pad: the name, cut to 13 characters and "…" beyond 14 (characters, not bytes)
-std::string morphCornerLabel(const std::string& name);
 
 /// the Instrument row's text: the instrument's name, and "+ n (morph)" with n partners playing
 std::string morphLabel(const std::string& name, uint32_t partnersPlaying);

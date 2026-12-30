@@ -5548,3 +5548,30 @@ the Windows program under Wine. Not checked: macOS, where nothing since step 286
 window on. clap-wrapper registers a timer that has ended once more when a window comes back, then frees its handler for the next one. The new handler
 mostly lands on the same address, so it was seen as one crash in some ten runs on a busy machine. The wrapper's mend 04 covers it; `vst3host` tells of a
 timer registered at 0 ms, and `check.py` fails on it. All session checks and the unit tests ran under AddressSanitizer after: no other memory error.
+
+<a id="step-289"></a>
+### 289. The window in egui; nothing of DPF is left
+
+The last stage of issue 16. NanoVG, pugl and the file dialog go (`plugin/third_party/dgl`, 96 files), and with them our pixel layout: the window
+is a Rust crate, `plugin/window`, drawn with egui on baseview, in the plugin's own process and file. Two reasons: DPF's future was not ours to
+trust, and NanoVG cannot tell a screen reader anything (issue 17).
+
+**How it is cut.** What the window shows is decided without a window, in `WindowModel`: the tabs, the rows with their texts, the menus, what an edit
+does. The crate draws a list of such items and answers with edits, over a small C interface whose structs both sides check. So the rules (what
+applies to an instrument, the limits, the labels) stayed where they were tested, and none is written twice. The drawings (the microphones, the velocity curve,
+the felt, the morph's pad, the strip, the two panels) are the crate's; the spectrogram's and the visualization's numbers were compared with the old code's
+before it went. A plugin holds one Rust library, with the engine in it: two would each bring their own standard library.
+
+**What it took outside our code**: nine patches to baseview (`plugin/patches/baseview/`, each with its reason: a host's resize, the
+keyboard's modifiers, closing without a crash when the driver goes with the file on Ubuntu 22.04, GLX where there is no EGL, …) and a tenth to clap-wrapper.
+
+**What changes for a player.** Inter instead of DejaVu Sans, 1024 × 700 instead of 900 × 624, rows with more room, their name, slider and value on
+one line; everything by keyboard; names and values for screen readers through AccessKit (read back over Linux' accessibility bus).
+A driver that cannot open the window leaves a plugin that plays.
+
+**Size.** The file grew to 48 MB with the new window. The linker now drops what nobody calls and `package.sh` the symbols: the standalone is
+18 MB. The build needs no OpenGL or X11 headers any more; both are loaded at run time.
+
+**Checked**: `ui_tests` (281; about 120 tests of the old layout's pixels went with it), the crate's 129 without a display, the session checks with windows opened, resized
+and closed in every format on Linux, also on Ubuntu 22.04; the Windows program's tests in CI. Not checked: a screen reader on Windows or macOS, and any window on a real Mac.
+What a project keeps still carries DPF's names (step 288), and the standalone's `NativeDriver.cpp`, begun as a file of DPF's, its author's notice.

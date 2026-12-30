@@ -72,7 +72,7 @@ The engine's tests use the committed instruments; a test without its data return
 - After `git stash` / `git stash pop`, `sleep 1; touch` the touched files before cargo: same-second
   mtimes skip the rebuild and an A/B check runs the wrong binary. Never stash while a cargo run
   is going in the background.
-- The UI's drawing has no unit tests. To look at it without a display:
+- The window's tests run without a display (`egui_kittest`). To look at it:
   `Xvfb :97 -screen 0 1600x1000x24 &`, run `plugin/build/bin/dussek` with `DISPLAY=:97` and
   `DUSSEK_AUTOCONNECT=0` (else it links itself to the speakers),
   drive it with `xdotool`, capture with `import -window root`. Under PipeWire the standalone
@@ -103,8 +103,9 @@ The engine's tests use the committed instruments; a test without its data return
   `just report [--snapshot <ref>] [--uprights]` draws the grands' (or the uprights') traits and
   bass attack against their recordings' envelope (`docs/building-instruments.md`, "Listening,
   snapshots and the report").
-- The UI layout is pure (`plugin/src/ui/Layout.cpp`: tabs, groups, compact rows); rows in the
-  content area carry `scrolls` and live in layout coordinates (window + scroll).
+- The plugins' window: C++ decides, Rust draws. `plugin/src/ui/WindowModel.*` gives the window's items (which tabs and rows, their texts,
+  what an edit does; `ui_tests` checks it without a window); `plugin/window` draws them with egui (`cargo test` in `just test-plugin`) and sends the
+  edits back (`src/ui/WindowItems.h`, the C interface); `plugin/src/host/Window.cpp` holds the two together.
 - Fitting an instrument: `python3 proto/build.py build <project>` (the chains: `projects/steps.toml`;
   `status <project>` says what is stale and why; `just fit`, `just status`); `just export
   [<project>]` exports again without refitting (`--only export,export_bars,export_brass`, every project by

@@ -4,8 +4,8 @@ license text (the licenses ask for their notice beside every copy of a binary).
 
     python3 packaging/notices.py <linux|macos|windows|all> <out.txt>
 
-From the sources themselves: all under plugin/third_party, the drawing library's parts (dgl, from DPF), RtAudio's and
-RtMidi's, clap-wrapper's and what it stands on; the engine's and the window's Rust crates from
+From the sources themselves: RtAudio's and
+RtMidi's (plugin/third_party), clap-wrapper's and what it stands on; the engine's and the window's Rust crates from
 `cargo metadata` (the normal dependencies for the platform's targets) and each crate's own license files
 in cargo's registry (packaging/notices/crates/ for those that ship none), the CLAP headers' and Rust's
 standard library's from packaging/notices/ (no file of their own in the tree), Windows' winpthreads from
@@ -23,7 +23,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TP = ROOT / "plugin" / "third_party"
-DPF = TP / "dgl"  # the part of DPF we build in
 HERE = ROOT / "packaging" / "notices"
 
 # the Rust targets each platform's binaries are built for (macOS: universal)
@@ -62,27 +61,12 @@ def leading_comment(path: Path) -> str:
     return "\n".join(lines).strip("\n")
 
 
-def stb_license(path: Path) -> str:
-    """stb's two licenses, at the end of its header."""
-    text = path.read_text(encoding="utf-8", errors="replace")
-    i = text.rfind("This software is available under 2 licenses")
-    if i < 0:
-        raise SystemExit(f"notices: no license at the end of {path}")
-    return text[i:].strip().removesuffix("*/").strip()
-
-
-def dpf_parts(platform: str) -> list[tuple[str, str]]:
-    """(title, text) of DPF and what it builds in."""
-    parts = [
-        ("DPF, the DISTRHO Plugin Framework (the windows, and what the standalones' own audio began as)", (DPF / "LICENSE").read_text()),
-        ("pugl, windows and events (from DPF: dgl/src/pugl-upstream)",
-         (DPF / "dgl/src/pugl-upstream/COPYING").read_text()),
-        ("NanoVG, drawing (from DPF: dgl/src/nanovg)", (DPF / "dgl/src/nanovg/LICENSE.txt").read_text()),
-        ("fontstash, text (from DPF: dgl/src/nanovg)", leading_comment(DPF / "dgl/src/nanovg/fontstash.h")),
-        ("stb_truetype and stb_image (from DPF: dgl/src/nanovg)", stb_license(DPF / "dgl/src/nanovg/stb_truetype.h")),
-        ("DejaVu Sans, the interface's font (from DPF: dgl/src/resources)",
-         (DPF / "dgl/src/resources/LICENSE-DejaVuSans.ttf.txt").read_text()),
+def parts_of() -> list[tuple[str, str]]:
+    """(title, text) of what is no Rust crate."""
+    return [
         ("Inter, the interface's font", (ROOT / "plugin/window/fonts/Inter-LICENSE.txt").read_text()),
+        ("The standalones' way to the system's audio, begun as RtAudioBridge.hpp of DPF, the DISTRHO Plugin Framework",
+         leading_comment(ROOT / "plugin/src/host/standalone/NativeDriver.cpp")),
         ("RtAudio (the standalones)", (TP / "rtaudio/LICENSE").read_text()),
         ("RtMidi (the standalones)", (TP / "rtmidi/LICENSE").read_text()),
         ("The LV2 headers (the LV2 plugins)", (HERE / "lv2.txt").read_text()),
@@ -94,10 +78,6 @@ def dpf_parts(platform: str) -> list[tuple[str, str]]:
     ]
     if platform in ("macos", "all"):
         parts.append(("Apple's AudioUnitSDK (the AudioUnits)", (TP / "AudioUnitSDK/LICENSE.txt").read_text()))
-    if platform in ("linux", "all"):
-        parts.append(("libSOFD, the file dialog on Linux (from DPF: distrho/extra/sofd)",
-                      leading_comment(DPF / "distrho/extra/sofd/libsofd.c")))
-    return parts
 
 
 def cargo_metadata(target: str) -> dict:
@@ -172,7 +152,7 @@ def notices(platform: str) -> str:
         "standalones include the following software, under the licenses below.",
         "",
     ]
-    parts = dpf_parts(platform)
+    parts = parts_of()
     if platform == "windows":
         parts.append(winpthreads())
     elif platform == "all":  # the site's copy, made on Linux: MSYS2's file is on Windows only

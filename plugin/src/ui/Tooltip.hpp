@@ -1,36 +1,11 @@
-// The tooltip's logic (pure; tested in ui_tests): when it shows, where it goes, what it says.
-// Panel.hpp draws it, PianoUI feeds the timer.
+// What the tooltips say (pure; tested in ui_tests).
 #pragma once
-#include "Layout.hpp"
+#include "Tabs.hpp"
 
 #include <cstdint>
 #include <string>
 
 namespace pe {
-constexpr uint64_t kTooltipDelayMs = 600;
-constexpr float kTooltipW = 280;
-
-/// The pointer rests on one row for kTooltipDelayMs: its tooltip shows. A press or a scroll
-/// hides it until the pointer reaches another row.
-class TooltipTimer {
-public:
-    /// the row under the pointer (-1: none) at `nowMs`; another row restarts the delay
-    void hover(int row, uint64_t nowMs);
-    /// a press or a scroll
-    void dismiss();
-    /// the row whose tooltip shows (-1: none); `busy`: a drag, a typed value or an open list
-    int visible(uint64_t nowMs, bool busy) const;
-
-private:
-    int fRow = -1;
-    uint64_t fSince = 0;
-    bool fDismissed = false;
-};
-
-/// where a w × h tooltip goes for a row shown at `row` (window-logical) whose label ends at
-/// `labelRight`: below the row from the label's end; above it where the view's bottom leaves no
-/// room; moved left (and narrowed) to stay inside 0 … viewW, 0 … viewH
-Rect tooltipRect(const Rect& row, float labelRight, float w, float h, float viewW, float viewH);
 /// the parameter's full name (the instrument's own for the hammer's hardness: "Mallet hardness" …)
 std::string tooltipTitle(uint32_t param, const InstrumentEntry& e);
 /// the gestures a kind of control takes (`learnable`: MIDI learn's right-click too)

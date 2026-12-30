@@ -21,7 +21,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-Xvfb "$display" -screen 0 2000x1400x24 >/dev/null 2>&1 &
+Xvfb "$display" -noreset -screen 0 2100x1500x24 >/dev/null 2>&1 &
 pids+=($!)
 # a JACK server for the standalone's audio: the one running (PipeWire's too), else a dummy one
 if ! jack_lsp >/dev/null 2>&1; then
@@ -30,22 +30,29 @@ if ! jack_lsp >/dev/null 2>&1; then
     for _ in $(seq 50); do jack_lsp >/dev/null 2>&1 && break; sleep 0.1; done
 fi
 sleep 1
+# a newer Xvfb puts a monitor of 1280 x 1024 on that screen and keeps the pointer inside it: one of the screen's size
+if DISPLAY=$display xrandr 2>/dev/null | grep -q '^screen connected'; then
+    DISPLAY=$display xrandr --newmode whole 100 2100 2101 2102 2103 1500 1501 1502 1503
+    DISPLAY=$display xrandr --addmode screen whole
+    DISPLAY=$display xrandr --output screen --mode whole
+fi
 
-# a point of the window's layout at 1x (measured at its default 900 x 624), clicked at the scale
+# a point of the window's layout at 1x (measured at its default 1024 x 700), clicked at the scale
 click() { xdotool mousemove --window "$win" "$(($1 * scale))" "$(($2 * scale))" click 1; sleep "${3:-0.4}"; }
 tab() { # the tab bar's labels' centers at 1x
-    case $1 in sound) click 478 67 ;; felt) click 597 67 ;; mics) click 631 67 ;; esac
+    case $1 in sound) click 519 67 ;; felt) click 653 67 ;; mics) click 686 67 ;; esac
 }
-key() { click "$(($1 * 31 / 2 + 7))" 616 0.12; } # white key n (0: A0), on the strip's lower half
+key() { click "$(($1 * 179 / 10 + 9))" 688 0.12; } # white key n (0: A0), on the strip's lower half
 
 start() { # <instrument folder> [dussek|weidinger]: that standalone with only it, settings of its own
     local inst=$1 prog=${2:-dussek}
     local bin=$repo/plugin/build/bin/$prog name
     name=$([ "$prog" = weidinger ] && echo Weidinger || echo Dussek)
     if [ -n "${app:-}" ]; then kill "$app" 2>/dev/null || true; wait "$app" 2>/dev/null || true; fi
-    rm -rf "$tmp/run" && mkdir -p "$tmp/run/cfg" "$tmp/run/data" "$tmp/run/sys" "$tmp/run/inst"
+    rm -rf "$tmp/run" && mkdir -p "$tmp/run/home" "$tmp/run/cfg" "$tmp/run/data" "$tmp/run/sys" "$tmp/run/inst"
     ln -s "$repo/instruments/$inst" "$tmp/run/inst/$inst"
-    DISPLAY=$display DPF_SCALE_FACTOR=$scale WAYLAND_DISPLAY='' \
+    echo "Xft.dpi: $((96 * scale))" > "$tmp/run/home/.Xresources"
+    DISPLAY=$display HOME=$tmp/run/home WAYLAND_DISPLAY='' \
         XDG_CONFIG_HOME=$tmp/run/cfg XDG_DATA_HOME=$tmp/run/data XDG_DATA_DIRS=$tmp/run/sys \
         DUSSEK_INSTRUMENTS=$tmp/run/inst PIPEWIRE_PROPS='{ node.autoconnect = false }' DUSSEK_AUTOCONNECT=0 \
         "$bin" >"$tmp/run/log" 2>&1 &
@@ -77,12 +84,12 @@ blue() {
 export DISPLAY=$display
 start grand_a
 tab sound; shot grand-sound
-tab felt; blue 472 90 56 14; shot grand-felt # the Stiffness chip, selected
+tab felt; blue 505 88 40 14; shot grand-felt # the Stiffness chip, selected
 tab mics; shot grand-mics
 tab sound
-click 310 27        # Sustain latch: the pedal held
-click 55 612 1      # Keyboard: the strip and its panels
-click 258 566 1     # Visualization
+click 310 23        # Sustain latch: the pedal held
+click 52 686 1      # Keyboard: the strip and its panels
+click 248 636 1     # Visualization
 for n in 9 16 20 23 25 27 30 34; do key "$n"; done # a chord over five octaves
 sleep 0.6
 shot grand-visualization
@@ -91,17 +98,17 @@ start vibraphone
 tab sound; shot vibraphone
 
 # Weidinger: the tabs and the microphone menu at 1x (its window has fewer tabs than Dussek's)
-wtab() { case $1 in sound) click 476 66 ;; player) click 521 66 ;; esac; }
+wtab() { case $1 in sound) click 519 67 ;; player) click 566 67 ;; esac; }
 mics() { # the Mic position menu's entry: player, close1
-    click 280 266 0.6
-    case $1 in player) click 200 322 ;; close1) click 200 382 ;; esac
-    xdotool mousemove --window "$win" "$((880 * scale))" "$((590 * scale))"; sleep 0.8 # no tooltip in the picture
+    click 280 287 0.6
+    case $1 in player) click 200 354 ;; close1) click 200 414 ;; esac
+    xdotool mousemove --window "$win" "$((900 * scale))" "$((560 * scale))"; sleep 0.8 # no tooltip in the picture
 }
 for inst in trumpet horn tenor_trombone bass_trombone tuba clarinet alto_sax; do
     start "$inst" weidinger
     wtab sound; mics player; shot "weidinger-$inst"
     # its card's picture: the two drawings (from above, from the front), the bell as held
-    $im "$out/weidinger-$inst.png" -crop "$((434 * scale))x$((196 * scale))+$((12 * scale))+$((54 * scale))" +repage "$out/weidinger-$inst-bell.png"
+    $im "$out/weidinger-$inst.png" -crop "$((454 * scale))x$((208 * scale))+$((12 * scale))+$((56 * scale))" +repage "$out/weidinger-$inst-bell.png"
 done
 start tenor_trombone weidinger
 wtab player; mics player; shot weidinger-player

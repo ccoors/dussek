@@ -2,10 +2,7 @@
 #include "About.hpp"
 #include "Catalog.hpp"
 #include "CurveSlot.hpp"
-#include "CurveEdit.hpp"
-#include "FeltEditor.hpp"
 #include "FeltFetch.hpp"
-#include "NoteHistory.hpp"
 #include "EngineHandoff.hpp"
 #include "EngineValues.hpp"
 #include "Autoconnect.hpp"
@@ -21,18 +18,13 @@
 #include "StandaloneAudio.hpp"
 #include "Format.hpp"
 #include "Instruments.hpp"
-#include "Layout.hpp"
 #include "MidiMap.hpp"
 #include "MidiRoute.hpp"
 #include "Morph.hpp"
+#include "Tabs.hpp"
 #include "TuningWatch.hpp"
-#include "MicMap.hpp"
 #include "SharedRegion.hpp"
-#include "Spectro.hpp"
-#include "Strip.hpp"
-#include "StripInteraction.hpp"
 #include "TelemetryClient.hpp"
-#include "Viz.hpp"
 #include "Tooltip.hpp"
 #include "UiState.hpp"
 #include "WorkerPriority.hpp"
@@ -199,6 +191,24 @@ static uint32_t profileByDir(const char* dir)
     return kProfileCount;
 }
 static UiContext ctxOf(uint32_t p, uint32_t mic, uint32_t prep) { return { &entryOf(p), mic, prep }; }
+static bool has(const std::vector<uint32_t>& v, uint32_t x) { return std::find(v.begin(), v.end(), x) != v.end(); }
+static int placeOf(const std::vector<uint32_t>& v, uint32_t x) { return has(v, x) ? (int)(std::find(v.begin(), v.end(), x) - v.begin()) : -1; }
+/// what the window shows with this tab chosen, in order: the header, the drawing's rows, the tab's groups (WindowModel)
+static std::vector<uint32_t> rowsOf(Tab t, const UiContext& c)
+{
+    std::vector<uint32_t> all = headerParams(), rows;
+    all.insert(all.end(), drawingParams().begin(), drawingParams().end());
+    for (const TabGroup& g : tabGroups(shownTab(t, c)))
+        all.insert(all.end(), g.params.begin(), g.params.end());
+    std::copy_if(all.begin(), all.end(), std::back_inserter(rows), [&](uint32_t p) { return paramVisible(p, c); });
+    return rows;
+}
+static std::vector<Tab> tabsOf(const UiContext& c)
+{
+    std::vector<Tab> v;
+    std::copy_if(tabOrder().begin(), tabOrder().end(), std::back_inserter(v), [&](Tab t) { return tabShown(t, c); });
+    return v;
+}
 static bool paramActive(uint32_t param, uint32_t p, uint32_t mic, uint32_t prep) { return pe::paramActive(param, entryOf(p), mic, prep); }
 static const char* displayName(uint32_t param, uint32_t p) { return pe::displayName(param, entryOf(p)); }
 static const char* displayDescription(uint32_t param, uint32_t p) { return pe::displayDescription(param, entryOf(p)); }
@@ -848,8 +858,8 @@ TEST(instrument_capabilities)
     for (uint32_t p = 0; p < kProfileCount; ++p)
         CHECK(profileHasBuff(p) == (p == kHarpA || p == kHarpB || p == kHarpC || p == kHarpD || p == kHarpE || p == kHarpF));
     const auto hasBuffRow = [](uint32_t profile) {
-        for (const Row& r : computeLayout(1200, kDefaultHeight, kTabSound, ctxOf(profile, 1, 0)).rows)
-            if (r.param == kBuff)
+        for (uint32_t r : rowsOf(kTabSound, ctxOf(profile, 1, 0)))
+            if (r == kBuff)
                 return true;
         return false;
     };
@@ -883,18 +893,6 @@ TEST(recording_grays_mic_controls)
     CHECK(!paramActive(kMicSpacing, 0, 0, 0));
     CHECK(paramActive(kMicPosition, 0, 0, 0));
     CHECK(paramActive(kMicDistance, 0, 1, 0) && paramActive(kMicSpacing, 0, 3, 0));
-}
-
-static bool inside(const Rect& r, float w, float h) { return r.x >= 0 && r.y >= 0 && r.w > 0 && r.h > 0 && r.x + r.w <= w + 1e-3f && r.y + r.h <= h + 1e-3f; }
-
-TEST(layout_keeps_the_volume_slider_usable)
-{
-    // the header's stop toggles must not squeeze Volume (Harpsichord B: four stops and Buff)
-    for (float w = kBreakpoint; w <= 1200.0f; w += 10.0f)
-        for (uint32_t p : { 0u, kHarpA, kHarpB })
-            for (const Row& r : computeLayout(w, kDefaultHeight, kTabSound, ctxOf(p, 1, 0)).rows)
-                if (r.param == kVolume)
-                    CHECK(r.rect.w >= 120.0f);
 }
 
 TEST(each_instrument_shows_its_own_mallets)
@@ -959,13 +957,8 @@ TEST(the_marimba_has_mallets_and_no_dampers)
         CHECK(!paramActive(i, kMar, 1, 0));
     CHECK(paramActive(kHammerHardness, kMar, 1, 0) && paramActive(kRoom, kMar, 1, 0) && paramActive(kDamperFall, kVib, 1, 0));
     // the menu comes before the hardness
-    const Layout l = computeLayout(kDefaultWidth, kDefaultHeight, kTabSound, ctxOf(kMar, 1, 0));
-    float yMallet = -1, yHard = -1;
-    for (const Row& r : l.rows) {
-        if (r.param == kMallet) yMallet = r.rect.y;
-        if (r.param == kHammerHardness) yHard = r.rect.y;
-    }
-    CHECK(yMallet >= 0 && yHard > yMallet);
+    const std::vector<uint32_t> rows = rowsOf(kTabSound, ctxOf(kMar, 1, 0));
+    CHECK(placeOf(rows, kMallet) >= 0 && placeOf(rows, kHammerHardness) > placeOf(rows, kMallet));
 }
 
 TEST(the_motor_is_the_vibraphones)
@@ -978,18 +971,10 @@ TEST(the_motor_is_the_vibraphones)
     CHECK(paramInfo(kMotor).boolean && paramInfo(kMotor).def == 1.0f && std::string(paramInfo(kMotor).symbol) == "motor");
     CHECK(paramInfo(kMotorSpeed).def == 7.0f && paramInfo(kMotorSpeed).automatable && std::string(paramInfo(kMotorSpeed).unit) == "Hz");
     CHECK(paramInfo(kMotorDepth).def == 70.0f && paramInfo(kMotorDepth).group == kGroupInstrument);
-    // the speed and depth follow the hammer hardness; the volume keeps its width beside the motor's toggle
-    for (float w : { kBreakpoint, kDefaultWidth, 1200.0f }) {
-        const Layout l = computeLayout(w, kDefaultHeight, kTabSound, ctxOf(kVib, 1, 0));
-        float yHard = -1, ySpeed = -1, yDepth = -1;
-        for (const Row& r : l.rows) {
-            if (r.param == kHammerHardness) yHard = r.rect.y;
-            if (r.param == kMotorSpeed) ySpeed = r.rect.y;
-            if (r.param == kMotorDepth) yDepth = r.rect.y;
-            if (r.param == kVolume) CHECK(r.rect.w >= 120.0f);
-        }
-        CHECK(yHard >= 0 && ySpeed > yHard && yDepth > ySpeed);
-    }
+    // the speed and depth follow the hammer hardness
+    const std::vector<uint32_t> rows = rowsOf(kTabSound, ctxOf(kVib, 1, 0));
+    CHECK(placeOf(rows, kHammerHardness) >= 0 && placeOf(rows, kMotorSpeed) > placeOf(rows, kHammerHardness)
+        && placeOf(rows, kMotorDepth) > placeOf(rows, kMotorSpeed));
 }
 
 TEST(the_bebung_is_the_clavichords)
@@ -1009,13 +994,8 @@ TEST(the_bebung_is_the_clavichords)
     const uint32_t* v = nullptr;
     CHECK(profilePreparations(kCla, &v) == 4 && v[0] == 2);
     // the depth follows the tangent brightness (the hammer hardness) on the Sound tab
-    const Layout l = computeLayout(kDefaultWidth, kDefaultHeight, kTabSound, ctxOf(kCla, 1, 0));
-    float yHard = -1, yBebung = -1;
-    for (const Row& r : l.rows) {
-        if (r.param == kHammerHardness) yHard = r.rect.y;
-        if (r.param == kBebung) yBebung = r.rect.y;
-    }
-    CHECK(yHard >= 0 && yBebung > yHard);
+    const std::vector<uint32_t> rows = rowsOf(kTabSound, ctxOf(kCla, 1, 0));
+    CHECK(placeOf(rows, kHammerHardness) >= 0 && placeOf(rows, kBebung) > placeOf(rows, kHammerHardness));
 }
 
 TEST(the_bend_range_is_the_dan_tranhs)
@@ -1034,11 +1014,7 @@ TEST(the_bend_range_is_the_dan_tranhs)
     profileRecorded(kDan, lo, hi);
     CHECK(lo == 47 && hi == 83);
     // with the core controls on the Sound tab
-    const Layout l = computeLayout(kDefaultWidth, kDefaultHeight, kTabSound, ctxOf(kDan, 1, 0));
-    bool shown = false;
-    for (const Row& r : l.rows)
-        shown = shown || r.param == kBendRange;
-    CHECK(shown);
+    CHECK(has(rowsOf(kTabSound, ctxOf(kDan, 1, 0)), kBendRange));
 }
 
 TEST(the_tubular_bells_are_bars_with_a_damper_bar)
@@ -1148,12 +1124,6 @@ TEST(the_strumstick_and_the_psaltery_are_fingered_strings)
     CHECK(lo == 70 && hi == 90);
 }
 
-TEST(layout_breakpoint)
-{
-    CHECK(!computeLayout(kBreakpoint - 1, 600, kTabSound, ctxOf(0, 0, 0)).wide);
-    CHECK(computeLayout(kBreakpoint, 600, kTabSound, ctxOf(0, 0, 0)).wide);
-}
-
 TEST(param_kinds)
 {
     CHECK(paramKind(kInstrumentRow) == Kind::Dropdown && paramKind(kMicPosition) == Kind::Dropdown);
@@ -1166,85 +1136,6 @@ static PeMicGeometry geom(uint32_t body, uint32_t pos, double spacing, double di
     PeMicGeometry g {};
     CHECK(pe_mic_geometry(body, nullptr, pos, spacing, distance, 1.0, nullptr, &g));
     return g;
-}
-
-TEST(view_round_trip_and_fit)
-{
-    const PeMicGeometry g = geom(0, 1, 0.5, 0.0);
-    const Rect r { 10, 20, 300, 200 };
-    for (View v : { kTop, kFront }) {
-        const ViewTransform t = fitView(g, v, r);
-        double a = 0, b = 0;
-        t.toWorld(t.toScreen(0.3, -0.4), a, b);
-        CHECK_NEAR(a, 0.3, 1e-4); CHECK_NEAR(b, -0.4, 1e-4);
-        // the pair and the case are inside the rect
-        const Point2 m = v == kTop ? t.toScreen(g.mics[0][0], g.mics[0][1]) : t.toScreen(g.mics[0][0], g.mics[0][2]);
-        CHECK(r.contains(m.x, m.y));
-    }
-    // from the front, up is up
-    const ViewTransform f = fitView(g, kFront, r);
-    CHECK(f.toScreen(0, 1).y < f.toScreen(0, 0).y);
-}
-
-TEST(the_drawing_keeps_clear_of_the_views_caption)
-{
-    // the caption ("from above") stands at the view's foot: no microphone, its letter (10 px beside
-    // it) or the floor line in its band, for every body and position (the grand's player pair sat on
-    // it in the website's screenshot)
-    const Rect r { 10, 20, 500, 215 };
-    for (uint32_t body = 0; body < 18; ++body)
-        for (uint32_t pos = 1; pos <= 4; ++pos)
-            for (double spacing : { 0.2, 0.5, 2.0 }) {
-                PeMicGeometry g {};
-                if (!pe_mic_geometry(body, nullptr, pos, spacing, 0.0, 1.0, nullptr, &g))
-                    continue;
-                for (View v : { kTop, kFront }) {
-                    const ViewTransform t = fitView(g, v, r);
-                    const float band = r.y + r.h - kCaptionBand;
-                    for (int i = 0; g.has_pair && i < 2; ++i) {
-                        double a, b;
-                        viewAB(g, v, g.mics[i], a, b);
-                        const Point2 m = t.toScreen(a, b);
-                        CHECK(m.y + 7 <= band);
-                    }
-                    if (v == kFront)
-                        CHECK(t.toScreen(0, g.floor_z).y <= band);
-                }
-            }
-}
-
-TEST(drag_player_distance_and_spacing)
-{
-    const PeMicGeometry g = geom(0, 1, 0.5, 0.0); // grand player: distance along −y, spread along x
-    MicDrag d;
-    CHECK(d.begin(g, kTop, 1, g.mics[1][0], g.mics[1][1]));
-    DragValues v = d.update(g.mics[1][0] + 0.1, g.mics[1][1] - 0.5);
-    CHECK_NEAR(v.distance, g.distance + 0.5, 1e-6);
-    CHECK_NEAR(v.spacingCm, 50 + 20, 1e-4);
-    CHECK(d.begin(g, kTop, 0, g.mics[0][0], g.mics[0][1]));
-    v = d.update(g.mics[0][0] + 0.1, g.mics[0][1]);
-    CHECK_NEAR(v.spacingCm, 50 - 20, 1e-4);
-    v = d.update(g.mics[0][0], g.mics[0][1] + 5.0); // towards the piano, past the limit
-    CHECK_NEAR(v.distance, g.distance_min, 1e-6);
-    CHECK(!d.begin(g, kFront, 0, g.mics[0][0], g.mics[0][2])); // not a height
-}
-
-TEST(drag_close_height_from_the_front)
-{
-    const PeMicGeometry g = geom(0, 3, 0.5, 0.0); // grand hammers: height
-    MicDrag d;
-    CHECK(d.begin(g, kFront, 0, g.mics[0][0], g.mics[0][2]));
-    DragValues v = d.update(g.mics[0][0], g.mics[0][2] + 0.1);
-    CHECK_NEAR(v.distance, g.distance + 0.1, 1e-6);
-    v = d.update(g.mics[0][0], g.mics[0][2] + 5.0);
-    CHECK_NEAR(v.distance, g.distance_max, 1e-6);
-    // from above only the spacing moves
-    CHECK(d.begin(g, kTop, 1, g.mics[1][0], g.mics[1][1]));
-    v = d.update(g.mics[1][0] + 0.1, g.mics[1][1] + 0.3);
-    CHECK_NEAR(v.distance, g.distance, 1e-6);
-    CHECK_NEAR(v.spacingCm, 70, 1e-4);
-    v = d.update(g.mics[1][0] + 5.0, g.mics[1][1]);
-    CHECK_NEAR(v.spacingCm, g.spacing_max * 100, 1e-3);
 }
 
 TEST(harpsichords_have_reversed_keys)
@@ -1262,36 +1153,12 @@ TEST(harp_has_no_lid_and_is_drawn_from_the_side)
     for (uint32_t pos = 1; pos < 5; ++pos) {
         const PeMicGeometry g = geom(2, pos, 0.5, 0.0);
         CHECK(g.body == 2 && g.front_axis == 1 && g.outline_front_count > 0 && !std::isfinite(g.lid_front[0][0]));
-        // the side view frames the pair and the outline: both inside
-        const Rect r { 0, 0, 300, 300 };
-        const ViewTransform t = fitView(g, kFront, r);
-        for (int i = 0; i < 2; ++i) {
-            const Point2 m = t.toScreen(g.mics[i][1], g.mics[i][2]);
-            CHECK(r.contains(m.x, m.y));
-        }
-        CHECK(hitMic(g, t, kFront, t.toScreen(g.mics[1][1], g.mics[1][2]), 3) == 1);
     }
     // the player behind (−y), the audience in front (+y)
     CHECK(geom(2, 1, 0.5, 0.0).mics[0][1] < 0 && geom(2, 2, 0.5, 0.0).mics[0][1] > 1);
     // the lever harp: the same, drawn smaller (its floor nearer the board's center)
     const PeMicGeometry lever = geom(3, 1, 0.5, 0.0), concert = geom(2, 1, 0.5, 0.0);
     CHECK(lever.body == 3 && lever.front_axis == 1 && lever.outline_front_count > 0 && lever.floor_z > concert.floor_z);
-}
-
-TEST(harp_close_pair_drags_in_the_side_view)
-{
-    const PeMicGeometry g = geom(2, 3, 0.5, 0.0); // in front of the soundboard: off it along its normal
-    MicDrag d;
-    CHECK(d.begin(g, kFront, 0, g.mics[0][1], g.mics[0][2]));
-    // a pointer step along the normal (in y, z) moves the distance by its length
-    const DragValues v = d.update(g.mics[0][1] + 0.1 * g.axis[1], g.mics[0][2] + 0.1 * g.axis[2]);
-    CHECK_NEAR(v.distance, g.distance + 0.1, 1e-6);
-    FreeDrag f;
-    CHECK(f.begin(geom(2, 5, 0.0, 0.0), kFront, 0, 0, 0));
-    double p[3];
-    const PeMicGeometry c = geom(2, 5, 0.0, 0.0);
-    f.update(0.3, -0.2, p); // the side view moves y and z
-    CHECK_NEAR(p[0], c.mics[0][0], 1e-9); CHECK_NEAR(p[1], c.mics[0][1] + 0.3, 1e-9); CHECK_NEAR(p[2], c.mics[0][2] - 0.2, 1e-9);
 }
 
 TEST(instrument_menu_groups_every_instrument_once_by_type)
@@ -1311,140 +1178,6 @@ TEST(instrument_menu_groups_every_instrument_once_by_type)
     // every group's names start like its type
     for (const InstrumentEntry* e : committed().menu(PluginKind::Keys))
         if (e->group == "Harps") CHECK(e->name.rfind("Harp ", 0) == 0);
-}
-
-TEST(submenu_opens_beside_its_row_and_stays_in_view)
-{
-    const Rect list { 100, 50, 200, 4 * kRowH };
-    Rect s = submenuRect(list, 2, 3, 0, 1000, 1000);
-    CHECK(s.x == list.x + list.w && s.y == list.y + 2 * kRowH && s.h == 3 * kRowH && s.w >= 200);
-    const Rect right { 300, 50, 200, 4 * kRowH };       // no room on the right: to the left
-    s = submenuRect(right, 2, 3, 0, 1000, 650);
-    CHECK(s.x + s.w <= right.x + 1e-3f && s.x >= 0 && s.y == right.y + 2 * kRowH);
-    s = submenuRect(list, 3, 5, 0, 200, 1000);           // would run past the bottom: moved up
-    CHECK(s.y + s.h <= 200 + 1e-3f && s.y >= 0);
-    s = submenuRect(list, 0, 20, 30, 200, 1000);          // taller than the view: from its top
-    CHECK(s.y == 30);
-}
-
-TEST(a_list_taller_than_the_view_is_cut_to_it_and_scrolls)
-{
-    // 33 snapshots in a 600 px window: the submenu reached past the bottom, its last rows unreachable
-    const Rect groups { 100, 50, 200, 9 * kRowH };
-    const Rect s = submenuRect(groups, 8, 33, 0, 600, 1000);
-    CHECK(s.y == 0 && s.h == 600 && s.y + s.h <= 600 + 1e-3f);
-    CHECK(listMaxScroll(s, 33) == 33 * kRowH - 600);
-    // a list that fits: no scroll, no bar
-    const Rect small { 0, 0, 200, 3 * kRowH };
-    CHECK(listMaxScroll(small, 3) == 0 && listBar(small, 3, 0).track.w == 0 && listScrollTo(small, 3, 2) == 0);
-    // rows under the pointer follow the scroll; outside the rect, none
-    CHECK(listRowAt(s, 33, 0, s.y + 1) == 0 && listRowAt(s, 33, 0, s.y + s.h - 1) == 19);
-    CHECK(listRowAt(s, 33, listMaxScroll(s, 33), s.y + s.h - 1) == 32);
-    CHECK(listRowAt(s, 33, 2.5f * kRowH, s.y + 1) == 2);
-    CHECK(listRowAt(s, 33, 0, s.y - 1) == -1 && listRowAt(s, 33, 0, s.y + s.h) == -1);
-    CHECK(listRowAt(small, 3, 0, 3 * kRowH - 1) == 2 && listRowAt({ 0, 0, 200, 600 }, 3, 0, 100) == -1);
-    // the wheel: towards the top lowers the scroll, both ends hold
-    CHECK(listWheel(s, 33, 0, 3 * kRowH) == 0);
-    CHECK(listWheel(s, 33, 0, -3 * kRowH) == 3 * kRowH);
-    CHECK(listWheel(s, 33, listMaxScroll(s, 33), -kRowH) == listMaxScroll(s, 33));
-    // the current entry, centered where it can be: the first at the top, the last at the bottom
-    CHECK(listScrollTo(s, 33, -1) == 0 && listScrollTo(s, 33, 0) == 0);
-    CHECK(listScrollTo(s, 33, 32) == listMaxScroll(s, 33));
-    for (int row : { 0, 10, 20, 32 }) {
-        const float sc = listScrollTo(s, 33, row);
-        CHECK(listRowAt(s, 33, sc, s.y + row * kRowH - sc + kRowH / 2) == row);
-    }
-    const float mid = listScrollTo(s, 33, 20);
-    CHECK(std::fabs(s.y + 20.5f * kRowH - mid - (s.y + s.h / 2)) < 1e-3f);
-    // the bar: along the right edge, its thumb from the top to the bottom as the list scrolls
-    const ListBar top = listBar(s, 33, 0), bottom = listBar(s, 33, listMaxScroll(s, 33));
-    CHECK(top.track.x + top.track.w == s.x + s.w && top.track.w == kListBarW && top.track.h == s.h);
-    CHECK(top.thumb.y == s.y && std::fabs(bottom.thumb.y + bottom.thumb.h - (s.y + s.h)) < 1e-3f);
-    CHECK(top.thumb.h >= kListThumbMin && top.thumb.h < s.h);
-    CHECK(std::fabs(top.thumb.h - s.h * s.h / (33 * kRowH)) < 1e-3f);
-    // dragging the thumb: its top maps back to the scroll, clamped at the ends
-    CHECK(listScrollAtThumb(s, 33, s.y - 50) == 0);
-    CHECK(listScrollAtThumb(s, 33, s.y + s.h) == listMaxScroll(s, 33));
-    const ListBar m = listBar(s, 33, mid);
-    CHECK(std::fabs(listScrollAtThumb(s, 33, m.thumb.y) - mid) < 1e-2f);
-    // many rows: the thumb keeps its least height
-    const Rect tall { 0, 0, 200, 120 };
-    CHECK(listBar(tall, 400, 0).thumb.h == kListThumbMin);
-}
-
-TEST(a_dropdown_that_fits_nowhere_takes_the_roomier_side_and_scrolls)
-{
-    // fits below: below at full height, no bar
-    const Rect a { 100, 50, 120, 22 };
-    Rect l = dropdownListRect(a, 5, 0, 600, 30, 900);
-    CHECK(l.y == 72 && l.h == 5 * kRowH && l.w == 200);
-    // fits only above: above
-    const Rect low { 100, 500, 120, 22 };
-    l = dropdownListRect(low, 10, 0, 600, 30, 900);
-    CHECK(l.y + l.h == 500 && l.h == 10 * kRowH);
-    // fits neither: the roomier side, cut to the view, widened by the bar
-    l = dropdownListRect(a, 40, 0, 600, 190, 900);
-    CHECK(l.y == 72 && l.y + l.h == 600 && l.w >= 190 + 20 + kListBarW && listMaxScroll(l, 40) > 0);
-    l = dropdownListRect(low, 40, 0, 600, 30, 900);
-    CHECK(l.y == 0 && l.h == 500);
-}
-
-TEST(drag_upright_audience_moves_along_minus_y)
-{
-    const PeMicGeometry g = geom(1, 2, 0.5, 0.0);
-    MicDrag d;
-    CHECK(d.begin(g, kTop, 0, g.mics[0][0], g.mics[0][1]));
-    CHECK_NEAR(d.update(g.mics[0][0], g.mics[0][1] - 1.0).distance, g.distance + 1.0, 1e-6);
-}
-
-TEST(no_hit_at_recording)
-{
-    const PeMicGeometry g = geom(0, 0, 0.5, 0.0);
-    const ViewTransform t = fitView(g, kTop, Rect { 0, 0, 300, 200 });
-    CHECK(hitMic(g, t, kTop, Point2 { 150, 100 }, 1000) == -1);
-    MicDrag d;
-    CHECK(!d.begin(g, kTop, 0, 0, 0));
-}
-
-TEST(markers_hit)
-{
-    const PeMicGeometry g = geom(0, 1, 0.5, 0.0);
-    const ViewTransform t = fitView(g, kTop, Rect { 0, 0, 400, 300 });
-    for (int i = 2; i < 5; ++i)
-        CHECK(hitMarker(g, t, t.toScreen(g.markers[i][0], g.markers[i][1]), 6, 1) == i);
-    // the current position's marker is not drawn and not clickable
-    CHECK(hitMarker(g, t, t.toScreen(g.markers[1][0], g.markers[1][1]), 6, 1) == 0);
-    CHECK(hitMarker(g, t, t.toScreen(g.markers[1][0], g.markers[1][1]), 6, 0) == 1);
-}
-
-TEST(a_far_marker_is_pinned_to_the_edge_and_the_bell_framed)
-{
-    // a brass bell's Audience stands 6 m out: from above at Player the bell is framed, not a few pixels, and the
-    // Audience's marker waits at the view's edge, clickable
-    const Rect r { 0, 0, 250, 195 };
-    const PeMicGeometry g = geom(18, 1, 0.18, 0.45);
-    const ViewTransform t = fitView(g, kTop, r);
-    float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
-    for (uint32_t i = 0; i < g.case_top_count; ++i) {
-        const Point2 p = t.toScreen(g.case_top[i][0], g.case_top[i][1]);
-        x0 = std::min(x0, p.x); x1 = std::max(x1, p.x); y0 = std::min(y0, p.y); y1 = std::max(y1, p.y);
-    }
-    CHECK(std::max(x1 - x0, y1 - y0) > 40);
-    const Point2 m = markerScreen(g, t, 2);
-    CHECK(m.x >= r.x && m.x <= r.x + r.w && m.y >= r.y && m.y <= r.y + r.h - kCaptionBand);
-    CHECK(hitMarker(g, t, m, 6, 1) == 2);
-    // the other bodies' markers are near: drawn where they are, the framing as before
-    for (uint32_t body = 0; body < 18; ++body)
-        for (uint32_t pos = 0; pos < 5; ++pos) {
-            const PeMicGeometry h = geom(body, pos, 0.5, 1.0);
-            const ViewTransform u = fitView(h, kTop, r);
-            for (int i = 1; i < 5; ++i) {
-                if (!std::isfinite(h.markers[i][0]))
-                    continue;
-                const Point2 a = markerScreen(h, u, i), b = u.toScreen(h.markers[i][0], h.markers[i][1]);
-                CHECK(a.x == b.x && a.y == b.y);
-            }
-        }
 }
 
 TEST(ui_state_round_trip_and_bad_input)
@@ -1468,29 +1201,6 @@ TEST(ui_state_round_trip_and_bad_input)
     const UiState old = parseUiState("open=21;zoom=150;diag=1;view=1;lo=55;hi=8000;floor=-70");
     CHECK(old.tab == kTabSound && old.zoom == 150 && old.diag == 1 && old.view == 1);
     CHECK(old.lo == 55.0f && old.hi == 8000.0f && old.floorDb == -70.0f);
-}
-
-TEST(minimum_window_follows_the_host_scale_only)
-{
-    // a high zoom must not demand a window larger than the screen: the content scrolls
-    uint32_t w = 0, h = 0;
-    minimumWindowSize(2.0, w, h);
-    CHECK(w == 840 && h == 720);
-    minimumWindowSize(1.0, w, h);
-    CHECK(w == 420 && h == 360);
-}
-
-TEST(minimum_window_height_preserves_a_small_controls_viewport)
-{
-    uint32_t w = 0, h = 0;
-    minimumWindowSize(1.0, 1.0, 370, w, h); // full diagnostics panel: 300 + strip 46 + header 24
-    CHECK(w == 420 && h == 610); // 370 diagnostics + a 240 px controls viewport, not another 360 px
-    minimumWindowSize(1.25, 1.25, 24, w, h);
-    CHECK(w == 525 && h == 450);
-    minimumWindowSize(1.0, 1.5, 70, w, h);
-    CHECK(h == 360); // the normal minimum still wins when the strip is small
-    minimumWindowSize(1.0, 1.5, 370, w, h);
-    CHECK(h == 795 && h - (uint32_t)std::lround(370 * 1.5) == 240);
 }
 
 TEST(parse_rejects_trailing_text_but_takes_the_unit)
@@ -1519,16 +1229,6 @@ TEST(mic_distance_shows_what_the_engine_uses)
     CHECK(formatMicDistance(0.0f, true, std::nan("")) == "Custom"); // the free pair (position 5) has no distance
 }
 
-TEST(a_mic_label_stays_in_the_view)
-{
-    // L left of its dot, R right of it; at the view's edge (a wide pair 6 m out) under the dot instead
-    const Rect r { 0, 0, 180, 190 };
-    CHECK(micLabel(Point2 { 90, 50 }, 1, r).side == 1 && micLabel(Point2 { 90, 50 }, 0, r).side == -1);
-    const MicLabel right = micLabel(Point2 { 175, 50 }, 1, r), left = micLabel(Point2 { 4, 50 }, 0, r);
-    CHECK(right.side == 0 && right.at.y > 50 && right.at.x <= r.w);
-    CHECK(left.side == 0 && left.at.y > 50 && left.at.x >= 0);
-}
-
 TEST(glide_time_and_air_read_as_set)
 {
     // a time in whole milliseconds with its unit; the air on the MIDI scale it is played on, whole steps
@@ -1549,61 +1249,6 @@ TEST(mic_spacing_shows_what_the_engine_uses)
     CHECK(formatMicSpacing(50.0f, g.has_pair, g.spacing) == "18 cm (limited)");
 }
 
-TEST(drag_keeps_its_start_geometry)
-{
-    // a host change during the drag (the UI fetches a new geometry into the same struct)
-    // does not move the drag's result: MicDrag keeps its own copy
-    PeMicGeometry g = geom(0, 1, 0.5, 0.0);
-    MicDrag d;
-    CHECK(d.begin(g, kTop, 1, g.mics[1][0], g.mics[1][1]));
-    const DragValues before = d.update(g.mics[1][0], g.mics[1][1] - 0.2);
-    const double x = g.mics[1][0], y = g.mics[1][1];
-    CHECK(pe_mic_geometry(0, nullptr, 1, 2.0, 5.0, 1.0, nullptr, &g));
-    const DragValues after = d.update(x, y - 0.2);
-    CHECK(before.distance == after.distance && before.spacingCm == after.spacingCm);
-}
-
-TEST(free_drag_moves_one_microphone_in_the_views_plane)
-{
-    const PeMicGeometry g = geom(0, 1, 0.5, 0.0); // grand player: mics at (±0.25, −1.25, 0.45)
-    FreeDrag d;
-    CHECK(d.begin(g, kTop, 1, g.mics[1][0] + 0.05, g.mics[1][1]));   // grabbed 5 cm off the center
-    double p[3];
-    d.update(g.mics[1][0] + 0.55, g.mics[1][1] - 0.3, p);            // pointer moved (+0.5, −0.3)
-    CHECK_NEAR(p[0], g.mics[1][0] + 0.5, 1e-9); CHECK_NEAR(p[1], g.mics[1][1] - 0.3, 1e-9); CHECK_NEAR(p[2], g.mics[1][2], 1e-9);
-    d.end();
-    CHECK(!d.active());
-    CHECK(d.begin(g, kFront, 0, g.mics[0][0], g.mics[0][2]));
-    d.update(g.mics[0][0] - 1.0, g.mics[0][2] + 0.4, p);             // the front view moves x and z
-    CHECK_NEAR(p[0], g.mics[0][0] - 1.0, 1e-9); CHECK_NEAR(p[1], g.mics[0][1], 1e-9); CHECK_NEAR(p[2], g.mics[0][2] + 0.4, 1e-9);
-    CHECK(d.which() == 0);
-    // no pair at the recording's position: nothing to drag
-    CHECK(!FreeDrag().begin(geom(0, 0, 0.5, 0.0), kTop, 0, 0, 0));
-}
-
-TEST(aim_arrow_hit_and_drag)
-{
-    PeMicGeometry g = geom(0, 5, 0.0, 0.0);               // the default free pair
-    g.mics[0][0] = 0; g.mics[0][1] = 0; g.mics[0][2] = 0; // left mic at the origin of the plot
-    g.yaw[0] = 90; g.pitch[0] = 0; g.pattern[0] = 0.5;     // aimed towards +x, with a pattern (so it has an arrow)
-    ViewTransform t; t.scale = 100; t.ox = 0; t.oy = 0; t.flip = true;
-    const Point2 tip = aimTip(g, t, kTop, 0, 40);          // 40 px long arrow
-    CHECK_NEAR(tip.x, 40, 1e-3); CHECK_NEAR(tip.y, 0, 1e-3);
-    CHECK(hitAim(g, t, kTop, 40, tip, 8) == 0);
-    CHECK(hitAim(g, t, kTop, 40, Point2 { 0, 30 }, 8) == -1);
-    AimDrag d;
-    CHECK(d.begin(g, kTop, 0));
-    double yaw = 0, pitch = 0;
-    d.update(0.0, 1.0, yaw, pitch);                        // pointer straight at +y in world coordinates
-    CHECK_NEAR(yaw, 0, 1e-9);
-    d.update(-1.0, 0.0, yaw, pitch);                       // towards −x
-    CHECK_NEAR(yaw, -90, 1e-9);
-    AimDrag f;
-    CHECK(f.begin(g, kFront, 0));
-    f.update(1.0, 1.0, yaw, pitch);                        // front view: x across, z up; 45° above the horizon
-    CHECK_NEAR(pitch, 45, 1e-9);
-}
-
 TEST(reset_covers_every_parameter)
 {
     // the instrument is a state, not a parameter: Reset leaves it; and the Detail, the device's
@@ -1612,68 +1257,6 @@ TEST(reset_covers_every_parameter)
     for (uint32_t p : r)
         CHECK(p < kParamCount);
     CHECK(std::set<uint32_t>(r.begin(), r.end()).size() == r.size());
-}
-
-TEST(panic_and_the_menu_sit_in_a_row_at_the_right)
-{
-    for (float w : { kMinWidth, kDefaultWidth, 1600.0f }) {
-        const Layout l = computeLayout(w, kDefaultHeight, kTabSound, ctxOf(0, 0, 0));
-        CHECK(l.menu.x >= l.panic.x + l.panic.w && l.menu.y == l.panic.y && l.menu.w >= 32 && l.panic.w >= 48);
-        CHECK(l.menu.x + l.menu.w <= w + 1e-3f);
-        for (const Row& r : l.rows) // the header's controls end before them
-            if (r.rect.y == l.panic.y)
-                CHECK(r.rect.x + r.rect.w <= l.panic.x + 1e-3f);
-    }
-}
-
-TEST(updating_has_its_place_in_the_bottom_bar)
-{
-    // beside the Visualization toggle (the tabs show with the strip shut too), on their row, clear of the
-    // pedals' names over their columns; the tabs where they always were
-    for (float w : { kMinWidth, 480.0f, 487.0f, 520.0f, kBreakpoint, kDefaultWidth, 1600.0f })
-        for (bool open : { false, true }) {
-            const float y = 500;
-            const StripGeometry g = computeStrip({ 0, y + 24, w, 46 });
-            const DiagBar b = diagBar(w, y, 24, open, g);
-            CHECK(b.keyboard.x == 8 && b.analysis.x == 112 && b.viz.x == 204 && b.viz.x + b.viz.w == 312);
-            if (b.working.w == 0) { // only with the strip open, in a window under 487 px
-                CHECK(open && w < 487);
-                continue;
-            }
-            CHECK(b.working.y == b.keyboard.y && b.working.h == b.keyboard.h);
-            CHECK(b.working.w >= textWidth(kWorkingLabel));
-            CHECK(!b.working.overlaps(b.keyboard) && b.working.x + b.working.w <= w - 8);
-            CHECK(!b.working.overlaps(b.analysis) && !b.working.overlaps(b.viz));
-            if (open) {
-                for (const Rect& c : { g.soft, g.sostenuto, g.pedal }) // the names, centered over these, at most 5 characters
-                    CHECK(b.working.x + b.working.w <= c.x + c.w / 2 - textWidth("sost.") / 2);
-            }
-        }
-}
-
-TEST(a_lowered_detail_always_shows_in_the_bottom_bar)
-{
-    for (float w : { kMinWidth, 480.0f, 520.0f, 640.0f, kDefaultWidth, 1600.0f })
-        for (bool open : { false, true }) {
-            const StripGeometry g = computeStrip({ 0, 524, w, 46 });
-            for (float full : { 100.0f, 99.7f }) { // as shown: rounded
-                const DiagBar b = diagBar(w, 500, 24, open, g, full);
-                CHECK(b.detail.w == 0 && b.detailLabel.empty() && b.pedalNames);
-                CHECK(b.working.x == diagBar(w, 500, 24, open, g).working.x);
-            }
-            for (float lowered : { 99.0f, 50.0f, 0.0f }) {
-                const DiagBar b = diagBar(w, 500, 24, open, g, lowered);
-                CHECK(b.detail.w >= textWidth(b.detailLabel.c_str()) && b.detail.x + b.detail.w <= w - 8);
-                CHECK(b.detail.y == b.viz.y && !b.detail.overlaps(b.viz));
-                CHECK(b.detailLabel.rfind("Detail " + std::to_string((int)lowered) + " %", 0) == 0);
-                CHECK(b.working.w == 0 || (!b.working.overlaps(b.detail) && b.working.x + b.working.w <= w - 8));
-                if (open && b.pedalNames) // clear of the pedals' names, or in their place
-                    CHECK(b.detail.x + b.detail.w <= g.soft.x);
-            }
-        }
-    const StripGeometry g = computeStrip({ 0, 524, kDefaultWidth, 46 });
-    const DiagBar b = diagBar(kDefaultWidth, 500, 24, true, g, 40.0f);
-    CHECK(b.detailLabel == "Detail 40 % · Simple" && b.pedalNames && b.working.w > 0);
 }
 
 TEST(updating_shows_only_for_work_that_lasts)
@@ -1718,53 +1301,10 @@ TEST(updating_shows_only_for_work_that_lasts)
     CHECK(f.update(true, 10250 + kWorkingDelayMs) && f.visible());
 }
 
-TEST(the_menu_holds_zoom_copy_and_reset)
-{
-    const std::vector<std::string> m = menuItems(150, false);
-    CHECK(m.size() == (size_t)kMenuCount);
-    CHECK(m[kMenuZoom].find("150 %") != std::string::npos && m[kMenuCopy] == "Copy CLI");
-    CHECK(m[kMenuReset] == "Reset…" && menuItems(150, true)[kMenuReset].find("again") != std::string::npos);
-}
-
-static void checkNoOverlap(const Layout& l, float w, float h);
-static bool has(const std::vector<uint32_t>& v, uint32_t x);
-
-TEST(the_header_keeps_volume_and_the_instrument_readable_at_every_width)
-{
-    // every instrument, from the narrowest window up: Volume keeps 140 px, the instrument menu 120,
-    // the toggles their labels' width (Harpsichord B's four stops, Buff and the latch once left
-    // Volume nothing at 420 px, and squeezed the toggles under their labels just above 760)
-    int bad = 0;
-    for (uint32_t profile = 0; profile < kProfileCount; ++profile)
-        for (float w = kMinWidth; w <= 1600; w += 10) {
-            const Layout l = computeLayout(w, kDefaultHeight, kTabSound, ctxOf(profile, 0, 0));
-            for (const Row& r : l.rows)
-                if ((r.param == kVolume && r.rect.w < 140) || (r.param == kInstrumentRow && !r.scrolls && r.rect.w < 120)
-                    || (has(headerParams(), r.param) && r.kind == Kind::Toggle && r.rect.w < (r.param == kSustainLatch ? 96 : 48))) {
-                    if (++bad <= 5)
-                        std::fprintf(stderr, "  %s at %.0f px: %s %.0f px\n", kProfiles[profile], w, paramInfo(r.param).symbol, r.rect.w);
-                }
-            checkNoOverlap(l, w, kDefaultHeight);
-        }
-    CHECK(bad == 0);
-}
-
 TEST(distance_parameters_explain_themselves)
 {
     CHECK(paramInfo(kDistanceLevel).description != nullptr && std::strstr(paramInfo(kDistanceLevel).description, "Room to Off"));
     CHECK(paramInfo(kMicDistance).description != nullptr && std::strstr(paramInfo(kMicDistance).description, "default"));
-}
-
-TEST(both_views_put_the_treble_right_and_the_front_down)
-{
-    // seen from above with the front (keys, player, audience) towards the viewer at the
-    // bottom: the treble (+x) is on the right as in the view from the front (not mirrored)
-    const PeMicGeometry g = geom(1, 2, 0.5, 0.0);
-    const Rect r { 0, 0, 300, 200 };
-    const ViewTransform top = fitView(g, kTop, r), front = fitView(g, kFront, r);
-    CHECK(top.toScreen(1, 0).x > top.toScreen(0, 0).x);
-    CHECK(front.toScreen(1, 0).x > front.toScreen(0, 0).x);
-    CHECK(top.toScreen(0, -1).y > top.toScreen(0, 1).y); // the front lies below the back
 }
 
 TEST(region_names_fit_macos_and_tokens_are_24_bit)
@@ -2025,357 +1565,6 @@ TEST(reset_leaves_the_diagnostics_alone)
         CHECK(p < kParamCount);
 }
 
-
-TEST(strip_has_88_keys_52_white_36_black)
-{
-    const StripGeometry g = computeStrip({ 0, 0, 900, 44 });
-    CHECK(g.keys.size() == 88);
-    int black = 0;
-    for (const KeyShape& k : g.keys) black += k.black;
-    CHECK(black == 36);
-    CHECK(!isBlackKey(0) && isBlackKey(1) && !isBlackKey(2)); // A0, A#0, B0
-    CHECK(!isBlackKey(87));                                    // C8
-    CHECK(g.keys[0].r.x < g.keys[87].r.x);
-    CHECK(g.pedal.x >= g.keys[87].r.x + g.keys[87].r.w - 0.01f);
-}
-
-TEST(strip_hits_the_key_under_the_pointer_and_black_wins)
-{
-    const StripGeometry g = computeStrip({ 0, 0, 900, 44 });
-    int v = 0;
-    const KeyShape& a4 = g.keys[48];
-    const float cx = a4.r.x + a4.r.w / 2;
-    CHECK(hitKey(g, cx, a4.r.y + a4.r.h * 0.9f, v) == 48); // lower part of a white key
-    const int vLow = v;
-    CHECK(hitKey(g, cx, a4.r.y + a4.r.h * 0.1f, v) == 48);
-    // a black key (A#4 = 49) sits over the boundary: its upper part is the black key, below it the white
-    const KeyShape& bb = g.keys[49];
-    CHECK(bb.black);
-    CHECK(hitKey(g, bb.r.x + bb.r.w / 2, bb.r.y + bb.r.h * 0.3f, v) == 49);
-    CHECK(hitKey(g, bb.r.x + bb.r.w / 2, bb.r.y + bb.r.h + 2.0f, v) == 50); // falls through to the white key B4
-    // harder further down the key
-    int vTop = 0, vBot = 0;
-    hitKey(g, cx, a4.r.y + a4.r.h * 0.15f, vTop);
-    hitKey(g, cx, a4.r.y + a4.r.h * 0.95f, vBot);
-    CHECK(vBot > vTop);
-    hitKey(g, cx, a4.r.y, vTop);
-    hitKey(g, cx, a4.r.y + a4.r.h - 0.001f, vBot);
-    CHECK(vTop == 20 && vBot == 127);
-    CHECK(vLow >= 1 && vLow <= 127);
-    CHECK(hitKey(g, -5, 10, v) == -1);
-    CHECK(hitKey(g, 450, 500, v) == -1);
-}
-
-TEST(pedal_depth_follows_the_pointer)
-{
-    const StripGeometry g = computeStrip({ 0, 0, 900, 44 });
-    CHECK_NEAR(pedalDepthAt(g, g.pedal.y - 10), 0.0, 1e-6);
-    CHECK_NEAR(pedalDepthAt(g, g.pedal.y + g.pedal.h + 10), 1.0, 1e-6);
-    CHECK_NEAR(pedalDepthAt(g, g.pedal.y + g.pedal.h / 2), 0.5, 1e-3);
-}
-
-TEST(key_words_decode_like_the_engine_packs_them)
-{
-    float w[8] = {};
-    w[0] = (float)(0b1011u);                     // key 0 held+ringing, key 1 ringing
-    w[1] = (float)(0b01u);                       // key 12 held
-    w[7] = (float)(0b10u << (2 * (87 % 12)));    // key 87 ringing
-    CHECK(keyLight(w, 0).held && keyLight(w, 0).ringing);
-    CHECK(!keyLight(w, 1).held && keyLight(w, 1).ringing);
-    CHECK(keyLight(w, 12).held && !keyLight(w, 12).ringing);
-    CHECK(!keyLight(w, 87).held && keyLight(w, 87).ringing);
-    CHECK(!keyLight(w, 5).held && !keyLight(w, 5).ringing);
-    float bad[8] = { -1, NAN, 1e30f, 0, 0, 0, 0, 0 };
-    CHECK(!keyLight(bad, 0).held && !keyLight(bad, 12).held); // out-of-range words read as silence
-    CHECK(!keyLight(bad, 24).held && !keyLight(bad, 24).ringing); // 1e30f
-    float edge[8] = { 16777216.0f, 3.7f, 0, 0, 0, 0, 0, 0 };
-    CHECK(!keyLight(edge, 0).held && !keyLight(edge, 0).ringing); // exactly 2^24: silence
-    CHECK(keyLight(edge, 12).held && keyLight(edge, 12).ringing && !keyLight(edge, 13).held); // 3.7 -> 3
-}
-
-TEST(partials_line_up_above_their_keys)
-{
-    const StripGeometry g = computeStrip({ 0, 0, 900, 44 });
-    CHECK_NEAR(freqToStripX(g, 440.0f), keyCenterX(g, 48), 0.01);   // A4
-    CHECK_NEAR(freqToStripX(g, 27.5f), keyCenterX(g, 0), 0.01);     // A0
-    const float sharp = freqToStripX(g, 440.0f * std::pow(2.0f, 10.0f / 1200.0f)); // 10 cents sharp
-    CHECK(sharp > keyCenterX(g, 48) && sharp < keyCenterX(g, 49));
-    CHECK_NEAR(freqToStripX(g, 5.0f), keyCenterX(g, 0), 0.01);      // below the range: clamped
-    CHECK_NEAR(freqToStripX(g, 30000.0f), keyCenterX(g, 87), 0.01);
-}
-
-TEST(strip_player_never_leaves_a_note_on)
-{
-    const StripGeometry g = computeStrip({ 0, 0, 900, 44 });
-    std::vector<int> on, off;
-    StripPlayer p([&](int k, int) { on.push_back(k); }, [&](int k) { off.push_back(k); });
-    int v;
-    auto at = [&](int key, float fy) { const KeyShape& k = g.keys[key]; return std::pair<float, float>(k.r.x + k.r.w / 2, k.r.y + k.r.h * fy); };
-    auto [x1, y1] = at(40, 0.9f);
-    p.press(g, x1, y1);
-    CHECK(on.size() == 1 && on[0] == 40 && p.current() == 40);
-    auto [x2, y2] = at(41, 0.9f); // glissando: the next key (D4, white)
-    p.move(g, x2, y2);
-    CHECK(off.size() == 1 && off[0] == 40);
-    CHECK(on.size() == 2 && p.current() == on.back());
-    p.move(g, x2, y2);                 // no movement to another key: nothing new
-    CHECK(on.size() == 2);
-    p.move(g, 450, 500);               // the pointer left the keys: the note ends
-    CHECK(p.current() == -1 && off.size() == 2);
-    p.press(g, x1, y1);
-    p.release();                       // also the cancel (focus lost)
-    CHECK(p.current() == -1 && off.size() == 3);
-    p.release();                       // idempotent
-    CHECK(off.size() == 3);
-    CHECK(on.size() == off.size());    // every note on has its note off
-    (void)v;
-}
-
-TEST(adjacent_white_keys_share_an_exact_edge)
-{
-    for (float width : { 900.f, 901.f, 1000.f, 1234.5f, 777.f, 1920.f, 640.f }) {
-        const StripGeometry g = computeStrip({ 0, 0, width, 44 });
-        const float y = 40; // below the black keys
-        int v;
-        for (int k = 0; k + 1 < kKeys; ++k) {
-            if (isBlackKey(k) || isBlackKey(k + 1)) continue;
-            const float x = g.keys[k + 1].r.x;
-            CHECK(hitKey(g, x, y, v) == k + 1);
-            CHECK(hitKey(g, std::nextafter(x, -INFINITY), y, v) == k);
-        }
-        // no gap anywhere across the keys area
-        for (float x = g.keysArea.x; x < g.keysArea.x + g.keysArea.w - 0.5f; x += 0.37f)
-            CHECK(hitKey(g, x, y, v) >= 0);
-    }
-}
-
-TEST(strip_player_move_without_press_starts_a_note)
-{
-    // documented: move over a key sounds a note even without a press (drag re-entry)
-    const StripGeometry g = computeStrip({ 0, 0, 900, 44 });
-    std::vector<int> on, off;
-    StripPlayer p([&](int k, int) { on.push_back(k); }, [&](int k) { off.push_back(k); });
-    const KeyShape& k = g.keys[48];
-    p.move(g, k.r.x + k.r.w / 2, k.r.y + k.r.h * 0.9f);
-    CHECK(on.size() == 1 && on[0] == 48 && p.current() == 48);
-    p.release();
-    CHECK(off.size() == 1 && p.current() == -1);
-}
-
-namespace {
-std::vector<float> sine(float hz, float amp, float rate, size_t frames)
-{
-    std::vector<float> s(2 * frames);
-    for (size_t i = 0; i < frames; ++i)
-        s[2 * i] = s[2 * i + 1] = amp * std::sin(6.2831853f * hz * (float)i / rate);
-    return s;
-}
-}
-
-TEST(fft_finds_a_sine_and_reads_dbfs)
-{
-    Spectrogram sp;
-    const auto s = sine(1000.0f, 0.5f, 48000.0f, 8192);
-    const int cols = sp.push(s.data(), 8192);
-    CHECK(cols >= 4);
-    const auto& c = sp.column();
-    CHECK((int)c.size() == 4096 / 2 + 1);
-    int peak = 0;
-    for (int i = 1; i < (int)c.size(); ++i) if (c[i] > c[peak]) peak = i;
-    CHECK_NEAR(peak * 48000.0 / 4096.0, 1000.0, 12.0);   // within one bin
-    CHECK_NEAR(c[peak], -6.0, 1.5);                       // 0.5 full scale ≈ −6 dBFS
-    CHECK(c[peak + 40] < c[peak] - 40.0f);                // far bins well below
-}
-
-TEST(silence_is_the_floor_not_nan)
-{
-    Spectrogram sp;
-    std::vector<float> z(2 * 8192, 0.0f);
-    sp.push(z.data(), 8192);
-    for (float v : sp.column()) CHECK(std::isfinite(v) && v <= -100.0f);
-}
-
-TEST(rows_map_log_frequency_and_the_ridge_lands_on_its_row)
-{
-    CHECK_NEAR(freqToRow(20000.0f, 20.0f, 20000.0f, 100), 0.0, 1e-3);   // top = fHi
-    CHECK_NEAR(freqToRow(20.0f, 20.0f, 20000.0f, 100), 100.0, 1e-3);    // bottom = fLo
-    CHECK_NEAR(freqToRow(632.4555f, 20.0f, 20000.0f, 100), 50.0, 0.1);  // geometric mid
-    CHECK_NEAR(rowToFreq(freqToRow(440.0f, 27.5f, 16000.0f, 200), 27.5f, 16000.0f, 200), 440.0, 0.5);
-    Spectrogram sp;
-    const auto s = sine(1000.0f, 0.5f, 48000.0f, 8192);
-    sp.push(s.data(), 8192);
-    std::vector<float> rows(200);
-    columnToRows(sp.column(), 48000.0f, 200, 27.5f, 16000.0f, -90.0f, rows.data());
-    int best = 0;
-    for (int i = 0; i < 200; ++i) if (rows[i] > rows[best]) best = i;
-    CHECK(std::fabs(best - freqToRow(1000.0f, 27.5f, 16000.0f, 200)) < 3.0);
-    CHECK(rows[best] > 0.8f);
-    for (float v : rows) CHECK(v >= 0.0f && v <= 1.0f);
-}
-
-TEST(rows_above_nyquist_are_blank)
-{
-    struct Leg { float rate, fHi; };
-    for (Leg leg : { Leg { 44100.0f, 48000.0f }, Leg { 48000.0f, 48000.0f }, Leg { 96000.0f, 60000.0f }, Leg { 22050.0f, 16000.0f } }) {
-        Spectrogram sp;
-        const auto s = sine(1000.0f, 0.5f, leg.rate, 8192);
-        sp.push(s.data(), 8192);
-        const int n = 150;
-        std::vector<float> rows((size_t)n, 1.0f);
-        const float nyquist = leg.rate / 2;
-        columnToRows(sp.column(), leg.rate, n, 27.5f, leg.fHi, -90.0f, rows.data());
-        int blankChecked = 0, shown = 0;
-        for (int i = 0; i < n; ++i) {
-            CHECK(std::isfinite(rows[(size_t)i]) && rows[(size_t)i] >= 0.0f && rows[(size_t)i] <= 1.0f);
-            if (rowToFreq((float)(i + 1), 27.5f, leg.fHi, n) >= nyquist) { CHECK(rows[(size_t)i] == 0.0f); ++blankChecked; }
-            if (rows[(size_t)i] > 0.0f) ++shown;
-        }
-        CHECK(shown > 0);
-        if (leg.fHi > nyquist) CHECK(blankChecked > 0); // a leg with a range above Nyquist really checks blank rows
-
-        // loud column: every bin at 0 dB, so an unblanked row above Nyquist would read 1.0 (a floor-level
-        // column would read 0 either way and could not tell blanking from clamping to the top bin)
-        {
-            const int before = check::failures();
-            const std::vector<float> loud(2049, 0.0f);
-            std::vector<float> lr((size_t)n, 0.5f);
-            columnToRows(loud, leg.rate, n, 27.5f, leg.fHi, -90.0f, lr.data());
-            int blank = 0, lit = 0, straddle = 0;
-            for (int i = 0; i < n; ++i) {
-                const float lo = rowToFreq((float)(i + 1), 27.5f, leg.fHi, n), hi = rowToFreq((float)i, 27.5f, leg.fHi, n);
-                if (lo >= nyquist) { CHECK(lr[(size_t)i] == 0.0f); ++blank; }
-                else { CHECK(lr[(size_t)i] == 1.0f); ++lit; }
-                if (lo < nyquist && hi >= nyquist) { CHECK(lr[(size_t)i] == 1.0f); ++straddle; }
-            }
-            CHECK(lit > 0);
-            if (leg.fHi > nyquist) { CHECK(blank > 0); CHECK(straddle == 1); }
-            if (check::failures() != before) std::printf("  ^ loud-column leg rate %g fHi %g\n", leg.rate, leg.fHi);
-        }
-    }
-}
-
-TEST(column_to_rows_survives_degenerate_input)
-{
-    Spectrogram sp;
-    const auto s = sine(1000.0f, 0.5f, 48000.0f, 8192);
-    sp.push(s.data(), 8192);
-    std::vector<float> rows(200, 0.5f);
-    auto inRange = [&](int n) { for (int i = 0; i < n; ++i) CHECK(std::isfinite(rows[(size_t)i]) && rows[(size_t)i] >= 0.0f && rows[(size_t)i] <= 1.0f); };
-    columnToRows(std::vector<float> { -10.0f }, 48000.0f, 50, 27.5f, 16000.0f, -90.0f, rows.data()); // one bin
-    inRange(50);
-    columnToRows(std::vector<float> {}, 48000.0f, 50, 27.5f, 16000.0f, -90.0f, rows.data());       // empty: no access, no crash
-    columnToRows(sp.column(), 48000.0f, 0, 27.5f, 16000.0f, -90.0f, rows.data());
-    columnToRows(sp.column(), 0.0f, 50, 27.5f, 16000.0f, -90.0f, rows.data());                       // rate 0: all blank
-    for (int i = 0; i < 50; ++i) CHECK(rows[(size_t)i] == 0.0f);
-    columnToRows(sp.column(), std::nanf(""), 50, 27.5f, 16000.0f, -90.0f, rows.data());
-    for (int i = 0; i < 50; ++i) CHECK(rows[(size_t)i] == 0.0f);
-    columnToRows(sp.column(), 48000.0f, 50, 16000.0f, 27.5f, -90.0f, rows.data());                   // hi < lo
-    inRange(50);
-    columnToRows(sp.column(), 48000.0f, 200, 27.5f, 16000.0f, -90.0f, rows.data());                  // rows narrower than a bin
-    inRange(200);
-    for (float hz : { 0.0f, -5.0f, std::nanf("") }) {
-        const float r = freqToRow(hz, 27.5f, 16000.0f, 100);
-        CHECK(std::isfinite(r) && r >= 0.0f && r <= 100.0f);
-    }
-    for (auto lh : { std::pair<float, float> { 100.0f, 100.0f }, { 200.0f, 100.0f } }) {
-        const float r = freqToRow(440.0f, lh.first, lh.second, 100);
-        CHECK(std::isfinite(r) && r >= 0.0f && r <= 100.0f);
-    }
-}
-
-TEST(spectrogram_clear_and_non_finite_input)
-{
-    Spectrogram sp;
-    const auto s = sine(1000.0f, 0.5f, 48000.0f, 8192);
-    sp.push(s.data(), 8192);
-    sp.clear();
-    std::vector<float> z(2 * 8192, 0.0f);
-    CHECK(sp.push(z.data(), 8192) >= 4);
-    for (float v : sp.column()) CHECK(v == -120.0f);
-    std::vector<float> bad(2 * 8192, 0.1f);
-    bad[2 * 5000] = INFINITY;
-    bad[2 * 6000 + 1] = std::nanf("");
-    Spectrogram sp2;
-    sp2.push(bad.data(), 8192);
-    for (float v : sp2.column()) CHECK(std::isfinite(v));
-    sp2.push(bad.data(), 8192);
-    for (float v : sp2.column()) CHECK(std::isfinite(v));
-}
-
-TEST(amplitudes_in_db_are_always_finite)
-{
-    CHECK_NEAR(amplitudeDb(1.0f, 1.0f), 0.0, 1e-6);
-    CHECK_NEAR(amplitudeDb(0.1f, 1.0f), -20.0, 1e-4);
-    CHECK(amplitudeDb(0.0f, 1.0f) == -200.0f);
-    CHECK(amplitudeDb(1.0f, 0.0f) == -200.0f);
-    CHECK(partialHeight01(1.0f, 1.0f, -60.0f) == 1.0f);
-    CHECK(partialHeight01(0.001f, 1.0f, -60.0f) == 0.0f);   // exactly at the floor
-    CHECK(partialHeight01(0.0f, 1.0f, -60.0f) == 0.0f);
-    CHECK_NEAR(keyFrequency(48), 440.0, 1e-3);
-    CHECK_NEAR(keyFrequency(0), 27.5, 1e-4);
-}
-
-namespace {
-std::vector<float> noiseStereo(size_t frames)
-{
-    std::vector<float> s(2 * frames);
-    unsigned x = 12345u;
-    for (size_t i = 0; i < frames; ++i) {
-        x = x * 1664525u + 1013904223u;
-        const float l = ((x >> 8) & 0xffff) / 32768.0f - 1.0f;
-        x = x * 1664525u + 1013904223u;
-        const float r = ((x >> 8) & 0xffff) / 32768.0f - 1.0f;
-        s[2 * i] = 0.3f * l + 0.3f * std::sin(0.01f * (float)i);
-        s[2 * i + 1] = 0.3f * r;
-    }
-    return s;
-}
-}
-
-TEST(spectrogram_is_independent_of_the_chunking)
-{
-    const size_t total = 30000;
-    const auto s = noiseStereo(total);
-    // reference: one frame at a time, every completed column recorded with the frame count at completion
-    Spectrogram ref;
-    std::vector<std::pair<size_t, std::vector<float>>> refCols;
-    for (size_t i = 0; i < total; ++i)
-        if (ref.push(s.data() + 2 * i, 1) > 0) refCols.push_back({ i + 1, ref.column() });
-    CHECK(refCols.size() == (total - 4096) / 1024 + 1);
-
-    Spectrogram sp;
-    const size_t sizes[] = { 1, 7, 1000, 4097 };
-    size_t pos = 0, k = 0, completed = 0, compared = 0;
-    while (pos < total) {
-        const size_t n = std::min(sizes[k++ % 4], total - pos);
-        const int cols = sp.push(s.data() + 2 * pos, n);
-        pos += n;
-        completed += (size_t)cols;
-        if (cols > 0) { // the newest column equals the reference column of the last hop boundary <= pos
-            const std::vector<float>* want = nullptr;
-            for (const auto& rc : refCols) if (rc.first <= pos) want = &rc.second;
-            CHECK(want != nullptr && sp.column() == *want);
-            ++compared;
-        }
-    }
-    CHECK(completed == refCols.size());
-    CHECK(compared > 10);
-}
-
-TEST(spectrogram_stays_aligned_over_a_long_run)
-{
-    const size_t total = 1000000, N = 4096, hop = 1024;
-    const auto s = noiseStereo(total);
-    Spectrogram sp;
-    size_t completed = 0;
-    for (size_t pos = 0; pos < total; pos += 3000)
-        completed += (size_t)sp.push(s.data() + 2 * pos, std::min<size_t>(3000, total - pos));
-    CHECK(completed == (total - N) / hop + 1);
-    const size_t e = N + hop * ((total - N) / hop); // frame count at the last column
-    Spectrogram fresh;
-    CHECK(fresh.push(s.data() + 2 * (e - N), N) == 1);
-    CHECK(sp.column() == fresh.column());
-}
 
 static_assert(sizeof(PeTelemetryFrame) == 44224, "the frame layout is part of the C ABI (engine/src/telemetry.rs)");
 static_assert(offsetof(PeTelemetryFrame, key) == 18880 && sizeof(PeTelemetryKey) == 288, "the keys' layout too");
@@ -2712,31 +1901,6 @@ TEST(ui_state_keeps_the_panel_settings_and_rejects_nonsense)
     CHECK(parseUiState("open=0;zoom=100;diag=2;lo=nan;hi=inf;floor=nan").lo == 27.5f);
 }
 
-TEST(cents_from_the_nominal_harmonic)
-{
-    int n = 0;
-    CHECK(std::fabs(centsFromHarmonic(220.0f, 55.0f, n)) < 1e-3f && n == 4);
-    CHECK(std::fabs(centsFromHarmonic(55.0f * std::pow(2.0f, 10.0f / 1200.0f), 55.0f, n) - 10.0f) < 0.01f && n == 1);
-    for (int h = 1; h <= 20; ++h) {
-        const float c = centsFromHarmonic(55.0f * (float)h * 1.002f, 55.0f, n); // a little sharp
-        CHECK(n == h && c > 0 && c < 5);
-    }
-    // A1: the fundamental is not listed; a partial near 2 f0 against the key's nominal pitch: small, not +57
-    const float c = centsFromHarmonic(109.7f, keyFrequency(12), n);
-    CHECK(n == 2 && std::fabs(c) < 10); // 109.7 is 4.7 cents flat of 2 * 55
-    CHECK(centsFromHarmonic(110.3f, keyFrequency(12), n) > 0 && n == 2);
-    CHECK(centsFromHarmonic(0.0f, 55.0f, n) == 0 && n == 1);
-    CHECK(centsFromHarmonic(100.0f, 0.0f, n) == 0 && n == 1);
-    CHECK(centsFromHarmonic(NAN, 55.0f, n) == 0 && n == 1);
-    CHECK(centsFromHarmonic(100.0f, INFINITY, n) == 0 && n == 1);
-    CHECK(centsFromHarmonic(20.0f, 55.0f, n) < 0 && n == 1); // below the fundamental: n stays 1
-}
-
-TEST(key_names_at_the_edges)
-{
-    CHECK(keyName(0) == "A0" && keyName(87) == "C8" && keyName(39) == "C4" && keyName(12) == "A1" && keyName(-5) == "A0" && keyName(200) == "C8");
-}
-
 TEST(ui_state_boundaries)
 {
     CHECK(parseUiState("open=0;zoom=100;diag=2;lo=19;hi=8000;floor=-90").lo == 27.5f);
@@ -2937,219 +2101,33 @@ TEST(pedal_mixer_a_drag_at_exactly_the_stale_value_stays_muted_until_it_moves)
     CHECK(m.setUi(0.0f).call && m.applied() == 0.0f);
 }
 
-// ---- the strip's pointer state machine (StripInteraction) with a fake host
-
-namespace {
-struct FakeStrip {
-    std::vector<std::string> log; // "on 12", "off 12", "pedal 0.5 begin", "levelToggle" ...
-    int brackets = 0;             // open pedal gestures (begin - end)
-    int maxBrackets = 0;
-    std::set<int> sounding;
-    int stuckOrDouble = 0;        // a noteOn of a sounding key, or a noteOff of a silent one
-    int levelToggles = 0, analysisToggles = 0, vizToggles = 0, detailClicks = 0;
-    float lastPedal = -1;
-    int sostenutoBrackets = 0, sostenutoState = -1; // open sostenuto gestures; the last value sent
-    int softBrackets = 0;
-    float lastSoft = -1;
-    StripHost host()
-    {
-        StripHost h;
-        h.noteOn = [this](int k, int v) { log.push_back("on " + std::to_string(k)); (void)v; if (!sounding.insert(k).second) ++stuckOrDouble; };
-        h.noteOff = [this](int k) { log.push_back("off " + std::to_string(k)); if (!sounding.erase(k)) ++stuckOrDouble; };
-        h.pedal = [this](float d, bool begin, bool end) {
-            log.push_back("pedal " + std::to_string(d) + (begin ? " begin" : "") + (end ? " end" : ""));
-            if (begin) ++brackets;
-            if (end) --brackets;
-            maxBrackets = std::max(maxBrackets, brackets);
-            lastPedal = d;
-        };
-        h.sostenuto = [this](bool down, bool begin, bool end) {
-            log.push_back(std::string("sostenuto ") + (down ? "down" : "up") + (begin ? " begin" : "") + (end ? " end" : ""));
-            sostenutoBrackets += (int)begin - (int)end;
-            sostenutoState = down;
-        };
-        h.soft = [this](float d, bool begin, bool end) {
-            log.push_back("soft " + std::to_string(d) + (begin ? " begin" : "") + (end ? " end" : ""));
-            softBrackets += (int)begin - (int)end;
-            lastSoft = d;
-        };
-        h.levelToggle = [this] { ++levelToggles; log.push_back("levelToggle"); };
-        h.analysisToggle = [this] { ++analysisToggles; log.push_back("analysisToggle"); };
-        h.vizToggle = [this] { ++vizToggles; log.push_back("vizToggle"); };
-        h.detailClicked = [this] { ++detailClicks; };
-        return h;
-    }
-};
-
-/// the view at `top` (window-logical): a level with a panel has the 300 px panel above the header (as DiagView::layout)
-StripLayout stripLayout(float top, int level, float width = 900)
+TEST(quick_zoom_requests_build_on_the_last_requested_size)
 {
-    StripLayout l;
-    l.top = top;
-    l.panelH = diagPanel(level) != 0 ? 300.0f : 0.0f;
-    const float header = top + l.panelH;
-    l.keyboardTab = { 8, header + 3, 96, 18 };
-    l.analysisTab = { 112, header + 3, 84, 18 };
-    l.vizTab = { 204, header + 3, 108, 18 };
-    l.strip = computeStrip({ 0, header + 24, width, 46 });
-    return l;
+    WindowResizeTracker tracker;
+    const uint32_t first = tracker.zoomed(624, 1.0, 1.25, 450, 1000);
+    CHECK(first == 780);
+    const uint32_t second = tracker.zoomed(624, 1.25, 1.5, 490, 1010);
+    CHECK(second == 936); // use 780 pending from the host, not stale getHeight() == 624
+    tracker.hostResized(first, 1020);
+    CHECK(tracker.pending(1020)); // the newer zoom request is still outstanding
+    tracker.hostResized(second, 1030);
+    CHECK(!tracker.pending(1030));
+    CHECK(tracker.zoomed(second, 1.5, 1.75, 490, 1040) == 1092);
 }
 
-struct StripRig {
-    FakeStrip fake;
-    StripInteraction in;
-    StripLayout l;
-    StripRig(int level = 1, float top = 100) : in(fake.host()), l(stripLayout(top, level)) { in.setLayout(l); in.setLevel(level); }
-    Point2 key(int k, float fy = 0.5f) const { return { keyCenterX(l.strip, k), l.strip.keys[(size_t)k].r.y + l.strip.keys[(size_t)k].r.h * fy }; }
-    Point2 soft(float depth) const { return { l.strip.soft.x + l.strip.soft.w / 2, l.strip.soft.y + l.strip.soft.h * depth }; }
-    Point2 sostenuto() const { return { l.strip.sostenuto.x + l.strip.sostenuto.w / 2, l.strip.sostenuto.y + l.strip.sostenuto.h / 2 }; }
-    Point2 pedal(float depth) const { return { l.strip.pedal.x + l.strip.pedal.w / 2, l.strip.pedal.y + l.strip.pedal.h * depth }; }
-};
-}
-
-TEST(strip_interaction_key_drag_plays_and_releases_every_note)
+TEST(clamped_or_expired_zoom_requests_rebase_from_the_host_size)
 {
-    StripRig r;
-    const Point2 a = r.key(39, 0.9f), b = r.key(40, 0.9f);
-    CHECK(r.in.press(a.x, a.y) == StripInteraction::Press::Ours);
-    CHECK(r.in.dragging() && r.fake.sounding.count(39));
-    CHECK(r.in.motion(b.x, b.y)); // glissando: the next key replaces it
-    CHECK(r.fake.sounding == std::set<int>({ 40 }));
-    CHECK(r.in.motion(5.0f, 5.0f)); // off the keys (still dragging): silent, and still ours
-    CHECK(r.fake.sounding.empty());
-    CHECK(r.in.motion(a.x, a.y)); // back on the keys: plays again
-    CHECK(r.fake.sounding == std::set<int>({ 39 }));
-    CHECK(r.in.release());
-    CHECK(r.fake.sounding.empty() && r.fake.stuckOrDouble == 0 && !r.in.dragging());
-    CHECK(!r.in.motion(a.x, a.y)); // hovering plays nothing
-    CHECK(r.fake.sounding.empty());
-}
+    WindowResizeTracker clamped;
+    CHECK(clamped.zoomed(624, 1.0, 1.25, 450, 1000) == 780);
+    clamped.hostResized(750, 1010); // the host's clamped size becomes the base
+    CHECK(!clamped.pending(1010));
+    CHECK(clamped.zoomed(750, 1.25, 1.5, 450, 1020) == 900);
 
-TEST(strip_interaction_pedal_drag_brackets_and_springs_back_to_0)
-{
-    StripRig r;
-    const Point2 p = r.pedal(0.5f);
-    CHECK(r.in.press(p.x, p.y) == StripInteraction::Press::Ours);
-    CHECK(r.fake.brackets == 1 && r.in.pedalDragging());
-    CHECK_NEAR(r.in.pedalSent(), 0.5, 0.03);
-    const Point2 q = r.pedal(0.9f);
-    CHECK(r.in.motion(q.x, q.y));
-    CHECK(r.fake.brackets == 1 && r.fake.lastPedal > 0.8f && r.in.pedalSent() == r.fake.lastPedal);
-    CHECK(r.in.release());
-    CHECK(r.fake.brackets == 0 && r.fake.maxBrackets == 1);
-    CHECK(r.fake.lastPedal == 0.0f && r.in.pedalSent() == 0.0f); // the pedal sends 0 on release
-    CHECK(r.fake.log.back().find("end") != std::string::npos);
-    CHECK(!r.in.release()); // a second release: nothing active, not ours, no second end
-    CHECK(r.fake.brackets == 0 && r.fake.log.size() == 3);
-    CHECK(r.fake.sounding.empty());
-}
-
-TEST(strip_has_two_separate_levers_inside_the_area)
-{
-    const StripGeometry g = computeStrip({ 0, 0, 900, 44 });
-    CHECK(g.sostenuto.x + g.sostenuto.w <= g.pedal.x); // the sostenuto lies left of the sustain
-    CHECK(g.keys[87].r.x + g.keys[87].r.w <= g.sostenuto.x + 0.01f);
-    CHECK(g.sostenuto.w > 8 && g.sostenuto.h > 8);
-    CHECK(g.pedal.x + g.pedal.w <= 900.0f && g.sostenuto.x >= g.keysArea.x + g.keysArea.w - 0.01f);
-}
-
-TEST(strip_has_three_levers_in_a_row_left_to_right_soft_sostenuto_sustain)
-{
-    const StripGeometry g = computeStrip({ 0, 0, 900, 44 });
-    CHECK(g.soft.x + g.soft.w <= g.sostenuto.x && g.sostenuto.x + g.sostenuto.w <= g.pedal.x);
-    CHECK(g.keys[87].r.x + g.keys[87].r.w <= g.soft.x + 0.01f && g.soft.x >= g.keysArea.x + g.keysArea.w - 0.01f);
-    CHECK_NEAR(softDepthAt(g, g.soft.y - 10), 0.0, 1e-6);
-    CHECK_NEAR(softDepthAt(g, g.soft.y + g.soft.h + 10), 1.0, 1e-6);
-    CHECK_NEAR(softDepthAt(g, g.soft.y + g.soft.h / 2), 0.5, 1e-3);
-}
-
-TEST(strip_interaction_soft_drag_brackets_follows_the_pointer_and_springs_back)
-{
-    StripRig r;
-    const Point2 p = r.soft(0.4f);
-    CHECK(r.in.press(p.x, p.y) == StripInteraction::Press::Ours);
-    CHECK(r.in.softDragging() && r.fake.softBrackets == 1 && !r.in.pedalDragging() && !r.in.sostenutoDragging());
-    CHECK_NEAR(r.in.softSent(), 0.4, 0.03);
-    const Point2 q = r.soft(0.9f);
-    CHECK(r.in.motion(q.x, q.y));
-    CHECK(r.fake.softBrackets == 1 && r.fake.lastSoft > 0.8f && r.in.softSent() == r.fake.lastSoft);
-    CHECK(r.in.release());
-    CHECK(r.fake.softBrackets == 0 && r.fake.lastSoft == 0.0f && r.in.softSent() == 0.0f);
-    CHECK(!r.in.release());
-    CHECK(r.fake.sounding.empty() && r.fake.brackets == 0 && r.fake.sostenutoBrackets == 0);
-}
-
-TEST(strip_all_pedals_is_as_before)
-{
-    const StripGeometry a = computeStrip({ 0, 0, 900, 44 }), b = computeStrip({ 0, 0, 900, 44 }, Pedals {});
-    CHECK_NEAR(b.pedal.x, 900 - kPedalWidth + 4, 1e-4);
-    CHECK_NEAR(b.keysArea.w, 900 - kPedalWidth - kSostenutoWidth - kSoftWidth, 1e-4);
-    CHECK(a.soft.x == b.soft.x && a.sostenuto.x == b.sostenuto.x);
-}
-
-TEST(strip_without_the_soft_pedal_gives_its_width_to_the_keys)
-{
-    const StripGeometry g = computeStrip({ 0, 0, 900, 44 }, Pedals { false, true, true });
-    CHECK(g.soft.w == 0);
-    CHECK_NEAR(g.pedal.x, 900 - kPedalWidth + 4, 1e-4); // the sustain stays rightmost
-    CHECK_NEAR(g.keysArea.w, 900 - kPedalWidth - kSostenutoWidth, 1e-4);
-    CHECK(g.keys[87].r.x + g.keys[87].r.w <= g.sostenuto.x + 0.01f);
-}
-
-TEST(strip_without_pedals_is_all_keys)
-{
-    const StripGeometry g = computeStrip({ 0, 0, 900, 44 }, Pedals { false, false, false });
-    CHECK(g.soft.w == 0 && g.sostenuto.w == 0 && g.pedal.w == 0);
-    CHECK_NEAR(g.keysArea.w, 900, 1e-4);
-    CHECK(!g.pedal.contains(899, 20) && !g.soft.contains(899, 20));
-}
-
-TEST(diag_bar_without_pedals_reaches_the_edge)
-{
-    const StripGeometry g = computeStrip({ 0, 40, 900, 44 }, Pedals { false, false, false });
-    CHECK(diagBar(900, 10, 24, true, g).working.w > 0);
-}
-
-TEST(diag_bar_stops_at_the_leftmost_pedal_present)
-{
-    // the sostenuto at W - 60 once the soft lever is gone: "updating…" fits up to 8 px before it
-    const float e = [] { const Rect r = diagBar(2000, 10, 24, true, computeStrip({ 0, 40, 2000, 44 })).working; return r.x + r.w; }();
-    const float w = e + 8 + 60 + 2;
-    CHECK(diagBar(w, 10, 24, true, computeStrip({ 0, 40, w, 44 }, Pedals { false, true, true })).working.w > 0);
-}
-
-TEST(strip_interaction_the_detail_reminder_takes_a_click)
-{
-    StripRig r;
-    const float y = r.l.vizTab.y + 5;
-    r.in.press(330, y);
-    CHECK(r.fake.detailClicks == 0); // none shown: the header's empty part
-    r.l.detail = { 320, r.l.vizTab.y, 120, 18 };
-    r.in.setLayout(r.l);
-    CHECK(r.in.press(330, y) == StripInteraction::Press::Ours && r.fake.detailClicks == 1);
-    CHECK(!r.in.dragging() && r.fake.log.empty());
-}
-
-TEST(strip_interaction_a_missing_pedal_is_a_key)
-{
-    StripRig r;
-    r.l.strip = computeStrip(r.l.strip.area, Pedals { false, false, false });
-    r.in.setLayout(r.l);
-    r.in.press(r.l.strip.keysArea.x + r.l.strip.keysArea.w - 1, r.l.strip.area.y + 10);
-    CHECK(!r.in.pedalDragging() && !r.in.softDragging() && !r.in.sostenutoDragging());
-    CHECK(!r.fake.sounding.empty());
-    r.in.cancel();
-}
-
-TEST(strip_interaction_a_dragged_pedal_gone_is_released)
-{
-    StripRig r;
-    const Rect p = r.l.strip.pedal;
-    r.in.press(p.x + p.w / 2, p.y + p.h / 2);
-    CHECK(r.in.pedalDragging());
-    r.l.strip = computeStrip(r.l.strip.area, Pedals { false, false, false });
-    r.in.setLayout(r.l);
-    CHECK(!r.in.pedalDragging() && r.fake.brackets == 0); // begun and ended once
+    WindowResizeTracker expired;
+    CHECK(expired.zoomed(624, 1.0, 1.25, 450, 1000) == 780);
+    CHECK(expired.pending(1500));
+    CHECK(!expired.pending(1000 + WindowResizeTracker::kExpiryMs));
+    CHECK(expired.zoomed(700, 1.25, 1.5, 450, 2000) == 840); // expired: use current host size
 }
 
 TEST(pedals_follow_the_report)
@@ -3181,43 +2159,6 @@ TEST(soft_pedal_mixer_is_continuous_like_the_sustain)
     CHECK(c.call && std::fabs(c.depth - 64.0f / 127.0f) < 1e-6f);
 }
 
-TEST(strip_interaction_sostenuto_is_down_while_pressed_and_springs_back)
-{
-    StripRig r;
-    const Point2 s = r.sostenuto();
-    CHECK(r.in.press(s.x, s.y) == StripInteraction::Press::Ours);
-    CHECK(r.in.sostenutoDragging() && r.in.dragging() && r.fake.sostenutoBrackets == 1 && r.fake.sostenutoState == 1);
-    CHECK(!r.in.pedalDragging() && r.fake.brackets == 0 && r.fake.sounding.empty()); // only this lever
-    CHECK(r.in.motion(s.x, s.y - 3)); // moving while held: still ours, no second event
-    CHECK(r.fake.log.size() == 1);
-    CHECK(r.in.release());
-    CHECK(r.fake.sostenutoBrackets == 0 && r.fake.sostenutoState == 0 && !r.in.sostenutoDragging());
-    CHECK(r.fake.log.back() == "sostenuto up end");
-    CHECK(!r.in.release() && r.fake.log.size() == 2); // nothing left to release
-}
-
-TEST(strip_interaction_a_lost_release_closes_the_sostenuto_before_the_next_press)
-{
-    StripRig r;
-    const Point2 s = r.sostenuto(), p = r.pedal(0.5f);
-    r.in.press(s.x, s.y);
-    CHECK(r.in.press(p.x, p.y) == StripInteraction::Press::Ours); // the release never came
-    CHECK(r.fake.sostenutoBrackets == 0 && r.fake.sostenutoState == 0 && !r.in.sostenutoDragging());
-    CHECK(r.in.pedalDragging());
-    r.in.press(s.x, s.y);
-    r.in.cancel(); // focus lost: both closed, exactly once
-    r.in.cancel();
-    CHECK(r.fake.sostenutoBrackets == 0 && r.fake.brackets == 0 && !r.in.dragging());
-}
-
-TEST(strip_interaction_the_sostenuto_lever_exists_only_on_the_open_strip)
-{
-    StripRig r(0);
-    const Point2 s = r.sostenuto();
-    r.in.press(s.x, s.y);
-    CHECK(!r.in.sostenutoDragging() && r.fake.log.empty());
-}
-
 TEST(sostenuto_mixer_cc66_and_the_lever_combine_as_on_off)
 {
     PedalMixer m;
@@ -3235,263 +2176,6 @@ TEST(sostenuto_mixer_cc66_and_the_lever_combine_as_on_off)
     CHECK(!c.call); // already down
     c = m.setUi(0.0f);
     CHECK(!c.call); // CC66 still holds it
-}
-
-TEST(strip_interaction_cancel_ends_what_is_active_exactly_once)
-{
-    StripRig r;
-    const Point2 k = r.key(30);
-    r.in.press(k.x, k.y);
-    r.in.cancel();
-    r.in.cancel();
-    CHECK(r.fake.sounding.empty() && r.fake.stuckOrDouble == 0 && !r.in.dragging());
-    const Point2 p = r.pedal(0.7f);
-    r.in.press(p.x, p.y);
-    r.in.cancel();
-    r.in.cancel();
-    CHECK(r.fake.brackets == 0 && r.fake.maxBrackets == 1 && r.fake.lastPedal == 0.0f);
-    int ends = 0;
-    for (const std::string& s : r.fake.log) ends += s.find(" end") != std::string::npos;
-    CHECK(ends == 1);
-}
-
-TEST(strip_interaction_a_press_cancels_a_stale_drag_wherever_it_lands)
-{
-    // the lost release: the strip drag is still set when the next press arrives, ABOVE the strip (a control)
-    for (int what = 0; what < 2; ++what) {
-        StripRig r;
-        const Point2 s = what == 0 ? r.key(20) : r.pedal(0.4f);
-        r.in.press(s.x, s.y);
-        CHECK(r.in.dragging());
-        CHECK(r.in.press(300.0f, r.l.top - 10.0f) == StripInteraction::Press::Outside); // a control above
-        CHECK(!r.in.dragging());                                                      // cancelled first
-        CHECK(r.fake.sounding.empty() && r.fake.brackets == 0 && r.fake.stuckOrDouble == 0);
-        CHECK(r.fake.lastPedal == 0.0f || what == 0);
-        // the control's own release must not be claimed (PianoUI ends its edit bracket on a release we do not take)
-        CHECK(!r.in.release());
-    }
-}
-
-TEST(strip_interaction_a_stale_drag_is_cancelled_by_a_press_in_every_zone)
-{
-    const float x = 400;
-    for (int zone = 0; zone < 4; ++zone) {
-        StripRig r(2);
-        const Point2 k = r.key(30);
-        r.in.press(k.x, k.y);
-        const float y = zone == 0 ? r.l.top + 50 : zone == 1 ? r.l.keyboardTab.y + 5 : zone == 2 ? r.l.strip.keysArea.y + 20 : r.l.top - 5;
-        r.in.press(x, y);
-        r.in.release();
-        CHECK(r.fake.stuckOrDouble == 0);
-        CHECK(!r.fake.sounding.count(30) || zone == 2); // zone 2 pressed another key (then released)
-        CHECK(r.fake.sounding.empty());
-        CHECK(r.fake.brackets == 0);
-    }
-}
-
-TEST(strip_interaction_release_after_a_lost_release_does_not_claim_the_event)
-{
-    StripRig r;
-    const Point2 k = r.key(50);
-    r.in.press(k.x, k.y);
-    // no release arrives (lost). The next press is on a control above: it cancels, and its release is not ours
-    CHECK(r.in.press(200.0f, 20.0f) == StripInteraction::Press::Outside);
-    CHECK(!r.in.release());
-    // a control drag over the strip never starts a strip drag, and its release is not ours either
-    CHECK(!r.in.motion(k.x, k.y));
-    CHECK(!r.in.release());
-    CHECK(r.fake.sounding.empty() && r.fake.brackets == 0);
-    // the old code returned `true` here (the stale flag), leaving the control's edit bracket open: mutant check in the report
-}
-
-TEST(the_panels_open_with_or_without_the_strip)
-{
-    // 0 collapsed, 1 strip, 2 strip + analysis, 3 strip + visualization (as saved before), 4 analysis, 5 visualization
-    for (int l = 0; l <= 5; ++l) {
-        CHECK(diagStrip(l) == (l >= 1 && l <= 3));
-        CHECK(diagPanel(l) == (l == 2 || l == 4 ? 1 : l == 3 || l == 5 ? 2 : 0));
-        CHECK(diagStrip(toggleStrip(l)) != diagStrip(l) && diagPanel(toggleStrip(l)) == diagPanel(l)); // the panel stays
-    }
-    const int analysis[6] = { 4, 2, 1, 2, 0, 4 }, viz[6] = { 5, 3, 3, 1, 5, 0 };
-    for (int l = 0; l <= 5; ++l) {
-        CHECK(toggleAnalysis(l) == analysis[l] && diagStrip(toggleAnalysis(l)) == diagStrip(l)); // the strip stays
-        CHECK(toggleViz(l) == viz[l] && diagStrip(toggleViz(l)) == diagStrip(l));
-    }
-}
-
-TEST(strip_interaction_routes_the_press_by_zone)
-{
-    { // level 0: the three tabs (a panel opens without the strip); the rest of the header is ours but plays nothing
-        StripRig r(0);
-        CHECK(r.in.press(r.l.keyboardTab.x + 3, r.l.keyboardTab.y + 3) == StripInteraction::Press::Ours && r.fake.levelToggles == 1);
-        CHECK(r.in.press(r.l.analysisTab.x + 3, r.l.analysisTab.y + 3) == StripInteraction::Press::Ours && r.fake.analysisToggles == 1);
-        CHECK(r.in.press(r.l.vizTab.x + 3, r.l.vizTab.y + 3) == StripInteraction::Press::Ours && r.fake.vizToggles == 1);
-        const Point2 k = r.key(30), p = r.pedal(0.5f); // where a strip would be (stale geometry): level 0 has none
-        CHECK(r.in.press(k.x, k.y) == StripInteraction::Press::Ours && !r.in.dragging());
-        CHECK(r.in.press(p.x, p.y) == StripInteraction::Press::Ours && !r.in.dragging());
-        CHECK(r.fake.sounding.empty() && r.fake.brackets == 0);
-        CHECK(!r.in.release());
-        CHECK(r.in.press(10, r.l.top - 1) == StripInteraction::Press::Outside);
-        CHECK(r.fake.log.size() == 3); // the three toggles
-    }
-    for (int level : { 4, 5 }) { // a panel without the strip: the panel routed out, the tabs work, no strip to play
-        StripRig r(level);
-        CHECK(r.in.press(300, r.l.top + 10) == StripInteraction::Press::Panel);
-        CHECK(r.in.press(r.l.analysisTab.x + 3, r.l.analysisTab.y + 3) == StripInteraction::Press::Ours && r.fake.analysisToggles == 1);
-        CHECK(r.in.press(r.l.vizTab.x + 3, r.l.vizTab.y + 3) == StripInteraction::Press::Ours && r.fake.vizToggles == 1);
-        const Point2 k = r.key(30), p = r.pedal(0.5f);
-        CHECK(r.in.press(k.x, k.y) == StripInteraction::Press::Ours && !r.in.dragging());
-        CHECK(r.in.press(p.x, p.y) == StripInteraction::Press::Ours && !r.in.dragging());
-        CHECK(r.fake.sounding.empty() && r.fake.brackets == 0);
-    }
-    { // level 1: the three tabs, the pedal and the keys
-        StripRig r(1);
-        CHECK(r.in.press(r.l.analysisTab.x + 3, r.l.analysisTab.y + 3) == StripInteraction::Press::Ours && r.fake.analysisToggles == 1);
-        CHECK(r.in.press(r.l.vizTab.x + 3, r.l.vizTab.y + 3) == StripInteraction::Press::Ours && r.fake.vizToggles == 1 && r.fake.analysisToggles == 1);
-        CHECK(r.in.press(r.l.keyboardTab.x + 3, r.l.keyboardTab.y + 3) == StripInteraction::Press::Ours && r.fake.levelToggles == 1);
-        CHECK(!r.in.dragging());
-        CHECK(r.in.press(r.l.vizTab.x + r.l.vizTab.w + 100, r.l.keyboardTab.y + 3) == StripInteraction::Press::Ours); // header gap
-        CHECK(r.fake.levelToggles == 1 && r.fake.analysisToggles == 1 && r.fake.vizToggles == 1);
-        CHECK(!r.in.dragging());
-        const Point2 p = r.pedal(0.2f);
-        CHECK(r.in.press(p.x, p.y) == StripInteraction::Press::Ours && r.in.pedalDragging());
-        r.in.release();
-    }
-    { // level 2: the panel is routed out, the header and strip as at level 1
-        StripRig r(2);
-        CHECK(r.in.press(300, r.l.top + 10) == StripInteraction::Press::Panel);
-        CHECK(r.in.press(300, r.l.top + r.l.panelH - 0.5f) == StripInteraction::Press::Panel);
-        CHECK(r.in.press(r.l.keyboardTab.x + 3, r.l.keyboardTab.y + 3) == StripInteraction::Press::Ours && r.fake.levelToggles == 1);
-        CHECK(!r.in.dragging());
-        const Point2 k = r.key(60);
-        CHECK(r.in.press(k.x, k.y) == StripInteraction::Press::Ours && r.fake.sounding.count(60));
-        r.in.release();
-        CHECK(r.fake.sounding.empty() && r.fake.stuckOrDouble == 0);
-    }
-    { // level 3: the visualization's panel the same, its tab toggles it
-        StripRig r(3);
-        CHECK(r.in.press(300, r.l.top + 10) == StripInteraction::Press::Panel);
-        CHECK(r.in.press(r.l.vizTab.x + 3, r.l.vizTab.y + 3) == StripInteraction::Press::Ours && r.fake.vizToggles == 1);
-        const Point2 k = r.key(40);
-        CHECK(r.in.press(k.x, k.y) == StripInteraction::Press::Ours && r.fake.sounding.count(40));
-        r.in.release();
-        CHECK(r.fake.sounding.empty());
-    }
-}
-
-TEST(viz_hammer_strikes_rebounds_is_caught_and_falls)
-{
-    const float rate = 48000;
-    const auto at = [&](float s) { return (uint64_t)(1000 + s * rate); };
-    HammerTrack h { 1000, 2.0f, 0 };
-    CHECK(hammerHeight(HammerTrack {}, at(1), rate) == 0.0f);           // never struck: at rest
-    CHECK(hammerHeight(h, 1000, rate) == 1.0f && hammerHeight(h, 500, rate) == 1.0f); // at the strike (and a clock behind it)
-    CHECK(hammerHeight(h, at(kVizContactS * 0.9f), rate) == 1.0f);      // held at the string for a frame or two
-    const float back = hammerHeight(h, at(kVizContactS + 0.01f), rate);
-    CHECK(back < 1.0f && back > kVizCheck);                              // falling back
-    CHECK(hammerHeight(h, at(2), rate) == kVizCheck);                    // held: the backcheck catches it
-    // released after a second: from the check down to rest, never below it
-    HammerTrack r = h;
-    r.upAt = at(1);
-    CHECK(hammerHeight(r, at(1), rate) == kVizCheck);
-    const float falling = hammerHeight(r, at(1.03f), rate);
-    CHECK(falling < kVizCheck && falling > 0);
-    CHECK(hammerHeight(r, at(2), rate) == 0.0f);
-    // staccato: released during the rebound, it goes on falling (no jump back up to the check)
-    HammerTrack s = h;
-    s.upAt = at(kVizContactS + 0.005f);
-    float last = 1.0f;
-    for (int i = 0; i <= 400; ++i) {
-        const float y = hammerHeight(s, at(0.001f * (float)i), rate);
-        CHECK(y >= 0.0f && y <= 1.0f && y <= last + 1e-6f);
-        last = y;
-    }
-    CHECK(last == 0.0f);
-    // a release before the strike (the key's last one) does not count: the hammer is held
-    HammerTrack o = h;
-    o.upAt = 900;
-    CHECK(hammerHeight(o, at(2), rate) == kVizCheck);
-    // a soft strike falls back slower than a hard one, and never stays at the string
-    HammerTrack soft = h, hard = h;
-    soft.speed = 0.05f; hard.speed = 5.0f;
-    CHECK(hammerHeight(soft, at(0.05f), rate) > hammerHeight(hard, at(0.05f), rate));
-    CHECK(hammerHeight(soft, at(1), rate) == kVizCheck);
-}
-
-TEST(viz_strings_and_shapes)
-{
-    CHECK(stringPx(2.0f, 2.0f, 200) == 200.0f);
-    CHECK(stringPx(0.05f, 2.0f, 200) > 0.05f / 2.0f * 200 * 4); // a treble string stays visible
-    CHECK(stringPx(0.0f, 2.0f, 200) == 0.0f && stringPx(1.0f, 0.0f, 200) == 0.0f);
-    CHECK(stringPx(0.5f, 2.0f, 200) < stringPx(1.0f, 2.0f, 200));
-    // the fundamental alone: the envelope is its amplitude in the middle, zero at the ends
-    float amp[4] = { 1e-3f, 0, 0, 0 }, phase[4] = {};
-    CHECK(std::fabs(shapeEnvelope(amp, 4, 0.5f) - 1e-3f) < 1e-8f);
-    CHECK(shapeEnvelope(amp, 4, 0.0f) < 1e-9f && shapeEnvelope(amp, 4, 1.0f) < 1e-9f);
-    CHECK(std::fabs(shapeSnapshot(amp, phase, 4, 0.5f) - 1e-3f) < 1e-8f);
-    // the second partial has a node in the middle
-    float second[4] = { 0, 1e-3f, 0, 0 };
-    CHECK(shapeEnvelope(second, 4, 0.5f) < 1e-9f && shapeEnvelope(second, 4, 0.25f) > 0.9e-3f);
-    CHECK(displacementPitches(0) == 0.0f && displacementPitches(1.0f) == kVizWidest);
-    CHECK(displacementPitches(1.2e-3f) < 0.5f); // a millimeter: no wider than the strings' spacing
-    CHECK(displacementPitches(-1e-4f) == displacementPitches(1e-4f));
-    float lo[3], hi[3];
-    keyHue(0, lo); keyHue(87, hi);
-    CHECK(lo[0] > lo[2] && hi[2] > hi[1]); // warm bass, cool treble
-}
-
-TEST(strip_interaction_never_leaves_a_note_on_across_random_sequences)
-{
-    // a deterministic pseudo-random event stream, including lost releases and presses anywhere
-    uint32_t s = 12345;
-    auto rnd = [&s] { s = s * 1664525u + 1013904223u; return (s >> 8) / (float)(1 << 24); };
-    for (int level = 0; level <= 2; ++level) {
-        StripRig r(level);
-        const float bottom = r.l.top + 24 + (level >= 2 ? 300.0f : 0.0f) + (level >= 1 ? 46.0f : 0.0f);
-        for (int i = 0; i < 4000; ++i) {
-            const float x = rnd() * 900, y = r.l.top - 30 + rnd() * (bottom - r.l.top + 60);
-            const float a = rnd();
-            if (a < 0.3f) r.in.press(x, y);
-            else if (a < 0.5f) r.in.release();
-            else if (a < 0.95f) r.in.motion(x, y);
-            else r.in.cancel();
-            CHECK(r.fake.brackets >= 0 && r.fake.brackets <= 1);
-            CHECK(r.fake.stuckOrDouble == 0);
-            CHECK(r.in.dragging() || (r.fake.sounding.empty() && r.fake.brackets == 0));
-            if (r.fake.stuckOrDouble || r.fake.brackets < 0 || r.fake.brackets > 1) break;
-        }
-        r.in.release();
-        CHECK(r.fake.sounding.empty() && r.fake.brackets == 0);
-    }
-}
-
-TEST(quick_zoom_requests_build_on_the_last_requested_size)
-{
-    WindowResizeTracker tracker;
-    const uint32_t first = tracker.zoomed(624, 1.0, 1.25, 450, 1000);
-    CHECK(first == 780);
-    const uint32_t second = tracker.zoomed(624, 1.25, 1.5, 490, 1010);
-    CHECK(second == 936); // use 780 pending from the host, not stale getHeight() == 624
-    tracker.hostResized(first, 1020);
-    CHECK(tracker.pending(1020)); // the newer zoom request is still outstanding
-    tracker.hostResized(second, 1030);
-    CHECK(!tracker.pending(1030));
-    CHECK(tracker.zoomed(second, 1.5, 1.75, 490, 1040) == 1092);
-}
-
-TEST(clamped_or_expired_zoom_requests_rebase_from_the_host_size)
-{
-    WindowResizeTracker clamped;
-    CHECK(clamped.zoomed(624, 1.0, 1.25, 450, 1000) == 780);
-    clamped.hostResized(750, 1010); // the host's clamped size becomes the base
-    CHECK(!clamped.pending(1010));
-    CHECK(clamped.zoomed(750, 1.25, 1.5, 450, 1020) == 900);
-
-    WindowResizeTracker expired;
-    CHECK(expired.zoomed(624, 1.0, 1.25, 450, 1000) == 780);
-    CHECK(expired.pending(1500));
-    CHECK(!expired.pending(1000 + WindowResizeTracker::kExpiryMs));
-    CHECK(expired.zoomed(700, 1.25, 1.5, 450, 2000) == 840); // expired: use current host size
 }
 
 TEST(ui_state_does_not_depend_on_the_numeric_locale)
@@ -3525,370 +2209,6 @@ TEST(ui_state_does_not_depend_on_the_numeric_locale)
     CHECK(parseUiState("open=0;zoom=100;lo=40;hi=8e3;floor=-9e1").floorDb == -90.0f);
 }
 
-TEST(freq_to_strip_x_is_linear_between_key_centers)
-{
-    const StripGeometry g = computeStrip({ 0, 0, 900, 46 });
-    for (int i : { 0, 1, 2, 3, 12, 39, 40, 86 }) { // white and black keys, both orders around a black key
-        const float half = 27.5f * std::pow(2.0f, (i + 0.5f) / 12.0f); // exactly +50 cents above key i
-        CHECK_NEAR(freqToStripX(g, half), (keyCenterX(g, i) + keyCenterX(g, i + 1)) / 2, 0.02);
-        for (float t : { 0.0f, 0.25f, 0.75f }) {
-            const float hz = 27.5f * std::pow(2.0f, (i + t) / 12.0f);
-            CHECK_NEAR(freqToStripX(g, hz), keyCenterX(g, i) * (1 - t) + keyCenterX(g, i + 1) * t, 0.02);
-        }
-    }
-    // across the black key A#0 (key 1): the key centers are not evenly spaced, and the mapping is monotonic and continuous over it
-    float prev = freqToStripX(g, 27.5f);
-    for (int step = 1; step <= 300; ++step) {
-        const float x = freqToStripX(g, 27.5f * std::pow(2.0f, (step * 0.01f) / 12.0f));
-        CHECK(x >= prev);
-        CHECK(x - prev < 3.0f); // no jump
-        prev = x;
-    }
-    CHECK_NEAR(freqToStripX(g, 27.5f * std::pow(2.0f, 1.0f / 12.0f)), keyCenterX(g, 1), 0.02); // exactly on the black key
-    // out of range: clamped to the first and the last key
-    CHECK_NEAR(freqToStripX(g, 1.0f), keyCenterX(g, 0), 0.001);
-    CHECK_NEAR(freqToStripX(g, 100000.0f), keyCenterX(g, kKeys - 1), 0.001);
-}
-
-TEST(a_black_key_is_centered_over_the_edge_of_its_white_neighbors)
-{
-    const StripGeometry g = computeStrip({ 10, 0, 900, 46 });
-    int blacks = 0;
-    for (int k = 0; k < kKeys; ++k) {
-        if (!isBlackKey(k)) continue;
-        ++blacks;
-        CHECK_NEAR(keyCenterX(g, k), g.keys[(size_t)k + 1].r.x, 1e-4);          // the right white neighbor's left edge
-        CHECK_NEAR(keyCenterX(g, k), g.keys[(size_t)k - 1].r.x + g.keys[(size_t)k - 1].r.w, 1e-3); // = the left one's right edge
-    }
-    CHECK(blacks == 36);
-}
-
-TEST(glissando_through_a_black_keys_footprint_ends_every_note)
-{
-    const StripGeometry g = computeStrip({ 0, 0, 900, 46 });
-    // A0 (white), A#0 (black, key 1), B0 (white)
-    std::vector<std::string> log;
-    std::set<int> on;
-    int bad = 0;
-    StripPlayer p([&](int k, int) { log.push_back("on" + std::to_string(k)); if (!on.insert(k).second) ++bad; },
-                  [&](int k) { log.push_back("off" + std::to_string(k)); if (!on.erase(k)) ++bad; });
-    const float yUpper = g.area.y + g.area.h * 0.2f, yLower = g.area.y + g.area.h * 0.9f;
-    const float x0 = keyCenterX(g, 0), x2 = keyCenterX(g, 2);
-    auto sweep = [&](float from, float to, float y) {
-        for (int i = 0; i <= 400; ++i) p.move(g, from + (to - from) * (float)i / 400.0f, y);
-    };
-    p.press(g, x0, yUpper);
-    sweep(x0, x2, yUpper);   // up the black key's footprint: A0, A#0, B0
-    sweep(x2, x0, yUpper);   // and back: B0, A#0, A0
-    CHECK(on.size() == 1 && on.count(0));
-    p.release();
-    CHECK(on.empty() && bad == 0);
-    const std::vector<std::string> expected = { "on0", "off0", "on1", "off1", "on2", "off2", "on1", "off1", "on0", "off0" };
-    CHECK(log == expected);
-    // below the black key (its lower end): the white keys only, A0 then B0 and back
-    log.clear();
-    p.press(g, x0, yLower);
-    sweep(x0, x2, yLower);
-    sweep(x2, x0, yLower);
-    p.release();
-    CHECK(on.empty() && bad == 0);
-    const std::vector<std::string> white = { "on0", "off0", "on2", "off2", "on0", "off0" };
-    CHECK(log == white);
-    // down then up along the black key's own edge x (where it meets the right white key), at the key's bottom row
-    log.clear();
-    const float edge = g.keys[1].r.x + g.keys[1].r.w; // the right edge of A#0
-    const float yEdge = g.keys[1].r.y + g.keys[1].r.h - 0.01f, yBelow = g.keys[1].r.y + g.keys[1].r.h + 0.5f;
-    p.press(g, edge - 0.01f, yEdge); // still on the black key
-    p.move(g, edge + 0.01f, yEdge);  // just beyond: B0
-    p.move(g, edge - 0.01f, yBelow); // down below the black key at the same x: the white key under it, A#0's left neighbor or B0
-    p.move(g, edge - 0.01f, yEdge);  // up again: the black key
-    p.release();
-    CHECK(on.empty() && bad == 0);
-    CHECK(log.front() == "on1" && log.back() == "off1");
-}
-
-TEST(spectrogram_constructor_guards_its_size)
-{
-    CHECK(Spectrogram(512, 128).size() == 512 && Spectrogram(4096, 1024).size() == 4096 && Spectrogram(2, 1).size() == 2);
-#ifdef NDEBUG
-    // in a debug build the guard asserts instead; here the fall back to 4096 (documented in Spectro.hpp)
-    for (int bad : { 0, -1, -4096, 1000, 4097, 3 }) {
-        Spectrogram sp(bad, 256);
-        CHECK(sp.size() == 4096 && sp.column().size() == 2049);
-        const auto s = sine(1000.0f, 0.5f, 48000.0f, 8192); // and it works
-        CHECK(sp.push(s.data(), 8192) >= 1);
-        for (float v : sp.column()) CHECK(std::isfinite(v));
-    }
-    Spectrogram nohop(1024, 0); // a hop below 1 would never complete a column
-    const auto s = sine(1000.0f, 0.5f, 48000.0f, 8192);
-    CHECK(nohop.push(s.data(), 8192) >= 1);
-#endif
-}
-
-TEST(spectrogram_column_is_finite_for_infinite_input_and_unbounded_above_for_finite_input)
-{
-    // an infinite sample turns the transform to NaN, which reads as the floor: the column holds no NaN/inf.
-    // (The 1e6 clamp for a non-finite magnitude is not reachable through float input, so no +120 dBFS is pinned.)
-    std::vector<float> bad(2 * 8192, 0.1f);
-    bad[2 * 5000] = INFINITY;
-    bad[2 * 6000 + 1] = -INFINITY;
-    Spectrogram sp;
-    sp.push(bad.data(), 8192);
-    for (float v : sp.column()) CHECK(std::isfinite(v) && v >= -120.0f && v <= 120.0f);
-    // finite input is not limited above: 1e30 reads about +600 dBFS (documented in Spectro.hpp)
-    std::vector<float> huge(2 * 8192, 1e30f);
-    Spectrogram sp2;
-    sp2.push(huge.data(), 8192);
-    float top = -1000.0f;
-    for (float v : sp2.column()) { CHECK(std::isfinite(v)); top = std::max(top, v); }
-    CHECK(top > 500.0f);
-}
-
-TEST(column_to_rows_takes_a_non_negative_floor_as_the_default)
-{
-    Spectrogram sp;
-    const auto s = sine(1000.0f, 0.5f, 48000.0f, 8192);
-    sp.push(s.data(), 8192);
-    std::vector<float> ref(80), got(80);
-    columnToRows(sp.column(), 48000.0f, 80, 27.5f, 16000.0f, -90.0f, ref.data());
-    for (float fl : { 0.0f, 5.0f, 1e9f, INFINITY, std::nanf("") }) {
-        std::fill(got.begin(), got.end(), -1.0f);
-        columnToRows(sp.column(), 48000.0f, 80, 27.5f, 16000.0f, fl, got.data());
-        CHECK(got == ref);
-    }
-    // a floor of -60 is not the default
-    columnToRows(sp.column(), 48000.0f, 80, 27.5f, 16000.0f, -60.0f, got.data());
-    CHECK(got != ref);
-}
-
-// ---- the waterfall ring and the panel's allocation-free text
-
-TEST(column_ring_wraps_and_keeps_the_logical_order)
-{
-    ColumnRing r(5);
-    CHECK(r.push() == 0 && r.push() == 1 && r.push() == 2 && r.push() == 3 && r.push() == 4);
-    CHECK(r.head == 0);
-    CHECK(r.push() == 0); // wraps: overwrites the oldest
-    CHECK(r.head == 1);
-    // logical 0 = the oldest (physical 1), width-1 = the newest (physical 0)
-    CHECK(r.physicalIndex(0) == 1 && r.physicalIndex(3) == 4 && r.physicalIndex(4) == 0);
-    for (int h = 0; h < 5; ++h) {
-        ColumnRing q(5);
-        for (int i = 0; i < h; ++i) q.push();
-        // every logical x maps to a distinct physical column; consecutive logical x are consecutive physically (mod width)
-        std::set<int> seen;
-        for (int x = 0; x < 5; ++x) {
-            seen.insert(q.physicalIndex(x));
-            CHECK(q.physicalIndex(x) == (h + x) % 5);
-        }
-        CHECK(seen.size() == 5);
-        // the two rectangles: older part [head, width), newer part [0, head), in that screen order
-        const ColumnRing::Split sp = q.split();
-        CHECK(sp.first == h && sp.firstCount == 5 - h && sp.secondCount == h);
-        for (int x = 0; x < 5; ++x)
-            CHECK(q.physicalIndex(x) == (x < sp.firstCount ? sp.first + x : x - sp.firstCount));
-    }
-    CHECK(ColumnRing(0).width == 1); // a width below 1 is 1
-    ColumnRing e(1);
-    CHECK(e.push() == 0 && e.push() == 0 && e.physicalIndex(0) == 0);
-}
-
-namespace {
-/// the picture of the code before the ring: a memmove-shifted RGBA image, newest column at the right
-struct MemmovePicture {
-    int w, h;
-    std::vector<uint8_t> img;
-    MemmovePicture(int w_, int h_) : w(w_), h(h_), img((size_t)w_ * h_ * 4)
-    {
-        for (size_t i = 0; i < img.size(); i += 4) put(0.0f, &img[i]);
-    }
-    static void put(float v, uint8_t* px)
-    {
-        px[0] = (uint8_t)(255 * std::max(0.0f, std::min(1.0f, v * 1.5f - 0.5f)));
-        px[1] = (uint8_t)(255 * std::min(1.0f, v * 1.6f));
-        px[2] = (uint8_t)(255 * std::min(1.0f, 0.2f + v * 0.9f));
-        px[3] = 255;
-    }
-    void add(const std::vector<float>& bins, float rate, float lo, float hi, float fl)
-    {
-        std::vector<float> rows((size_t)h);
-        columnToRows(bins, rate, h, lo, hi, fl, rows.data());
-        for (int y = 0; y < h; ++y) {
-            uint8_t* row = &img[(size_t)y * w * 4];
-            std::memmove(row, row + 4, (size_t)(w - 1) * 4);
-            put(rows[(size_t)y], row + (w - 1) * 4);
-        }
-    }
-};
-/// the waterfall's picture in logical order (oldest column first), what the two rectangles show
-std::vector<uint8_t> logicalPicture(const Waterfall& wf)
-{
-    std::vector<uint8_t> out((size_t)wf.columns() * wf.rows() * 4);
-    for (int x = 0; x < wf.columns(); ++x)
-        for (int y = 0; y < wf.rows(); ++y)
-            std::memcpy(&out[((size_t)y * wf.columns() + x) * 4], wf.rgba() + ((size_t)y * wf.columns() + wf.ring().physicalIndex(x)) * 4, 4);
-    return out;
-}
-std::vector<float> randomBins(uint32_t& rng, size_t n)
-{
-    std::vector<float> b(n);
-    for (float& v : b) { rng = rng * 1664525u + 1013904223u; v = -120.0f + (float)(rng >> 8) / (float)(1u << 24) * 130.0f; }
-    return b;
-}
-}
-
-TEST(waterfall_ring_shows_the_same_picture_as_the_memmoved_image)
-{
-    const int W = 24, H = 16;
-    Waterfall wf(W, H);
-    MemmovePicture ref(W, H);
-    CHECK(logicalPicture(wf) == ref.img); // the empty picture
-    uint32_t rng = 7;
-    for (int i = 1; i <= 3 * W + 5; ++i) { // before the first wrap, at it and after several wraps
-        const std::vector<float> bins = randomBins(rng, 129);
-        const float rate = i % 7 == 0 ? 44100.0f : 48000.0f;
-        wf.add(bins, rate, 27.5f, 16000.0f, -90.0f);
-        ref.add(bins, rate, 27.5f, 16000.0f, -90.0f);
-        CHECK(logicalPicture(wf) == ref.img);
-    }
-    CHECK(wf.retained() == W);
-}
-
-TEST(waterfall_remap_rerenders_the_retained_columns_instead_of_blanking)
-{
-    const int W = 24, H = 16;
-    Waterfall wf(W, H);
-    uint32_t rng = 99;
-    std::vector<std::vector<float>> cols;
-    for (int i = 0; i < 40; ++i) { cols.push_back(randomBins(rng, 129)); wf.add(cols.back(), 48000.0f, 27.5f, 16000.0f, -90.0f); }
-    const std::vector<uint8_t> before = logicalPicture(wf);
-    wf.remap(55.0f, 2000.0f, -60.0f); // the user picks another range and floor (frozen or not)
-    // the reference: the last W columns mapped with the new settings
-    MemmovePicture ref(W, H);
-    for (size_t i = cols.size() - W; i < cols.size(); ++i) ref.add(cols[i], 48000.0f, 55.0f, 2000.0f, -60.0f);
-    CHECK(logicalPicture(wf) == ref.img);
-    CHECK(logicalPicture(wf) != before);
-    // not blank: it still holds bright pixels
-    MemmovePicture blank(W, H);
-    CHECK(logicalPicture(wf) != blank.img);
-    // fewer columns than the width: the newest ones are re-rendered, the rest stay background
-    Waterfall few(W, H);
-    MemmovePicture ref2(W, H);
-    for (int i = 0; i < 5; ++i) { few.add(cols[(size_t)i], 48000.0f, 27.5f, 16000.0f, -90.0f); ref2.add(cols[(size_t)i], 48000.0f, 200.0f, 8000.0f, -70.0f); }
-    few.remap(200.0f, 8000.0f, -70.0f);
-    CHECK(few.retained() == 5);
-    CHECK(logicalPicture(few) == ref2.img);
-    // a remap before any column is the empty picture; clear() frees the retained data
-    Waterfall none(W, H);
-    none.remap(55.0f, 2000.0f, -60.0f);
-    CHECK(logicalPicture(none) == MemmovePicture(W, H).img);
-    CHECK(wf.retainedBytes() >= (size_t)W * 129 * sizeof(float));
-    wf.clear();
-    CHECK(wf.retainedBytes() == 0 && wf.retained() == 0);
-    CHECK(logicalPicture(wf) == MemmovePicture(W, H).img); // no stale picture after a clear (reopen)
-    CHECK(wf.ring().head == 0);
-}
-
-TEST(panel_text_helpers_need_no_string_and_match_the_old_text)
-{
-    char b[48];
-    for (int k = -3; k < 92; ++k) { keyNameTo(k, b, sizeof b); CHECK(keyName(k) == b); }
-    keyNameTo(39, b, sizeof b); CHECK(std::strcmp(b, "C4") == 0);
-    keyNameTo(39, b, 3); CHECK(std::strcmp(b, "C4") == 0);
-    keyNameTo(39, b, 2); CHECK(std::strcmp(b, "C") == 0); // truncated, still terminated
-    formatHz(27.5f, b, sizeof b); CHECK(std::strcmp(b, "27.5") == 0);
-    formatHz(16000.0f, b, sizeof b); CHECK(std::strcmp(b, "16k") == 0);
-    formatHz(1500.0f, b, sizeof b); CHECK(std::strcmp(b, "1.5k") == 0);
-    formatHz(200.0f, b, sizeof b); CHECK(std::strcmp(b, "200") == 0);
-    formatStatus(b, sizeof b, false, 5, true, 3, false); CHECK(std::strcmp(b, "") == 0);
-    formatStatus(b, sizeof b, true, 7, true, 3, false); CHECK(std::strcmp(b, "stalled") == 0); // stalled beats a drop notice
-    formatStatus(b, sizeof b, true, 0, true, 3, false); CHECK(std::strcmp(b, "stalled") == 0);
-    formatStatus(b, sizeof b, true, 0, false, 1, false); CHECK(std::strcmp(b, "1 voice") == 0);
-    formatStatus(b, sizeof b, true, 0, false, 0, false); CHECK(std::strcmp(b, "0 voices") == 0);
-    formatStatus(b, sizeof b, true, 0, false, 24, true); CHECK(std::strcmp(b, "24 voices (frozen)") == 0);
-    formatStatus(b, sizeof b, true, 4000000000u, false, 0, false); CHECK(std::strcmp(b, "0 voices, 4000000000 dropped") == 0);
-    // no voices to count (Weidinger: its players are no voices of the strings)
-    formatStatus(b, sizeof b, true, 0, false, kNoVoices, false); CHECK(std::strcmp(b, "") == 0);
-    formatStatus(b, sizeof b, true, 0, false, kNoVoices, true); CHECK(std::strcmp(b, "frozen") == 0);
-    formatStatus(b, sizeof b, true, 7, false, kNoVoices, false); CHECK(std::strcmp(b, "7 dropped") == 0);
-}
-
-TEST(status_shows_drops_only_while_recent_and_keeps_the_voices)
-{
-    char b[48];
-    formatStatus(b, sizeof b, true, 113, false, 12, false); CHECK(std::strcmp(b, "12 voices, 113 dropped") == 0);
-    formatStatus(b, sizeof b, true, 5, false, 1, true); CHECK(std::strcmp(b, "1 voice (frozen), 5 dropped") == 0);
-    formatStatus(b, sizeof b, true, 113, true, 12, false); CHECK(std::strcmp(b, "stalled") == 0);
-    formatStatus(b, sizeof b, false, 113, true, 12, false); CHECK(std::strcmp(b, "") == 0);
-    formatStatus(b, sizeof b, false, 113, false, 12, false); CHECK(std::strcmp(b, "") == 0);
-    formatStatus(b, 8, true, 113, false, 12, true); CHECK(std::strlen(b) == 7); // truncated, still terminated
-    // recovery: the counter stops growing, the notice goes after the window
-    DropWatch w;
-    w = dropWatchUpdate(w, 0, 1000);
-    CHECK(!dropsRecent(w, 1000));
-    w = dropWatchUpdate(w, 3, 2000);
-    CHECK(dropsRecent(w, 2000) && w.total == 3);
-    w = dropWatchUpdate(w, 3, 3500);
-    CHECK(dropsRecent(w, 3500));
-    w = dropWatchUpdate(w, 3, 4000);
-    CHECK(dropsRecent(w, 4000));  // exactly the window
-    w = dropWatchUpdate(w, 3, 4001);
-    CHECK(!dropsRecent(w, 4001)); // gone, though the counter is still 3
-    formatStatus(b, sizeof b, true, dropsRecent(w, 4001) ? w.total : 0, false, 12, false);
-    CHECK(std::strcmp(b, "12 voices") == 0);
-    w = dropWatchUpdate(w, 4, 9000);
-    CHECK(dropsRecent(w, 9000) && w.total == 4); // growth again: the notice returns
-}
-
-TEST(drop_watch_rebases_on_a_lower_counter_and_survives_wraparound)
-{
-    DropWatch w;
-    w = dropWatchUpdate(w, 50, 1000);       // first sight of a counter at 50: that is growth from 0
-    CHECK(dropsRecent(w, 1000));
-    w = dropWatchUpdate(w, 7, 9000);        // went down: re-initialized region
-    CHECK(!dropsRecent(w, 9000) && w.last == 7 && w.total == 50);
-    w = dropWatchUpdate(w, 9, 9100);        // growth counts from the new base
-    CHECK(dropsRecent(w, 9100) && w.total == 52);
-    DropWatch x;
-    x.last = 0xFFFFFFFEu;
-    x = dropWatchUpdate(x, 2, 500);         // wrapped past 2^32: +4
-    CHECK(dropsRecent(x, 500) && x.total == 4 && x.last == 2);
-    DropWatch y;                            // a reopened panel bases on the current counter: no notice
-    y.last = 1234;
-    y = dropWatchUpdate(y, 1234, 100);
-    CHECK(!dropsRecent(y, 100));
-    CHECK(!dropsRecent(y, 100000));
-}
-
-TEST(hover_cents_wiring_uses_the_voices_key_and_the_concert_pitch)
-{
-    int n = 0;
-    // A4 (key 48) at 440: its own fundamental is 0 cents from harmonic 1
-    CHECK_NEAR(hoverCents(440.0f, 48, 440.0f, n), 0.0, 0.01);
-    CHECK(n == 1);
-    // at 415 the nominal A4 is 415 Hz: a 440-Hz partial is 1200·log2(440/415) cents above harmonic 1
-    CHECK_NEAR(hoverCents(440.0f, 48, 415.0f, n), 1200.0 * std::log2(440.0 / 415.0), 0.01);
-    CHECK(n == 1);
-    CHECK_NEAR(hoverCents(415.0f, 48, 415.0f, n), 0.0, 0.01);
-    // key 12 (A1 = 55 Hz): a partial a little above 2·f0 is harmonic 2, +cents
-    CHECK_NEAR(hoverCents(110.3f, 12, 440.0f, n), 1200.0 * std::log2(110.3 / 110.0), 0.01);
-    CHECK(n == 2);
-    CHECK(hoverCents(165.0f, 12, 440.0f, n) < 1.0f && n == 3);
-    // the same partial against another pitch: the wiring multiplies f0 by pitch/440 and nothing else
-    CHECK_NEAR(hoverCents(110.3f, 12, 415.0f, n), centsFromHarmonic(110.3f, keyFrequency(12) * 415.0f / 440.0f, n), 1e-5);
-    // harpsichord 4' (a voice that sounds an octave up): its fundamental is harmonic 2 of the key's nominal
-    CHECK_NEAR(hoverCents(2.0f * keyFrequency(30), 30, 440.0f, n), 0.0, 0.01);
-    CHECK(n == 2);
-    // guards: no frequency, NaN, a nonsense pitch -> 0 cents and n = 1; an out-of-range key clamps to the keyboard
-    n = 7; CHECK(hoverCents(0.0f, 30, 440.0f, n) == 0.0f && n == 1);
-    n = 7; CHECK(hoverCents(std::nanf(""), 30, 440.0f, n) == 0.0f && n == 1);
-    n = 7; CHECK(hoverCents(440.0f, 30, 0.0f, n) == 0.0f && n == 1);
-    n = 7; CHECK(hoverCents(440.0f, 30, std::nanf(""), n) == 0.0f && n == 1);
-    int n2 = 0;
-    CHECK(hoverCents(4000.0f, 200, 440.0f, n) == hoverCents(4000.0f, 87, 440.0f, n2) && n == n2);
-    CHECK(hoverCents(30.0f, -9, 440.0f, n) == hoverCents(30.0f, 0, 440.0f, n2) && n == n2);
-}
-
 TEST(felt_for_build_follows_original)
 {
     const PeFelt a = feltForBuild("s:21=6", false, 3.0f);
@@ -3918,9 +2238,9 @@ TEST(bass_hammer_hardness_is_a_hammer_piano_s)
     CHECK(!paramActive(kBassHardness, entryOf(kHarpA), 0, 0) && !paramActive(kBassHardness, entryOf(kMar), 0, 0));
     // on the Sound tab, under Hammer hardness
     int hard = -1, bass = -1, n = 0;
-    for (const Row& r : computeLayout(kDefaultWidth, kDefaultHeight, kTabSound, ctxOf(0, 1, 0)).rows) {
-        if (r.param == kHammerHardness) hard = n;
-        if (r.param == kBassHardness) bass = n;
+    for (uint32_t r : rowsOf(kTabSound, ctxOf(0, 1, 0))) {
+        if (r == kHammerHardness) hard = n;
+        if (r == kBassHardness) bass = n;
         ++n;
     }
     CHECK(hard >= 0 && bass == hard + 1);
@@ -3942,9 +2262,9 @@ TEST(mid_hammer_hardness_is_a_hammer_piano_s)
     CHECK(!paramActive(kMidHardness, entryOf(kHarpA), 0, 0) && !paramActive(kMidHardness, entryOf(kMar), 0, 0));
     // on the Sound tab, under Bass hardness
     int bass = -1, mid = -1, n = 0;
-    for (const Row& r : computeLayout(kDefaultWidth, kDefaultHeight, kTabSound, ctxOf(0, 1, 0)).rows) {
-        if (r.param == kBassHardness) bass = n;
-        if (r.param == kMidHardness) mid = n;
+    for (uint32_t r : rowsOf(kTabSound, ctxOf(0, 1, 0))) {
+        if (r == kBassHardness) bass = n;
+        if (r == kMidHardness) mid = n;
         ++n;
     }
     CHECK(bass >= 0 && mid == bass + 1);
@@ -4010,8 +2330,8 @@ TEST(the_voicing_along_the_keys_is_a_hammer_piano_s)
     // the levels on the Sound tab under Bass, the knock's two under Action knock
     auto place = [](Tab tab, uint32_t param) {
         int n = 0;
-        for (const Row& r : computeLayout(kDefaultWidth, kDefaultHeight, tab, ctxOf(0, 1, 0)).rows) {
-            if (r.param == param) return n;
+        for (uint32_t r : rowsOf(tab, ctxOf(0, 1, 0))) {
+            if (r == param) return n;
             ++n;
         }
         return -1;
@@ -4054,208 +2374,6 @@ TEST(felt_original_flips_on_each_change)
     CHECK(std::string(diagInfo(kDiagFeltOriginalOut).symbol) == "diag_felt_original");
 }
 
-namespace {
-/// every key struck by the same felt (2 N at 0.5 mm, exponent 2.2), no core
-PeFeltKeys flatFelt()
-{
-    PeFeltKeys k {};
-    for (int i = 0; i < 88; ++i) {
-        k.hammer[i] = 1;
-        k.f05[i] = 2.0f;
-        k.p[i] = 2.2f;
-        k.core_depth_mm[i] = 1.0f;
-    }
-    return k;
-}
-const Rect kFeltGraph { 100, 100, 870, 300 }; // 10 px per key
-} // namespace
-
-TEST(felt_editor_adds_moves_and_removes_points)
-{
-    FeltEditor e;
-    e.setShipped(flatFelt());
-    e.select(1); // the exponent
-    float x, y;
-    e.toGraph(kFeltGraph, 1, 60.3f, 2.7f, x, y);
-    const int i = e.add(kFeltGraph, x, y);
-    CHECK(i == 0 && e.felt().curve[1].n == 1 && e.felt().curve[1].key[0] == 60); // a whole key
-    CHECK(std::fabs(e.felt().curve[1].bend[0] - 0.5f) < 0.02f); // the bend: shown 2.7 − shipped 2.2
-    CHECK(std::fabs(e.shown(1, 60, true) - 2.7f) < 0.02f && e.shown(1, 60, false) == 2.2f);
-    CHECK(e.add(kFeltGraph, x, y) == -1); // on a point's key
-    e.toGraph(kFeltGraph, 1, 40, 2.2f, x, y);
-    CHECK(e.add(kFeltGraph, x, y) == 0); // before it
-    e.toGraph(kFeltGraph, 1, 80, 2.2f, x, y);
-    CHECK(e.add(kFeltGraph, x, y) == 2);
-    // a drag holds between its neighbors' keys
-    e.toGraph(kFeltGraph, 1, 100, 3.0f, x, y);
-    e.move(1, kFeltGraph, x, y);
-    CHECK(e.felt().curve[1].key[1] == 79);
-    CHECK(e.pointAt(kFeltGraph, x, y) == -1); // the pointer ran past where the point stopped
-    e.toGraph(kFeltGraph, 1, 79, e.shown(1, 79, true), x, y);
-    CHECK(e.pointAt(kFeltGraph, x, y) == 1);
-    for (int k = 0; k < 5; ++k) {
-        e.toGraph(kFeltGraph, 1, 21 + k, 2.2f, x, y);
-        e.add(kFeltGraph, x, y);
-    }
-    CHECK(e.felt().curve[1].n == 8);
-    e.toGraph(kFeltGraph, 1, 100, 2.2f, x, y);
-    CHECK(e.add(kFeltGraph, x, y) == -1); // a 9th
-    CHECK(e.remove(0) && e.felt().curve[1].n == 7 && !e.remove(7));
-    // the other quantities untouched
-    CHECK(e.felt().curve[0].n == 0 && e.felt().curve[2].n == 0 && e.felt().curve[3].n == 0);
-}
-
-TEST(felt_editor_ranges_refit_on_drop_only)
-{
-    FeltEditor e;
-    e.setShipped(flatFelt());
-    float lo, hi;
-    e.range(2, lo, hi);
-    CHECK(lo == 0 && hi == 12); // the core's force: its default
-    e.select(2);
-    float x, y;
-    e.toGraph(kFeltGraph, 2, 50, 5.0f, x, y);
-    const int i = e.add(kFeltGraph, x, y);
-    e.toGraph(kFeltGraph, 2, 50, 30.0f, x, y); // dragged above the graph
-    e.move(i, kFeltGraph, x, y);
-    CHECK(std::fabs(e.shown(2, 50, true) - 30.0f) < 0.05f);
-    e.range(2, lo, hi);
-    CHECK(hi == 12); // not while dragging
-    CHECK(e.dropped());
-    e.range(2, lo, hi);
-    CHECK(std::fabs(hi - 32.0f) < 0.05f);
-    CHECK(!e.dropped()); // nothing more to refit
-    e.range(0, lo, hi);
-    CHECK(lo == -12 && hi == 12);
-    e.range(1, lo, hi);
-    CHECK(lo == 0 && hi == 4);
-    e.range(3, lo, hi);
-    CHECK(lo == 0 && hi == 3);
-}
-
-TEST(felt_editor_stiffness_is_db_re_shipped)
-{
-    FeltEditor e;
-    PeFeltKeys k = flatFelt();
-    k.f05[30] = 7.0f; // the key-to-key detail stays under a bend
-    e.setShipped(k);
-    for (int key = 21; key <= 108; ++key)
-        CHECK(e.shown(0, key, false) == 0 && e.shown(0, key, true) == 0);
-    e.select(0);
-    float x, y;
-    e.toGraph(kFeltGraph, 0, 21, 6.0f, x, y);
-    e.add(kFeltGraph, x, y);
-    CHECK(std::fabs(e.shown(0, 51, true) - 6.0f) < 0.05f); // held beyond the point
-    CHECK(std::fabs(e.shown(0, 108, true) - 6.0f) < 0.05f);
-}
-
-TEST(felt_editor_reset_and_text)
-{
-    FeltEditor e;
-    e.setShipped(flatFelt());
-    PeFelt f {};
-    CHECK(pe_felt_parse("s:21=6,48=0;p:;c:60=3;d:", &f));
-    e.set(f);
-    CHECK(e.text() == "s:21=6,48=0;p:;c:60=3;d:");
-    e.reset();
-    CHECK(e.felt().curve[0].n == 0 && e.felt().curve[2].n == 0);
-    CHECK(e.shown(2, 60, true) == 0);
-}
-
-TEST(felt_editor_a_point_stops_at_the_felt_s_limits)
-{
-    // dragged past a limit (engine felt::LIMITS: exponent 1 … 5, stiffness −36 … +24 dB), a point
-    // stops there: its bend is what plays, so dragging back moves it at once
-    FeltEditor e;
-    e.setShipped(flatFelt());
-    e.select(1);
-    float x, y;
-    e.toGraph(kFeltGraph, 1, 60, 2.7f, x, y);
-    const int i = e.add(kFeltGraph, x, y);
-    e.toGraph(kFeltGraph, 1, 60, 9.0f, x, y);
-    e.move(i, kFeltGraph, x, y);
-    CHECK(std::fabs(e.felt().curve[1].bend[0] - (5.0f - 2.2f)) < 1e-4f);
-    e.toGraph(kFeltGraph, 1, 40, -3.0f, x, y);
-    const int j = e.add(kFeltGraph, x, y);
-    CHECK(j == 0 && std::fabs(e.felt().curve[1].bend[0] - (1.0f - 2.2f)) < 1e-4f);
-    e.select(0);
-    e.toGraph(kFeltGraph, 0, 70, 40.0f, x, y);
-    e.add(kFeltGraph, x, y);
-    CHECK(std::fabs(e.felt().curve[0].bend[0] - 24.0f) < 1e-3f);
-}
-
-TEST(felt_editor_text_has_room_for_every_point)
-{
-    // 32 points with long bends write more than 512 bytes: the text is whole, not empty
-    PeFelt f {};
-    for (int q = 0; q < 4; ++q) {
-        f.curve[q].n = 8;
-        for (int i = 0; i < 8; ++i) {
-            f.curve[q].key[i] = (uint8_t)(21 + 10 * i);
-            f.curve[q].bend[i] = -0.000123456789f * (float)(i + 1);
-        }
-    }
-    FeltEditor e;
-    e.setShipped(flatFelt());
-    e.set(f);
-    const std::string t = e.text();
-    CHECK(t.size() > 512);
-    PeFelt back {};
-    CHECK(pe_felt_parse(t.c_str(), &back));
-    for (int q = 0; q < 4; ++q)
-        CHECK(back.curve[q].n == 8 && back.curve[q].bend[7] == f.curve[q].bend[7]);
-}
-
-TEST(felt_editor_applies_only_with_hammers)
-{
-    FeltEditor e;
-    CHECK(!e.applies()); // nothing shipped yet
-    e.setShipped(flatFelt());
-    CHECK(e.applies());
-    e.setShipped(PeFeltKeys {});
-    CHECK(!e.applies());
-}
-
-TEST(felt_tab_layout)
-{
-    CHECK(std::string(tabName(kTabFelt)) == "Felt");
-    for (auto wh : { std::pair<float, float> { kDefaultWidth, kDefaultHeight }, { kMinWidth, kMinHeight } }) {
-        const Layout l = computeLayout(wh.first, wh.second, kTabFelt, ctxOf(0, 1, 0)); // a grand
-        CHECK(l.feltNote.w > 0 && l.emptyNote.w == 0); // its line for "measuring…"
-        CHECK(l.feltGraph.w > 0 && l.feltGraph.h >= 160);
-        std::vector<Rect> all { l.feltGraph, l.feltOriginal, l.feltReset, l.feltNote };
-        for (const Rect& c : l.feltChips) {
-            CHECK(c.w > 0 && c.y == l.feltChips[0].y && c.y + c.h <= l.feltGraph.y); // one row above the graph
-            all.push_back(c);
-        }
-        CHECK(l.feltOriginal.y + l.feltOriginal.h <= l.feltGraph.y && l.feltReset.y + l.feltReset.h <= l.feltGraph.y);
-        for (const Rect& r : l.feltSmall) {
-            CHECK(r.w > 0 && r.h > 0 && r.y >= l.feltGraph.y + l.feltGraph.h);
-            all.push_back(r);
-        }
-        for (size_t i = 0; i < all.size(); ++i) {
-            const Rect& r = all[i];
-            CHECK(r.x >= l.content.x && r.x + r.w <= l.content.x + l.content.w + 0.5f && r.y >= l.content.y);
-            for (size_t j = i + 1; j < all.size(); ++j)
-                CHECK(!r.overlaps(all[j]));
-        }
-        CHECK(l.contentHeight >= l.feltSmall[2].y + l.feltSmall[2].h - l.content.y);
-    }
-    // a wide window: the chips' row also holds Original and Reset (at the default width the panel beside
-    // the drawing puts them on the next row)
-    const Layout w = computeLayout(1600, kDefaultHeight, kTabFelt, ctxOf(0, 1, 0));
-    CHECK(w.feltOriginal.y == w.feltChips[0].y && w.feltReset.y == w.feltChips[0].y);
-    // other tabs carry none of it
-    CHECK(computeLayout(kDefaultWidth, kDefaultHeight, kTabSound, ctxOf(0, 1, 0)).feltGraph.w == 0);
-}
-
-static std::vector<Tab> tabsOf(const Layout& l)
-{
-    std::vector<Tab> v;
-    for (const TabButton& t : l.tabs) v.push_back(t.tab);
-    return v;
-}
-
 TEST(tabs_follow_the_report)
 {
     for (uint32_t p = 0; p < kProfileCount; ++p) {
@@ -4264,8 +2382,8 @@ TEST(tabs_follow_the_report)
         CHECK(tabShown(kTabMorph, c) == (c.inst->info.morph_family != 0));
         for (Tab t : { kTabSound, kTabTouch, kTabMics, kTabTuning, kTabMidi, kTabAbout }) CHECK(tabShown(t, c));
     }
-    CHECK(tabsOf(computeLayout(kDefaultWidth, kDefaultHeight, kTabSound, ctxOf(0, 1, 0))).size() == kTabCount - 1); // all but brass's Player
-    const std::vector<Tab> m = tabsOf(computeLayout(kDefaultWidth, kDefaultHeight, kTabSound, ctxOf(kMar, 1, 0)));
+    CHECK(tabsOf(ctxOf(0, 1, 0)).size() == kTabCount - 1); // all but brass's Player
+    const std::vector<Tab> m = tabsOf(ctxOf(kMar, 1, 0));
     CHECK(std::find(m.begin(), m.end(), kTabFelt) == m.end() && std::find(m.begin(), m.end(), kTabMorph) == m.end());
 }
 
@@ -4275,48 +2393,13 @@ TEST(shown_tab_keeps_what_was_chosen)
     CHECK(shownTab(kTabFelt, ctxOf(0, 1, 0)) == kTabFelt);
     CHECK(shownTab(kTabMorph, ctxOf(kHarp, 1, 0)) == kTabMorph); // the harps morph
     CHECK(shownTab(kTabFelt, ctxOf(kHarp, 1, 0)) == kTabSound);
-    // asked for a hidden tab, the layout is the Sound tab's
-    const Layout a = computeLayout(kDefaultWidth, kDefaultHeight, kTabFelt, ctxOf(kMar, 1, 0));
-    const Layout b = computeLayout(kDefaultWidth, kDefaultHeight, kTabSound, ctxOf(kMar, 1, 0));
-    CHECK(a.rows.size() == b.rows.size() && a.feltGraph.w == 0);
 }
 
 TEST(tabs_of_a_missing_instrument)
 {
     UiContext c;
     CHECK(!tabShown(kTabFelt, c) && !tabShown(kTabMorph, c) && tabShown(kTabSound, c));
-    const Layout l = computeLayout(kDefaultWidth, kDefaultHeight, kTabMorph, c);
-    CHECK(l.morphPad.w == 0 && !l.tabs.empty());
-}
-
-TEST(a_click_finds_the_tab_after_hidden_ones)
-{
-    for (float w : { (float)kDefaultWidth, 480.0f }) {
-        const Layout l = computeLayout(w, kDefaultHeight, kTabSound, ctxOf(kMar, 1, 0));
-        for (const TabButton& t : l.tabs)
-            CHECK(tabAt(l, t.rect.x + t.rect.w / 2, t.rect.y + t.rect.h / 2) == t.tab);
-        for (size_t i = 1; i < l.tabs.size(); ++i)
-            CHECK(!l.tabs[i].rect.overlaps(l.tabs[i - 1].rect));
-    }
-}
-
-TEST(the_drawing_stays_put_between_instruments)
-{
-    const Layout a = computeLayout(kDefaultWidth, kDefaultHeight, kTabSound, ctxOf(0, 1, 0));
-    const Layout b = computeLayout(kDefaultWidth, kDefaultHeight, kTabSound, ctxOf(kMar, 1, 0));
-    CHECK(a.topView.x == b.topView.x && a.topView.w == b.topView.w && a.content.x == b.content.x);
-}
-
-TEST(ten_tabs_fit_two_rows)
-{
-    CHECK((int)kTabCount == 11); // ten at most on one instrument: Player is brass's, which has few
-    for (float w : { kDefaultWidth, kMinWidth }) {
-        const Layout l = computeLayout(w, kDefaultHeight, kTabSound, ctxOf(0, 1, 0));
-        float lo = l.tabs[0].rect.y, hi = lo;
-        for (const TabButton& t : l.tabs)
-            hi = std::max(hi, t.rect.y);
-        CHECK(hi - lo <= kTabH + 2 + 0.5f);
-    }
+    CHECK(shownTab(kTabMorph, c) == kTabSound);
 }
 
 TEST(shipped_felt_is_fetched_off_the_ui_thread_the_newest_wins)
@@ -4417,16 +2500,10 @@ TEST(sustain_latch_in_the_header_for_every_instrument)
         const bool acts = !(profileMarimba(p) || profileXylophone(p) || profileBells(p) || profileCrotales(p) || profileKalimba(p)
             || profileBalafon(p));
         CHECK(paramActive(kSustainLatch, p, 0, 0) == acts);
-        for (float w : { 700.0f, kBreakpoint, 1200.0f }) {
-            int found = 0;
-            for (const Row& r : computeLayout(w, kDefaultHeight, kTabSound, ctxOf(p, 0, 0)).rows)
-                if (r.param == kSustainLatch) {
-                    ++found;
-                    CHECK(r.kind == Kind::Toggle && r.rect.w >= 36.0f && !r.scrolls);
-                }
-            CHECK(found == (acts ? 1 : 0));
-        }
+        const std::vector<uint32_t> rows = rowsOf(kTabSound, ctxOf(p, 0, 0));
+        CHECK(std::count(rows.begin(), rows.end(), kSustainLatch) == (acts ? 1 : 0));
     }
+    CHECK(has(headerParams(), kSustainLatch) && paramKind(kSustainLatch) == Kind::Toggle);
 }
 
 TEST(preparations_per_instrument_match_the_engine_test)
@@ -4484,39 +2561,6 @@ TEST(every_parameter_explains_itself)
     CHECK(key != nullptr && std::strstr(key, "No effect with Equal temperament") != nullptr);
 }
 
-TEST(tooltip_shows_after_resting_and_hides_on_a_press)
-{
-    TooltipTimer t;
-    CHECK(t.visible(0, false) == -1);
-    t.hover(3, 1000);
-    CHECK(t.visible(1000 + kTooltipDelayMs - 1, false) == -1);
-    CHECK(t.visible(1000 + kTooltipDelayMs, false) == 3);
-    CHECK(t.visible(1000 + kTooltipDelayMs, true) == -1); // dragging, typing, a list open
-    t.hover(3, 5000);                                      // the same row: the delay keeps running
-    CHECK(t.visible(5000, false) == 3);
-    t.dismiss();                                           // a press or a scroll
-    CHECK(t.visible(9000, false) == -1);
-    t.hover(3, 9000);                                      // still that row: stays hidden
-    CHECK(t.visible(20000, false) == -1);
-    t.hover(4, 20000);                                     // another row: a new delay
-    CHECK(t.visible(20000, false) == -1 && t.visible(20000 + kTooltipDelayMs, false) == 4);
-    t.hover(-1, 30000);
-    CHECK(t.visible(40000, false) == -1);
-}
-
-TEST(tooltip_stays_inside_the_view)
-{
-    const Rect row { 500, 100, 380, 22 };
-    Rect r = tooltipRect(row, 600, 280, 90, 900, 600);
-    CHECK(r.x == 600 && r.y == row.y + row.h + 4 && r.w == 280 && r.h == 90); // below, from the label's end
-    r = tooltipRect({ 500, 560, 380, 22 }, 620, 280, 90, 900, 600);
-    CHECK(r.y + r.h <= 560 && r.y >= 0);                                      // no room below: above
-    r = tooltipRect(row, 800, 280, 90, 900, 600);
-    CHECK(r.x + r.w <= 900 && r.x >= 0);                                      // no room right: moved left
-    r = tooltipRect(row, 10, 280, 90, 200, 60);                               // a view smaller than the tip
-    CHECK(r.x >= 0 && r.y >= 0 && r.w <= 200 && r.w > 0);
-}
-
 TEST(tooltip_texts)
 {
     CHECK(tooltipTitle(kHammerHardness, kMar) == "Mallet hardness" && tooltipTitle(kHammerHardness, 0) == "Hammer hardness");
@@ -4526,8 +2570,6 @@ TEST(tooltip_texts)
     CHECK(std::string(tooltipGestures(Kind::Dropdown)).find("Shift") == std::string::npos);
     CHECK(std::string(tooltipGestures(Kind::Toggle)).find("Shift") == std::string::npos);
 }
-
-static bool has(const std::vector<uint32_t>& v, uint32_t x) { return std::find(v.begin(), v.end(), x) != v.end(); }
 
 TEST(every_parameter_has_one_place)
 {
@@ -4549,311 +2591,25 @@ TEST(every_parameter_has_one_place)
 
 TEST(every_visible_control_appears_exactly_once)
 {
-    for (float w : { kMinWidth, kDefaultWidth, 1600.0f })
-        for (uint32_t p = 0; p < kProfileCount; ++p)
-            for (uint32_t mic = 0; mic < 6; ++mic)
-                for (uint32_t prep = 0; prep < 6; ++prep) {
-                    const UiContext c = ctxOf(p, mic, prep);
-                    std::vector<int> inTabs(kParamCount, 0);
-                    for (uint32_t t = 0; t < kTabCount; ++t) {
-                        if (!tabShown((Tab)t, c)) continue; // a hidden tab draws Sound
-                        const Layout l = computeLayout(w, kDefaultHeight, (Tab)t, c);
-                        std::vector<int> seen(kParamCount, 0);
-                        for (const Row& r : l.rows)
-                            if (r.param < kParamCount) ++seen[r.param]; // not the Instrument row
-                        for (uint32_t i = 0; i < kParamCount; ++i) {
-                            const bool header = has(headerParams(), i), drawing = has(drawingParams(), i);
-                            if (header || drawing) {
-                                // the header in every tab; the drawing's rows wide in every tab, narrow in Mics only
-                                const bool here = header || l.wide || t == kTabMics;
-                                CHECK(seen[i] == (here && paramVisible(i, c) ? 1 : 0));
-                            } else {
-                                CHECK(seen[i] <= 1);
-                                inTabs[i] += seen[i];
-                            }
-                        }
+    for (uint32_t p = 0; p < kProfileCount; ++p)
+        for (uint32_t mic = 0; mic < 6; ++mic)
+            for (uint32_t prep = 0; prep < 6; ++prep) {
+                const UiContext c = ctxOf(p, mic, prep);
+                std::vector<int> inTabs(kParamCount, 0);
+                for (Tab t : tabsOf(c)) {
+                    const std::vector<uint32_t> rows = rowsOf(t, c);
+                    for (uint32_t i = 0; i < kParamCount; ++i) {
+                        const int n = (int)std::count(rows.begin(), rows.end(), i);
+                        if (has(headerParams(), i) || has(drawingParams(), i))
+                            CHECK(n == (paramVisible(i, c) ? 1 : 0)); // beside every tab
+                        else
+                            inTabs[i] += n;
                     }
-                    for (uint32_t i = 0; i < kParamCount; ++i)
-                        if (!has(headerParams(), i) && !has(drawingParams(), i))
-                            CHECK(inTabs[i] == (paramVisible(i, c) ? 1 : 0));
                 }
-}
-
-static void checkNoOverlap(const Layout& l, float w, float h)
-{
-    std::vector<Rect> fixed { l.panic, l.menu }, scrolled;
-    for (const TabButton& t : l.tabs) fixed.push_back(t.rect);
-    if (l.topView.w > 0) {
-        (l.drawingScrolls ? scrolled : fixed).push_back(l.topView);
-        (l.drawingScrolls ? scrolled : fixed).push_back(l.frontView);
-    }
-    for (const Row& r : l.rows) {
-        (r.scrolls ? scrolled : fixed).push_back(r.rect);
-        if (r.compact) // its parts lie inside it
-            for (const Rect& part : { r.label, r.control, r.value })
-                CHECK(part.x >= r.rect.x - 1e-3f && part.x + part.w <= r.rect.x + r.rect.w + 1e-3f && part.w > 0);
-    }
-    for (const Subheading& s : l.subheadings) scrolled.push_back(s.rect);
-    if (l.emptyNote.w > 0) scrolled.push_back(l.emptyNote);
-    for (const Rect& r : fixed) {
-        CHECK(inside(r, w, h));
-        CHECK(!r.overlaps(l.content));
-    }
-    const Rect area { l.content.x, l.content.y, l.content.w, std::max(l.content.h, l.contentHeight) };
-    for (const Rect& r : scrolled)
-        CHECK(r.x >= area.x - 1e-3f && r.y >= area.y - 1e-3f && r.x + r.w <= area.x + area.w + 1e-3f
-            && r.y + r.h <= area.y + area.h + 1e-3f);
-    for (const std::vector<Rect>* set : { &fixed, &scrolled })
-        for (size_t i = 0; i < set->size(); ++i)
-            for (size_t j = i + 1; j < set->size(); ++j)
-                CHECK(!(*set)[i].overlaps((*set)[j]));
-}
-
-TEST(no_control_overlaps_another_at_three_sizes)
-{
-    const std::pair<float, float> sizes[] = { { kMinWidth, kDefaultHeight }, { kDefaultWidth, kDefaultHeight }, { 1600.0f, 900.0f } };
-    for (const auto& [w, h] : sizes)
-        for (uint32_t p = 0; p < kProfileCount; ++p)
-            for (uint32_t mic = 0; mic < 6; ++mic)
-                for (uint32_t prep : { 0u, 1u, 2u, 4u })
-                    for (uint32_t t = 0; t < kTabCount; ++t)
-                        checkNoOverlap(computeLayout(w, h, (Tab)t, ctxOf(p, mic, prep)), w, h);
-}
-
-TEST(default_size_fits_all_but_the_mics_tab)
-{
-    for (uint32_t p = 0; p < kProfileCount; ++p)
-        for (uint32_t mic = 0; mic < 6; ++mic)
-            for (uint32_t prep = 0; prep < 6; ++prep)
-                for (Tab t : { kTabSound, kTabTuning, kTabCondition, kTabExtras }) {
-                    const Layout l = computeLayout(kDefaultWidth, kDefaultHeight, t, ctxOf(p, mic, prep));
-                    // (the two preparations with the most rows: the last row, the Detail, takes a scroll)
-                    const bool tall = t == kTabExtras && (prep == 1 || prep == 4);
-                    CHECK(l.wide && maxScroll(l) <= (tall ? 26 : 0));
-                }
-}
-
-TEST(no_tab_is_empty_for_any_instrument)
-{
-    // every tab has a row for every instrument today (the empty note stays for a future one)
-    for (uint32_t p = 0; p < kProfileCount; ++p)
-        for (uint32_t mic = 0; mic < 6; ++mic)
-            for (uint32_t t = 0; t < kTabCount; ++t)
-                CHECK(computeLayout(kDefaultWidth, kDefaultHeight, (Tab)t, ctxOf(p, mic, 0)).emptyNote.w == 0);
-}
-
-TEST(narrow_windows_put_the_drawing_in_the_mics_tab)
-{
-    for (uint32_t t = 0; t < kTabCount; ++t) {
-        const Layout n = computeLayout(kMinWidth, kDefaultHeight, (Tab)t, ctxOf(0, 1, 0));
-        CHECK(!n.wide && (n.topView.w > 0) == (t == kTabMics) && (n.frontView.w > 0) == (t == kTabMics));
-        CHECK(n.drawingScrolls == (t == kTabMics));
-        const Layout wd = computeLayout(kDefaultWidth, kDefaultHeight, (Tab)t, ctxOf(0, 1, 0));
-        CHECK(wd.wide && wd.topView.w > 0 && !wd.drawingScrolls);
-        for (const Row& r : wd.rows)
-            if (has(drawingParams(), r.param)) CHECK(!r.scrolls && r.compact);
-    }
-}
-
-TEST(content_columns_follow_the_panel_width)
-{
-    const UiContext c = ctxOf(0, 5, 1); // a grand at Custom, plucked: the fullest Mics and Extras
-    CHECK(computeLayout(kDefaultWidth, 600, kTabExtras, c).columns == 1);
-    CHECK(computeLayout(1700, 600, kTabExtras, c).columns == 2); // panel 748.8
-    CHECK(computeLayout(2600, 600, kTabExtras, c).columns == 3);
-    CHECK(computeLayout(5000, 600, kTabExtras, c).columns == 3);
-    CHECK(computeLayout(2600, 600, kTabSound, c).columns == 1); // one group: one column
-    CHECK(computeLayout(2600, 600, kTabMics, c).columns == 2);
-    CHECK(computeLayout(kBreakpoint - 1, 600, kTabExtras, c).columns == 1);
-    // a group stays whole: its rows below its subheading, in its column
-    const Layout l = computeLayout(2600, 600, kTabExtras, c);
-    for (const TabGroup& g : tabGroups(kTabExtras))
-        for (const Subheading& s : l.subheadings)
-            if (std::string(s.title) == g.title)
-                for (const Row& r : l.rows)
-                    if (has(g.params, r.param)) CHECK(r.rect.x == s.rect.x && r.rect.y > s.rect.y);
-}
-
-TEST(labels_line_up_within_a_tab)
-{
-    const Layout l = computeLayout(kDefaultWidth, kDefaultHeight, kTabExtras, ctxOf(0, 1, 1));
-    float lw = -1;
-    for (const Row& r : l.rows)
-        if (r.scrolls) {
-            if (lw < 0) lw = r.label.w;
-            CHECK(r.label.w == lw && r.rect.h == kLineH && r.compact);
-        }
-    CHECK(lw >= textWidth("Sympathetic resonance"));
-    CHECK(textWidth("abc") > 0 && textWidth("abcdef") == 2 * textWidth("abc") && textWidth("▾") == textWidth("a"));
-}
-
-TEST(the_wheel_scrolls_and_never_changes_a_control)
-{
-    // the wheel's only output is a scroll; it moves over the content when it overflows
-    const UiContext c = ctxOf(0, 5, 1);
-    const Layout l = computeLayout(kMinWidth, 400, kTabMics, c); // narrow, short: the Mics tab overflows
-    CHECK(maxScroll(l) > 0);
-    const float x = l.content.x + 5, y = l.content.y + 5;
-    CHECK(wheelScroll(l, x, y, 0, -26) == 26);                 // down
-    CHECK(wheelScroll(l, x, y, 26, 100) == 0);                 // up, stops at the top
-    CHECK(wheelScroll(l, x, y, 0, -1e6f) == maxScroll(l));     // stops at the bottom
-    for (const Row& r : l.rows)
-        if (r.param == kVolume) CHECK(wheelScroll(l, r.rect.x + 1, r.rect.y + 1, 10, -26) == 10); // the header: nothing
-    const Layout fits = computeLayout(kDefaultWidth, kDefaultHeight, kTabTuning, c);
-    CHECK(maxScroll(fits) == 0 && wheelScroll(fits, fits.content.x + 5, fits.content.y + 5, 0, -26) == 0);
-    const Layout wide = computeLayout(kDefaultWidth, 300, kTabMics, c);   // wide: over the drawing nothing scrolls
-    CHECK(maxScroll(wide) > 0 && wheelScroll(wide, wide.topView.x + 5, wide.topView.y + 5, 0, -26) == 0);
-}
-
-TEST(rows_are_found_where_they_are_shown)
-{
-    const Layout l = computeLayout(kMinWidth, 400, kTabMics, ctxOf(0, 5, 0));
-    const float s = 120;
-    for (size_t i = 0; i < l.rows.size(); ++i) {
-        const Rect r = shown(l.rows[i].rect, l.rows[i].scrolls, s);
-        const float x = r.x + r.w / 2, y = r.y + r.h / 2;
-        if (!l.rows[i].scrolls || inContent(l, x, y))
-            CHECK(rowAt(l, x, y, s) == (int)i);
-    }
-    // a row scrolled up under the tab bar or the header takes no click there
-    for (const TabButton& t : l.tabs) {
-        CHECK(tabAt(l, t.rect.x + 1, t.rect.y + 1) == t.tab);
-        CHECK(rowAt(l, t.rect.x + 1, t.rect.y + 1, s) == -1);
-    }
-    CHECK(tabAt(l, -5, -5) == kTabCount && rowAt(l, -5, -5, s) == -1);
-    // window → layout: inside the content the scroll is added, outside not
-    float x = l.content.x + 3, y = l.content.y + 3;
-    toLayout(l, s, inContent(l, x, y), x, y);
-    CHECK(y == l.content.y + 3 + s);
-    float hx = 1, hy = 1;
-    toLayout(l, s, inContent(l, hx, hy), hx, hy);
-    CHECK(hy == 1);
-    // a drag that began in the content keeps the scroll above it (the drawing does not jump)
-    float dx = l.content.x + 3, dy = l.content.y - 20;
-    toLayout(l, s, true, dx, dy);
-    CHECK(dy == l.content.y - 20 + s);
-}
-
-TEST(the_drawings_rows_stay_in_short_wide_windows)
-{
-    // down to a header and the three rows: the views give way (zoomed, the minimum window's controls
-    // viewport can be this short in logical units)
-    for (float h : { 150.0f, 200.0f, 240.0f, kMinHeight, 450.0f })
-        for (uint32_t mic : { 1u, 3u }) {
-            const Layout l = computeLayout(kBreakpoint, h, kTabSound, ctxOf(0, mic, 0));
-            int rows = 0;
-            for (const Row& r : l.rows)
-                if (has(drawingParams(), r.param)) {
-                    ++rows;
-                    CHECK(!r.scrolls && r.rect.y + r.rect.h <= h);
-                }
-            CHECK(rows == 3 && l.topView.h >= 1 && l.content.h >= 1);
-        }
-}
-
-TEST(tiny_logical_sizes_stay_valid)
-{
-    // 400 % zoom on a small window: the logical size can fall below the minimum
-    for (float w : { 100.0f, 200.0f, kMinWidth })
-        for (float h : { 80.0f, 200.0f })
-            for (uint32_t t = 0; t < kTabCount; ++t) {
-                const Layout l = computeLayout(w, h, (Tab)t, ctxOf(0, 5, 1));
-                CHECK(l.contentHeight > 0 && l.content.w > 0 && l.content.h > 0);
-                for (const Row& r : l.rows) {
-                    CHECK(r.rect.w > 0 && r.rect.h > 0 && r.control.w > 0);
-                    if (r.compact) CHECK(r.label.w <= r.rect.w * 0.5f + 1e-3f);
-                }
-                for (size_t i = 0; i < l.tabs.size(); ++i) {
-                    CHECK(l.tabs[i].rect.w > 0 && l.tabs[i].rect.x + l.tabs[i].rect.w <= w + 1e-3f);
-                    for (size_t j = i + 1; j < l.tabs.size(); ++j) CHECK(!l.tabs[i].rect.overlaps(l.tabs[j].rect));
-                }
-                if (t == kTabMics) CHECK(l.topView.w > 0 && l.frontView.w > 0);
+                for (uint32_t i = 0; i < kParamCount; ++i)
+                    if (!has(headerParams(), i) && !has(drawingParams(), i))
+                        CHECK(inTabs[i] == (paramVisible(i, c) ? 1 : 0));
             }
-}
-
-TEST(the_minimum_window_keeps_the_controls_usable)
-{
-    // with the diagnostics expanded the window may shrink to them and a controls viewport: there the
-    // drawing's rows stay in view (wide) and the tab's content keeps room for a few rows (narrow)
-    uint32_t w = 0, h = 0;
-    minimumWindowSize(1.0, 1.0, 370, w, h);
-    const float controls = (float)h - 370;
-    for (uint32_t mic : { 0u, 1u, 5u }) {
-        const Layout wide = computeLayout(kBreakpoint, controls, kTabSound, ctxOf(0, mic, 0));
-        for (const Row& r : wide.rows)
-            if (has(drawingParams(), r.param)) CHECK(r.rect.y + r.rect.h <= controls);
-        const Layout narrow = computeLayout(kMinWidth, controls, kTabSound, ctxOf(0, mic, 0));
-        CHECK(narrow.content.h >= 3 * (kLineH + kLineGap));
-    }
-}
-
-TEST(a_list_is_as_wide_as_its_longest_item_and_stays_in_the_view)
-{
-    // the Mic position menu in a narrow window: its long names fit the list, the list the window
-    float longest = 0;
-    for (uint32_t i = 0; i < paramLabelCount(kMicPosition); ++i)
-        longest = std::max(longest, textWidth(paramLabel(kMicPosition, i)));
-    const Layout l = computeLayout(kMinWidth, kDefaultHeight, kTabMics, ctxOf(0, 1, 0));
-    for (const Row& r : l.rows)
-        if (r.param == kMicPosition) {
-            const Rect list = dropdownListRect(r.control, 6, 0, kDefaultHeight, longest, kMinWidth);
-            CHECK(list.w >= longest + 20 && list.x >= 0 && list.x + list.w <= kMinWidth + 1e-3f);
-            CHECK(list.h == 6 * kRowH);
-        }
-    // short items: the anchor's width, at least 200, at the anchor
-    const Rect a { 100, 50, 120, 22 };
-    const Rect s = dropdownListRect(a, 3, 0, 600, 30, 900);
-    CHECK(s.x == 100 && s.w == 200 && s.y == 72);
-}
-
-TEST(a_sliders_value_fits_its_longest_text)
-{
-    // the mic distance's "20.00 m (default)" was cut in the 76 px value column
-    for (float w : { kMinWidth, kDefaultWidth, 1600.0f })
-        for (uint32_t mic : { 1u, 2u, 5u })
-            for (uint32_t t = 0; t < kTabCount; ++t)
-                for (const Row& r : computeLayout(w, kDefaultHeight, (Tab)t, ctxOf(0, mic, 1)).rows) {
-                    if (!r.compact || r.kind != Kind::Slider)
-                        continue;
-                    const ParamInfo& p = paramInfo(r.param);
-                    std::vector<std::string> texts { formatValue(r.param, p.min), formatValue(r.param, p.max), formatValue(r.param, p.def) };
-                    if (r.param == kMicDistance)
-                        texts.insert(texts.end(), { formatMicDistance(0, true, 20.0), formatMicDistance(5, true, 20.0) });
-                    for (const std::string& s : texts)
-                        CHECK(r.value.w >= textWidth(s.c_str()));
-                    CHECK(r.control.w >= 40); // the track keeps a usable length
-                }
-    // the sliders of one column line up: one value column (the drawing's rows too)
-    for (float w : { kMinWidth, kDefaultWidth })
-        for (uint32_t t = 0; t < kTabCount; ++t) {
-            const Layout l = computeLayout(w, kDefaultHeight, (Tab)t, ctxOf(0, 2, 1));
-            for (const Row& a : l.rows)
-                for (const Row& b : l.rows)
-                    if (a.compact && b.compact && a.kind == Kind::Slider && b.kind == Kind::Slider && a.scrolls == b.scrolls
-                        && a.rect.x == b.rect.x && a.rect.w == b.rect.w)
-                        CHECK(a.control.x + a.control.w == b.control.x + b.control.w);
-        }
-}
-
-TEST(the_drawing_takes_points_only_where_it_is_shown)
-{
-    // narrow Mics, short: the front view runs past the content area's bottom; a point in the margin
-    // below it (where the view is not shown) is not the drawing's
-    const Layout l = computeLayout(kMinWidth, 440, kTabMics, ctxOf(0, 1, 0)); // (the tab bar wraps to two rows)
-    CHECK(l.drawingScrolls && l.frontView.y + l.frontView.h > l.content.y + l.content.h && l.frontView.y + 8 < l.content.y + l.content.h);
-    const float bottom = l.content.y + l.content.h;
-    CHECK(viewAt(l, l.frontView.x + 20, bottom + 4, 0) == -1);
-    CHECK(viewAt(l, l.frontView.x + 20, bottom - 4, 0) == 1);
-    CHECK(viewAt(l, l.topView.x + 20, l.topView.y + 20, 0) == 0);
-    // scrolled: the top view's upper part is under the tab bar and the header
-    CHECK(viewAt(l, l.topView.x + 20, l.content.y - 5, 60) == -1);
-    CHECK(viewAt(l, l.topView.x + 20, l.content.y + 5, 60) == 0);
-    // wide: the views are fixed, beside the content
-    const Layout w = computeLayout(kDefaultWidth, kDefaultHeight, kTabSound, ctxOf(0, 1, 0));
-    CHECK(viewAt(w, w.topView.x + 5, w.topView.y + 5, 100) == 0 && viewAt(w, w.frontView.x + 5, w.frontView.y + 5, 100) == 1);
-    CHECK(viewAt(w, w.content.x + 5, w.content.y + 5, 0) == -1);
-    // narrow, another tab: no drawing
-    CHECK(viewAt(computeLayout(kMinWidth, 400, kTabSound, ctxOf(0, 1, 0)), 30, 300, 0) == -1);
 }
 
 TEST(panic_fires_on_every_change_of_its_input_and_not_at_activation)
@@ -4899,13 +2655,8 @@ TEST(the_pedal_ring_is_a_control_of_its_own)
     const PeParams p = engineParams(v.data());
     CHECK(p.pedal == 0.0f && p.pedal_ring == 1.0f);
     CHECK(paramActive(kPedalRing, 0, 1, 0) && !paramActive(kPedalRing, kVib, 1, 0));
-    const Layout l = computeLayout(900, 600, kTabExtras, ctxOf(0, 1, 0));
-    int noise = -1, ring = -1;
-    for (size_t i = 0; i < l.rows.size(); ++i) {
-        if (l.rows[i].param == kPedalNoise) noise = (int)i;
-        if (l.rows[i].param == kPedalRing) ring = (int)i;
-    }
-    CHECK(noise >= 0 && ring == noise + 1);
+    const std::vector<uint32_t> rows = rowsOf(kTabExtras, ctxOf(0, 1, 0));
+    CHECK(placeOf(rows, kPedalNoise) >= 0 && placeOf(rows, kPedalRing) == placeOf(rows, kPedalNoise) + 1);
 }
 
 TEST(the_detail_reaches_the_engine)
@@ -4920,8 +2671,7 @@ TEST(the_detail_reaches_the_engine)
     CHECK(line.find(",detail=0.6,") != std::string::npos);
     // last on the Extras tab, on every kind of instrument
     CHECK(paramActive(kDetail, entryOf(0), 0, 0) && paramActive(kDetail, entryOf(kHarpA), 0, 0) && paramActive(kDetail, entryOf(kMar), 0, 0));
-    const Layout l = computeLayout(900, 600, kTabExtras, ctxOf(0, 1, 0));
-    CHECK(!l.rows.empty() && l.rows.back().param == kDetail);
+    CHECK(rowsOf(kTabExtras, ctxOf(0, 1, 0)).back() == kDetail);
 }
 
 TEST(the_default_settings_copy_as_a_short_command_line)
@@ -4940,121 +2690,17 @@ TEST(the_default_settings_copy_as_a_short_command_line)
         == "dussek render '/a b/it'\\''s' in.mid out.wav --rate 44100.5 --param release=0.31622776,pedal=0.1,pedal_ring=0.31622776,voicing=0.05,motor=1 --tuning seed=1 --latch");
 }
 
-TEST(touch_tab_has_a_graph_and_no_empty_note)
+TEST(the_touch_tab_s_rows)
 {
-    for (auto wh : { std::pair<float, float> { 900, 600 }, { 420, 360 } }) {
-        const Layout l = computeLayout(wh.first, wh.second, kTabTouch, ctxOf(0, 1, 0));
-        CHECK(l.curve.w > 0 && l.curve.h >= 160);
-        CHECK(l.history.y >= l.curve.y + l.curve.h && l.history.w > 0 && l.history.h > 0);
-        CHECK(l.resetCurve.w > 0 && l.resetCurve.y + l.resetCurve.h <= l.curve.y);
-        for (const Rect& r : { l.curve, l.history, l.resetCurve })
-            CHECK(r.x >= l.content.x && r.x + r.w <= l.content.x + l.content.w && r.y >= l.content.y);
-        CHECK(l.contentHeight >= l.history.y + l.history.h - l.content.y);
-        CHECK(l.emptyNote.w == 0);
-        int tabRows = 0;
-        for (const Row& r : l.rows)
-            if (r.scrolls) { // a piano: the Dynamics, the Strike variation, the re-strike and the silent keys, above the curve
-                ++tabRows;
-                CHECK((r.param == kDynamics || r.param == kVariation || r.param == kRestrike || r.param == kSilentBelow)
-                      && r.rect.y + r.rect.h <= l.resetCurve.y);
-            }
-        CHECK(tabRows == 4);
-        // an instrument without it (the harp): the curve heads the tab
-        const Layout h = computeLayout(wh.first, wh.second, kTabTouch, ctxOf(kHarp, 1, 0));
-        for (const Row& r : h.rows)
-            CHECK(!r.scrolls);
-        CHECK(h.resetCurve.y == h.content.y && h.curve.h >= 160);
-    }
+    // a piano: the Dynamics, the Strike variation, the re-strike and the silent keys, over the curve; the harp: the curve alone
+    std::vector<uint32_t> rows;
+    for (uint32_t p : tabGroups(kTabTouch).at(0).params)
+        if (paramVisible(p, ctxOf(0, 1, 0)))
+            rows.push_back(p);
+    CHECK((rows == std::vector<uint32_t> { kDynamics, kVariation, kRestrike, kSilentBelow }));
+    for (uint32_t p : tabGroups(kTabTouch).at(0).params)
+        CHECK(!paramVisible(p, ctxOf(kHarp, 1, 0)));
     CHECK(std::string(tabName(kTabTouch)) == "Touch");
-    CHECK(computeLayout(900, 600, kTabSound, ctxOf(0, 1, 0)).curve.w == 0);
-}
-
-TEST(graph_mapping_round_trips)
-{
-    const Rect g { 10, 20, 300, 200 };
-    for (auto v : { std::pair<float, float> { 1, 1 }, { 64, 64 }, { 127, 127 } }) {
-        float x, y, vin, vout;
-        CurveEdit::toGraph(g, v.first, v.second, x, y);
-        CurveEdit::fromGraph(g, x, y, vin, vout);
-        CHECK_NEAR(vin, v.first, 1e-4);
-        CHECK_NEAR(vout, v.second, 1e-4);
-    }
-    float x, y;
-    CurveEdit::toGraph(g, 127, 127, x, y);
-    CHECK_NEAR(y, 20, 1e-4);
-    CHECK_NEAR(x, 310, 1e-4);
-}
-
-TEST(curve_edit_adds_moves_and_removes_points)
-{
-    const Rect g { 0, 0, 252, 252 };
-    auto at = [&](float vin, float vout, float& x, float& y) { CurveEdit::toGraph(g, vin, vout, x, y); };
-    float x, y;
-    CurveEdit e; // straight
-    CHECK(e.curve().n == 2);
-    at(64, 90, x, y);
-    CHECK(e.add(g, x, y) == 1 && e.curve().n == 3 && e.curve().vin[1] == 64 && e.curve().vout[1] == 90);
-    CHECK(e.pointAt(g, x + 3, y - 3) == 1 && e.pointAt(g, x + 20, y) == -1);
-    at(30, 40, x, y);
-    e.move(0, g, x, y); // the bottom end: up and down only
-    CHECK(e.curve().vin[0] == 1 && e.curve().vout[0] == 40);
-    at(127, 100, x, y);
-    e.move(1, g, x, y); // past the top end's in: one short of it
-    CHECK(e.curve().vin[1] == 126 && e.curve().vout[1] == 100);
-    at(64, 10, x, y);
-    e.move(1, g, x, y); // below the bottom end's out: held at it (the curve keeps rising)
-    CHECK(e.curve().vin[1] == 64 && e.curve().vout[1] == 40);
-    CHECK(!e.remove(0) && !e.remove(2));
-    for (int v : { 10, 20, 30, 40, 80 }) {
-        at((float)v, 64, x, y);
-        CHECK(e.add(g, x, y) >= 0);
-    }
-    CHECK(e.curve().n == 8);
-    at(100, 110, x, y);
-    CHECK(e.add(g, x, y) == -1); // the 9th
-    PeVelocityCurve back {};
-    CHECK(pe_velocity_curve_parse(e.text().c_str(), &back) && back.n == e.curve().n);
-    for (uint32_t i = 0; i < back.n; ++i)
-        CHECK(back.vin[i] == e.curve().vin[i] && back.vout[i] == e.curve().vout[i]);
-    CHECK(e.remove(3) && e.curve().n == 7);
-    // a click below the band the curve may take there: the point goes in at the band's edge, far
-    // from the pointer, and add() still names it (the UI drags it from there)
-    CurveEdit f;
-    at(64, 120, x, y);
-    CHECK(f.add(g, x, y) == 1);
-    at(32, 1, x, y);
-    const int k = f.add(g, x, y);
-    CHECK(k == 1 && f.curve().vin[1] == 32 && f.curve().vout[1] == 1 && f.pointAt(g, x, y) == 1);
-    at(100, 2, x, y); // between (64, 120) and (127, 127): held at 120
-    const int m = f.add(g, x, y);
-    CHECK(m == 3 && f.curve().vout[3] == 120 && f.pointAt(g, x, y) == -1);
-}
-
-TEST(note_history_fades_dots_and_counts_bars)
-{
-    NoteHistory h;
-    h.add(20, 0.0);
-    h.add(100, 3.0);
-    auto d = h.dots(3.5);
-    CHECK(d.size() == 2 && d[0].first == 20 && d[1].first == 100);
-    CHECK(d[0].second > 0 && d[0].second < d[1].second);
-    d = h.dots(5.0);
-    CHECK(d.size() == 1 && d[0].first == 100);
-    const auto b = h.bars(10.0);
-    int full = 0, partial = 0;
-    for (float v : b) {
-        if (v == 1.0f) ++full;
-        else if (v != 0.0f) ++partial;
-    }
-    CHECK(full == 2 && partial == 0);
-    for (float v : h.bars(40.0))
-        CHECK(v == 0.0f);
-    // a double-click on the bars clears them, and the dots with them
-    h.add(64, 41.0);
-    h.clear();
-    CHECK(h.dots(41.5).empty() && !h.fading(41.5));
-    for (float v : h.bars(41.5))
-        CHECK(v == 0.0f);
 }
 
 TEST(curve_slot_hands_the_curve_to_every_new_engine)
@@ -5944,42 +3590,6 @@ TEST(gestures_mention_midi_learn_where_it_works)
     }
 }
 
-TEST(midi_tab_lists_every_tie_and_the_switch)
-{
-    CHECK(std::string(tabName(kTabMidi)) == "MIDI" && kTabMidi + 1 == kTabAbout);
-    // the default window keeps the tab bar on one row
-    const Layout d = computeLayout(kDefaultWidth, kDefaultHeight, kTabSound, ctxOf(0, 1, 0));
-    CHECK(d.tabs.size() == kTabCount - 1 && d.tabs.back().rect.y == d.tabs.front().rect.y);
-    UiContext c = ctxOf(0, 1, 0);
-    c.midiTies = 3;
-    for (float w : { kMinWidth, kDefaultWidth, 1600.0f }) {
-        for (float h : { kMinHeight, kDefaultHeight }) {
-            const Layout l = computeLayout(w, h, kTabMidi, c);
-            CHECK(l.midiRows.size() == 6); // 3 ties, Next, Previous and the knob untied
-            CHECK(l.emptyNote.w == 0 && l.programSwitch.w > 0 && l.takeoverSwitch.w > 0 && !l.takeoverSwitch.overlaps(l.programSwitch));
-            for (size_t i = 0; i < l.midiRows.size(); ++i) {
-                const MidiRow& r = l.midiRows[i];
-                CHECK(r.tie == (i < 3 ? (int)i : -1));
-                CHECK(r.rect.x >= l.content.x && r.rect.x + r.rect.w <= l.content.x + l.content.w + 0.5f);
-                CHECK(r.button.w > 0 && r.button.x >= r.rect.x && r.button.x + r.button.w <= r.rect.x + r.rect.w + 0.5f);
-                CHECK(!r.rect.overlaps(l.programSwitch) && !r.rect.overlaps(l.takeoverSwitch));
-                for (size_t j = i + 1; j < l.midiRows.size(); ++j)
-                    CHECK(!r.rect.overlaps(l.midiRows[j].rect));
-            }
-            CHECK(l.midiRows[3].target == kTargetNext && l.midiRows[4].target == kTargetPrevious && l.midiRows[5].target == kTargetKnob);
-        }
-    }
-    c.nextTied = true; // Next is one of the 3 ties: no row of its own
-    const Layout n = computeLayout(kDefaultWidth, kDefaultHeight, kTabMidi, c);
-    CHECK(n.midiRows.size() == 5 && n.midiRows[3].target == kTargetPrevious);
-    c.midiTies = 40;
-    const Layout many = computeLayout(kDefaultWidth, kDefaultHeight, kTabMidi, c);
-    CHECK(many.contentHeight > many.content.h && maxScroll(many) > 0);
-    for (Tab t : { kTabSound, kTabTouch, kTabExtras })
-        CHECK(computeLayout(kDefaultWidth, kDefaultHeight, t, c).midiRows.empty()
-            && computeLayout(kDefaultWidth, kDefaultHeight, t, c).programSwitch.w == 0);
-}
-
 TEST(router_catches_again_when_the_same_control_waits_again)
 {
     // Learn again on one control, with no CC while nothing waited in between (a pad on toggle
@@ -6078,16 +3688,6 @@ TEST(learn_input_takes_only_targets)
     CHECK(learnInput(0.0f) == 0 && learnInput(-5.0f) == 0 && learnInput(std::nanf("")) == 0 && learnInput(1e9f) == 0);
     CHECK(learnInput((float)(kLid + 1)) == kLid + 1 && learnInput((float)kTargetCount) == kTargetCount);
     CHECK(learnInput((float)(kTargetCount + 1)) == 0);
-}
-
-TEST(a_tied_controls_label_leaves_room_for_its_tag)
-{
-    UiContext c = ctxOf(0, 1, 0);
-    auto labelOf = [](const Layout& l, uint32_t p) { for (const Row& r : l.rows) if (r.param == p) return r.label; return Rect {}; };
-    const float need = textWidth(displayName(kHammerHardness, entryOf(0))) + kTagW;
-    CHECK(labelOf(computeLayout(kDefaultWidth, kDefaultHeight, kTabSound, c), kHammerHardness).w < need); // the case it fixes
-    c.tied.set(kHammerHardness);
-    CHECK(labelOf(computeLayout(kDefaultWidth, kDefaultHeight, kTabSound, c), kHammerHardness).w >= need);
 }
 
 TEST(tuning_watch_sees_every_change_from_any_thread)
@@ -6237,38 +3837,6 @@ TEST(a_point_that_is_no_number_is_the_main_instrument)
         }
 }
 
-TEST(the_morph_tab_lays_out_its_list_and_pad)
-{
-    CHECK(std::string(tabName(kTabMorph)) == "Morph" && kTabMorph == kTabSound + 1);
-    for (float w : { kMinWidth, kDefaultWidth, 1600.0f })
-        for (uint32_t partners : { 0u, 1u, 4u }) {
-            UiContext c = ctxOf(0, 1, 0); // Grand A
-            c.partners = partners;
-            const Layout l = computeLayout(w, kDefaultHeight, kTabMorph, c);
-            CHECK(l.morphRows.size() == 1 + partners);
-            CHECK(l.morphPad.w > 0 && l.morphPad.h > 0 && l.morphPlus.w > 0);
-            CHECK(l.morphFull == (partners + 1 >= kMorphMax));
-            CHECK(l.morphRows[0].remove.w == 0 && l.morphRows[0].up.w == 0); // the main row: no buttons
-            for (size_t i = 1; i < l.morphRows.size(); ++i)
-                CHECK(l.morphRows[i].remove.w > 0 && l.morphRows[i].up.w > 0 && l.morphRows[i].down.w > 0);
-            for (const MorphRow& r : l.morphRows)
-                CHECK(!r.rect.overlaps(l.morphPad) && r.rect.x + r.rect.w <= l.content.x + l.content.w + 0.5f);
-            CHECK(l.morphPad.x + l.morphPad.w <= l.content.x + l.content.w + 0.5f);
-        }
-    for (uint32_t p : { kHarpB, kHarp }) { // the harpsichords and the harps do
-        const Layout h = computeLayout(kDefaultWidth, kDefaultHeight, kTabMorph, ctxOf(p, 1, 0));
-        CHECK(h.morphPad.w > 0 && h.morphPlus.w > 0);
-    }
-}
-
-TEST(the_tab_bar_fits_with_the_morph_tab)
-{
-    const Layout d = computeLayout(kDefaultWidth, kDefaultHeight, kTabSound, ctxOf(0, 1, 0));
-    CHECK(d.tabs.size() == kTabCount - 1);
-    for (const TabButton& b : d.tabs)
-        CHECK(b.rect.y == d.tabs.front().rect.y && b.rect.x + b.rect.w <= kDefaultWidth);
-}
-
 TEST(the_instrument_row_says_morph)
 {
     CHECK(morphLabel("Grand A", 0) == "Grand A");
@@ -6336,14 +3904,6 @@ TEST(the_old_engine_fades_out_across_blocks)
     std::fill(l.begin(), l.end(), 0.5f);
     f.addTo(one.data(), one.data(), l.data(), r.data(), 10); // over: adds nothing
     CHECK(l[0] == 0.5f);
-}
-
-TEST(a_corner_label_is_cut_between_characters)
-{
-    CHECK(morphCornerLabel("Grand A") == "Grand A");
-    CHECK(morphCornerLabel("Fourteen chars") == "Fourteen chars");
-    CHECK(morphCornerLabel("Fifteen chars!!") == "Fifteen chars…");
-    CHECK(morphCornerLabel("Đàn tranh très longue") == "Đàn tranh trè…"); // 13 characters, not bytes
 }
 
 TEST(the_morph_tab_explains_itself)
@@ -6580,12 +4140,9 @@ TEST(the_board_bass_is_a_rebuild_control_on_the_sound_tab)
     // on a hammer piano, after Sustain on the Sound tab; not on a harpsichord or the marimba
     CHECK(paramActive(kBoardBass, entryOf(0), 0, 0) && paramActive(kBoardBass, entryOf(kUprA), 1, 0));
     CHECK(!paramActive(kBoardBass, entryOf(kHarpA), 0, 0) && !paramActive(kBoardBass, entryOf(kMar), 0, 0));
-    const std::vector<Row> rows = computeLayout(kDefaultWidth, kDefaultHeight, kTabSound, ctxOf(0, 0, 0)).rows;
-    auto at = [&](uint32_t p) { for (size_t i = 0; i < rows.size(); ++i) if (rows[i].param == p) return (int)i; return -1; };
-    CHECK(at(kSustain) >= 0 && at(kBoardBass) == at(kSustain) + 1);
-    const std::vector<Row> harp = computeLayout(kDefaultWidth, kDefaultHeight, kTabSound, ctxOf(kHarpA, 0, 0)).rows;
-    for (const Row& r : harp)
-        CHECK(r.param != kBoardBass);
+    const std::vector<uint32_t> rows = rowsOf(kTabSound, ctxOf(0, 0, 0));
+    CHECK(placeOf(rows, kSustain) >= 0 && placeOf(rows, kBoardBass) == placeOf(rows, kSustain) + 1);
+    CHECK(!has(rowsOf(kTabSound, ctxOf(kHarpA, 0, 0)), kBoardBass));
 }
 
 // ---- presets (Presets.hpp, spec 2026-10-27-presets-design)
@@ -7051,33 +4608,6 @@ TEST(saving_again_replaces_the_file)
     std::filesystem::remove_all(dir);
 }
 
-TEST(the_standalones_audio_row_shows_only_on_its_own_audio)
-{
-    // the standalone without JACK (the system's audio: CoreAudio, WASAPI) has a row of its own on the
-    // MIDI tab: the buffer size, and a rescan of the MIDI inputs; a host or JACK shows none
-    UiContext c = ctxOf(0, 1, 0);
-    for (float w : { kMinWidth, kDefaultWidth, 1600.0f }) {
-        const Layout off = computeLayout(w, kDefaultHeight, kTabMidi, c);
-        CHECK(off.rescanMidi.w == 0 && off.bufferChips[0].w == 0);
-        c.nativeAudio = true;
-        const Layout on = computeLayout(w, kDefaultHeight, kTabMidi, c);
-        c.nativeAudio = false;
-        CHECK(on.rescanMidi.w > 0 && on.rescanButton.w > 0 && !on.rescanMidi.overlaps(on.takeoverSwitch));
-        CHECK(on.rescanButton.x >= on.rescanMidi.x && on.rescanButton.x + on.rescanButton.w <= on.rescanMidi.x + on.rescanMidi.w + 0.5f);
-        for (int i = 0; i < kBufferSizeCount; ++i) {
-            const Rect& b = on.bufferChips[i];
-            CHECK(b.w > 0 && b.x >= on.content.x && b.x + b.w <= on.content.x + on.content.w + 0.5f);
-            CHECK(!b.overlaps(on.takeoverSwitch) && !b.overlaps(on.rescanMidi));
-            for (int j = i + 1; j < kBufferSizeCount; ++j)
-                CHECK(!b.overlaps(on.bufferChips[j]));
-        }
-    }
-    c.nativeAudio = true;
-    for (Tab t : { kTabSound, kTabExtras })
-        CHECK(computeLayout(kDefaultWidth, kDefaultHeight, t, c).rescanMidi.w == 0);
-    CHECK(kBufferSizes[0] == 128 && kBufferSizes[kBufferSizeCount - 1] == 1024);
-}
-
 TEST(settings_line_is_copy_cli_for_named_controls)
 {
     // the website's clips name plugin controls by symbol: the line is Copy CLI's for the defaults
@@ -7197,15 +4727,8 @@ TEST(copy_cli_finds_the_standalone)
 TEST(about_is_the_last_tab)
 {
     CHECK(std::string(tabName(kTabAbout)) == "About");
-    CHECK(computeLayout(kDefaultWidth, kDefaultHeight, kTabSound, ctxOf(0, 1, 0)).tabs.back().tab == kTabAbout);
+    CHECK(tabsOf(ctxOf(0, 1, 0)).back() == kTabAbout);
     CHECK(tabGroups(kTabAbout).empty()); // no parameters
-    // the default window keeps the ten tabs on one row (the drawing gives up a little width for it)
-    const Layout d = computeLayout(kDefaultWidth, kDefaultHeight, kTabSound, ctxOf(0, 1, 0));
-    CHECK(d.tabs.size() == kTabCount - 1 && d.tabs.back().rect.y == d.tabs.front().rect.y);
-    CHECK(d.topView.w + d.frontView.w + kGap >= 0.5f * (kDefaultWidth - 3 * kPad) - 0.5f);
-    // a wide window keeps the drawing's share as before
-    const Layout big = computeLayout(1600, kDefaultHeight, kTabSound, ctxOf(0, 1, 0));
-    CHECK_NEAR(big.topView.w + big.frontView.w + kGap, 0.55f * (1600 - 3 * kPad), 0.5);
 }
 
 TEST(the_version_and_the_commit_are_known)
@@ -7233,44 +4756,6 @@ TEST(markdown_becomes_plain_lines)
     CHECK((markdownLines("a *b* c") == std::vector<TextLine> { { "a *b* c", false } })); // only ** goes
 }
 
-TEST(lines_wrap_to_the_width)
-{
-    const std::string url = "https://theremin.music.uiowa.edu/MISpiano.html";
-    const std::vector<TextLine> in { { "License: Grand A (grand_a)", true }, { "", false },
-        { "It is licensed under the Creative Commons Attribution 4.0 International license, " + url + ".", false },
-        { "• Salamander Grand Piano V3 by Alexander Holm: public domain.", false } };
-    for (float w : { 120.0f, 200.0f, 380.0f, 1000.0f }) {
-        const std::vector<TextLine> out = wrapLines(in, w);
-        std::string words, back;
-        for (const TextLine& l : in) words += l.text + " ";
-        bool blank = false;
-        for (const TextLine& l : out) {
-            CHECK(textWidth(l.text.c_str()) <= w);
-            back += l.text + " ";
-            blank = blank || l.text.empty();
-        }
-        CHECK(blank); // the blank line stays
-        // the same words in the same order (the breaks and the list's indent aside)
-        auto squeeze = [](const std::string& s) { std::string r; for (char c : s) if (c != ' ') r += c; return r; };
-        CHECK(squeeze(back) == squeeze(words));
-        CHECK(out.front().heading && out.front().text.rfind("License", 0) == 0);
-        if (w >= 1000) CHECK(out.size() == in.size()); // nothing to wrap
-    }
-    // at 200 px: the URL (47 characters, 329 px) is broken, the list item's further lines indented
-    const std::vector<TextLine> narrow = wrapLines(in, 200);
-    CHECK(narrow.size() > in.size() + 3);
-    size_t item = 0;
-    for (size_t i = 0; i < narrow.size(); ++i)
-        if (narrow[i].text.rfind("• ", 0) == 0) item = i;
-    CHECK(item > 0 && item + 1 < narrow.size() && narrow[item + 1].text.rfind("  ", 0) == 0);
-    // a heading wraps as a heading; no width still ends, a character a line
-    const std::vector<TextLine> h = wrapLines({ { "A long heading that wraps", true } }, 80);
-    CHECK(h.size() > 1 && std::all_of(h.begin(), h.end(), [](const TextLine& l) { return l.heading; }));
-    const std::vector<TextLine> tiny = wrapLines({ { "abc def", false } }, 1);
-    CHECK(tiny.size() == 6);
-    CHECK(wrapLines({ { "ä ö ü", false } }, 7).size() == 3); // UTF-8: characters, not bytes
-}
-
 TEST(every_export_carries_a_license_the_about_tab_reads)
 {
     for (const InstrumentEntry* e : committed().menu(PluginKind::Keys)) {
@@ -7278,69 +4763,11 @@ TEST(every_export_carries_a_license_the_about_tab_reads)
         CHECK(readTextFile(e->dir + "/LICENSE.md", md));
         const std::vector<TextLine> lines = markdownLines(md);
         CHECK(!lines.empty() && lines.front().heading && lines.front().text.find(e->info.has_menu ? e->info.name : e->name.c_str()) != std::string::npos);
-        for (const TextLine& l : wrapLines(lines, 300))
-            CHECK(textWidth(l.text.c_str()) <= 300 && l.text.find("**") == std::string::npos && l.text.find('`') == std::string::npos);
+        for (const TextLine& l : lines)
+            CHECK(l.text.find("**") == std::string::npos && l.text.find('`') == std::string::npos);
     }
     std::string none = "x";
     CHECK(!readTextFile(std::string(PE_TESTS_DIR) + "/no such file.md", none) && none.empty());
-}
-
-TEST(the_about_tab_lays_out_its_lines_in_the_content)
-{
-    std::string md;
-    CHECK(readTextFile(entryOf(0).dir + "/LICENSE.md", md));
-    const std::vector<TextLine> license = markdownLines(md);
-    for (float w : { kMinWidth, kDefaultWidth, 1600.0f })
-        for (float h : { kMinHeight, kDefaultHeight }) {
-            UiContext c = ctxOf(0, 1, 0);
-            c.license = &license;
-            const Layout l = computeLayout(w, h, kTabAbout, c);
-            CHECK(l.emptyNote.w == 0 && l.aboutLines.size() > license.size());
-            CHECK(std::none_of(l.rows.begin(), l.rows.end(), [](const Row& r) { return r.scrolls; }));
-            const Rect& k = l.content;
-            auto inside = [&](const Rect& r) { return r.w > 0 && r.x >= k.x - 1e-3f && r.x + r.w <= k.x + k.w + 0.5f && r.y >= k.y; };
-            float y = k.y;
-            for (const AboutLine& a : l.aboutLines) {
-                CHECK(inside(a.rect) && a.rect.y >= y - 1e-3f); // top to bottom, none over another
-                CHECK(textWidth(a.text.c_str()) <= a.rect.w + 0.5f);
-                CHECK(!a.rect.overlaps(l.aboutCopy));
-                y = a.rect.y + a.rect.h;
-            }
-            CHECK(inside(l.aboutCopy) && inside(l.aboutLink) && !l.aboutLink.overlaps(l.aboutCopy));
-            CHECK(l.contentHeight >= y - k.y - 0.5f);
-            for (const Subheading& s : l.subheadings)
-                for (const AboutLine& a : l.aboutLines)
-                    CHECK(!s.rect.overlaps(a.rect));
-            // the plugin's name and version first, the commit, the license; then the instrument
-            CHECK(l.aboutLines[0].text.find(versionText()) != std::string::npos);
-            auto has = [&](const std::string& s) {
-                return std::any_of(l.aboutLines.begin(), l.aboutLines.end(), [&](const AboutLine& a) { return a.text.find(s) != std::string::npos; });
-            };
-            CHECK(has(buildCommit()) && has("AGPL-3.0-or-later") && has(entryOf(0).name) && has("Salamander"));
-            // the libraries built in: where their notices are
-            CHECK(has("THIRD-PARTY-NOTICES.txt"));
-            CHECK(l.aboutLink.w > 0);
-        }
-    // the license scrolls in a small window
-    UiContext c = ctxOf(0, 1, 0);
-    c.license = &license;
-    CHECK(maxScroll(computeLayout(kMinWidth, kMinHeight, kTabAbout, c)) > 0);
-    // no LICENSE.md, no instrument: said plainly
-    auto says = [](const Layout& l, const char* s) {
-        return std::any_of(l.aboutLines.begin(), l.aboutLines.end(), [&](const AboutLine& a) { return a.text.find(s) != std::string::npos; });
-    };
-    CHECK(says(computeLayout(kDefaultWidth, kDefaultHeight, kTabAbout, ctxOf(0, 1, 0)), "No LICENSE.md"));
-    UiContext none {};
-    CHECK(says(computeLayout(kDefaultWidth, kDefaultHeight, kTabAbout, none), "missing"));
-    // a tiny window: every line still inside
-    for (float w : { 100.0f, 200.0f }) {
-        const Layout t = computeLayout(w, 80, kTabAbout, c);
-        for (const AboutLine& a : t.aboutLines)
-            CHECK(a.rect.w > 0 && a.rect.x + a.rect.w <= w + 1e-3f);
-    }
-    // the other tabs carry none of it
-    for (Tab t : { kTabSound, kTabMidi, kTabFelt })
-        CHECK(computeLayout(kDefaultWidth, kDefaultHeight, t, c).aboutLines.empty() && computeLayout(kDefaultWidth, kDefaultHeight, t, c).aboutCopy.w == 0);
 }
 
 TEST(the_standalone_links_its_outputs_to_the_first_playback_device)
@@ -7429,11 +4856,7 @@ TEST(brass_tabs)
     c.plugin = PluginKind::Winds; // a brass instrument: Weidinger's
     c.inst = &e;
     c.micPosition = 2;
-    std::vector<Tab> shown;
-    const Layout l = computeLayout(kDefaultWidth, kDefaultHeight, kTabSound, c);
-    for (const TabButton& t : l.tabs)
-        shown.push_back(t.tab);
-    CHECK((shown == std::vector<Tab> { kTabSound, kTabPlayer, kTabTouch, kTabMics, kTabTuning, kTabMidi, kTabAbout }));
+    CHECK((tabsOf(c) == std::vector<Tab> { kTabSound, kTabPlayer, kTabTouch, kTabMics, kTabTuning, kTabMidi, kTabAbout }));
 }
 
 TEST(player_tab_is_brass_only)
@@ -7454,17 +4877,7 @@ TEST(mute_buttons_follow_the_report)
     c.plugin = PluginKind::Winds; // a brass instrument: Weidinger's
     c.inst = &tuba;
     c.micPosition = 2;
-    const Layout l = computeLayout(kDefaultWidth, kDefaultHeight, kTabSound, c);
-    const Row* mute = nullptr;
-    for (const Row& r : l.rows)
-        if (r.param == kBrassMute)
-            mute = &r;
-    CHECK(mute != nullptr && mute->kind == Kind::Chips);
-    if (mute != nullptr) {
-        const std::vector<Rect> chips = muteChips(*mute, tuba);
-        CHECK(chips.size() == 2 && chips[0].x + chips[0].w <= chips[1].x);
-        CHECK(chips[1].x + chips[1].w <= mute->control.x + mute->control.w + 1e-3f);
-    }
+    CHECK(has(rowsOf(kTabSound, c), kBrassMute) && paramKind(kBrassMute) == Kind::Chips);
     CHECK(std::strcmp(muteLabel(tuba, 1), "Straight") == 0);
     CHECK(effectiveMute(tuba, 5) == 0);
 }
@@ -7662,10 +5075,8 @@ TEST(an_instrument_of_the_other_plugin_is_not_loaded)
 TEST(the_sound_tab_offers_the_presets_in_both_plugins)
 {
     // the Preset row is no parameter (kPresetRow): a port check must not hide it
-    for (PluginKind k : { PluginKind::Keys, PluginKind::Winds }) {
-        const Layout l = computeLayout(kDefaultWidth, kDefaultHeight, kTabSound, uiContext(committed().first(k), 1, 0, k));
-        CHECK(std::any_of(l.rows.begin(), l.rows.end(), [](const Row& r) { return r.param == kPresetRow; }));
-    }
+    for (PluginKind k : { PluginKind::Keys, PluginKind::Winds })
+        CHECK(has(rowsOf(kTabSound, uiContext(committed().first(k), 1, 0, k)), kPresetRow));
 }
 
 TEST(a_saved_instrument_of_the_other_plugin_is_named_so)
@@ -7859,23 +5270,6 @@ TEST(copy_cli_carries_the_brass_ties)
     const std::string tail = " --cc 1:11=air,1:21=growl";
     CHECK(line.size() > tail.size() && line.compare(line.size() - tail.size(), tail.size(), tail) == 0);
     CHECK(midi2wavLine(v.data(), "/i/grand_a", 48000).find("--cc") == std::string::npos);
-}
-
-TEST(standalone_audio_engine_and_device_rows_appear_on_native_audio)
-{
-    UiContext hosted = ctxOf(0, 1, 0);
-    hosted.nativeAudio = false;
-    const Layout lh = computeLayout(kDefaultWidth, kDefaultHeight, kTabMidi, hosted);
-    CHECK(lh.audioEngine.w == 0 && lh.audioDevice.w == 0 && lh.rescanMidi.w == 0);
-
-    UiContext native = ctxOf(0, 1, 0);
-    native.nativeAudio = true;
-    const Layout ln = computeLayout(kDefaultWidth, kDefaultHeight, kTabMidi, native);
-    CHECK(ln.audioEngine.w > 0 && ln.audioDevice.w > 0 && ln.rescanMidi.w > 0);
-    CHECK(ln.audioEngine.y > ln.takeoverSwitch.y);
-    CHECK(ln.audioDevice.y > ln.audioEngine.y);
-    CHECK(ln.bufferChips[0].y > ln.audioDevice.y);
-    CHECK(ln.rescanMidi.y > ln.bufferChips[0].y);
 }
 
 TEST(standalone_audio_config_and_backend_dispatch)
@@ -8242,7 +5636,7 @@ TEST(events_are_read_in_order)
 // ---- the plugin formats' side (src/host/)
 TEST(only_the_host_folder_knows_the_formats)
 {
-    // the formats, and what is left of DPF, are reached through host/ alone
+    // the formats are reached through host/ alone
     const std::filesystem::path src = std::filesystem::path(PE_TESTS_DIR) / ".." / "src";
     int files = 0;
     for (const auto& e : std::filesystem::recursive_directory_iterator(src)) {

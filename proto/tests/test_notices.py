@@ -46,14 +46,12 @@ def test_every_linked_crate_has_its_license_text(tmp_path):
 
 @needs_cargo
 @needs_submodules
-def test_dpf_and_what_it_builds_in_are_named():
+def test_the_libraries_that_are_no_crates_are_named():
     text = load().notices("linux")
-    for title in ("DPF, the DISTRHO Plugin Framework", "pugl", "NanoVG", "DejaVu Sans", "Inter, the interface's font", "RtAudio", "RtMidi",
-                  "The LV2 headers", "The CLAP headers", "libSOFD", "The Rust standard library"):
+    for title in ("Inter, the interface's font", "The standalones' way to the system's audio", "RtAudio", "RtMidi",
+                  "The LV2 headers", "The CLAP headers", "The Rust standard library"):
         assert f"\n{title}" in text, title
-    assert "Filipe Coelho" in text and "Gary P. Scavone" in text and "Bitstream" in text
-    # macOS has no X11 file dialog
-    assert "libSOFD" not in load().notices("macos")
+    assert "Filipe Coelho" in text and "Gary P. Scavone" in text
 
 
 @needs_cargo

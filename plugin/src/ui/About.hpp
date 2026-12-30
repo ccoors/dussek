@@ -1,5 +1,5 @@
-// The About tab's text (pure; tested in ui_tests): the plugin's name, version and commit, the
-// project's link, and an instrument's LICENSE.md as plain lines wrapped to the tab's width.
+// The About tab's text (pure; tested in ui_tests): the plugin's name, version and commit, the project's
+// link and an instrument's LICENSE.md as plain lines.
 #pragma once
 #include <cstdint>
 #include <string>
@@ -11,7 +11,7 @@ constexpr const char* kProjectUrl = "https://github.com/ccoors/dussek";
 /// the plugin's license, in one line
 constexpr const char* kPluginLicenseLine = "Free software under the GNU Affero General Public License, version 3 or later (AGPL-3.0-or-later).";
 /// the libraries built in (packaging/notices.py writes their notices into every download)
-constexpr const char* kThirdPartyLine = "Built with DPF, pugl, NanoVG, RtAudio, RtMidi and Rust's crates: their licenses are in THIRD-PARTY-NOTICES.txt, in every download and on the website's Credits page.";
+constexpr const char* kThirdPartyLine = "Built with egui, baseview, clap-wrapper, RtAudio, RtMidi, the Inter font and Rust's crates: their licenses are in THIRD-PARTY-NOTICES.txt, in every download and on the website's Credits page.";
 
 /// the plugin's version: the project's in plugin/CMakeLists.txt (the hosts' too, getVersion)
 struct Version { uint32_t major, minor, patch; };
@@ -32,10 +32,6 @@ struct TextLine {
 /// joined into one, a list item ("- ") one line from its bullet ("• "), a blank line between
 /// blocks (several as one, none at the ends); CRLF read as LF
 std::vector<TextLine> markdownLines(const std::string& markdown);
-/// the lines wrapped to `width` (textWidth, Layout.hpp) at spaces, a word longer than a line
-/// broken where it reaches the end; a list item's further lines indented under its text; a blank
-/// line kept
-std::vector<TextLine> wrapLines(const std::vector<TextLine>& lines, float width);
 /// the file's text into `out`; false when it cannot be read (`out` empty)
 bool readTextFile(const std::string& path, std::string& out);
 } // namespace pe

@@ -66,7 +66,7 @@ date.
 You need Rust (with `cargo-nextest` for the tests), CMake, a C++17 compiler, Python 3.11 or newer
 with the packages of `requirements.txt` (`pip install -r requirements.txt`: numpy, scipy,
 soundfile, matplotlib, mido, and pytest for the tests), and [just](https://github.com/casey/just).
-On Linux the plugin needs the development packages of OpenGL, X11, JACK, ALSA and PulseAudio
+On Linux the plugin needs the development packages of ALSA and PulseAudio
 (`.github/workflows/ci.yml` lists Ubuntu's).
 
 ```sh
@@ -93,8 +93,8 @@ yourself, get the datasets first ([docs/getting-data.md](docs/getting-data.md)).
 ## Licenses
 
 - The code: [AGPL-3.0-or-later](LICENSE).
-- The libraries built into the plugins and standalones (the drawing library of DPF and what it builds in, clap-wrapper, the VST3 SDK,
-  Apple's AudioUnitSDK, RtAudio, RtMidi, the engine's Rust crates): their licenses are in each download's
+- The libraries built into the plugins and standalones (egui, baseview, clap-wrapper, the VST3 SDK,
+  Apple's AudioUnitSDK, RtAudio, RtMidi, the Inter font, the other Rust crates): their licenses are in each download's
   `THIRD-PARTY-NOTICES.txt` (`packaging/notices.py` writes it).
 - The instruments: each carries `instruments/<dir>/LICENSE.md` with its license and the credits
   of the recordings it was measured from. They are CC BY 4.0, except Upright C, which is
@@ -175,7 +175,7 @@ change goes in.
 | `proto/` | the offline model, its fits and the exports (Python) |
 | `instruments/` | the exported instruments |
 | `engine/` | the real-time engine (Rust) and its tools |
-| `plugin/` | the plugin (C++) and its UI; `plugin/third_party`: the window's drawing library (from DPF), RtAudio and RtMidi, copied; the CLAP and LV2 headers, clap-wrapper and the SDKs of VST3 and AudioUnit, git submodules |
+| `plugin/` | the plugin (C++) and its UI; `plugin/window`: the window (Rust, egui); `plugin/third_party`: RtAudio and RtMidi, copied; baseview, the CLAP and LV2 headers, clap-wrapper and the SDKs of VST3 and AudioUnit, git submodules |
 | `editor/` | the instrument editor (Rust, egui) |
 | `albums/demos/` | original demo pieces (CC0) and the scripts that compose and mix them |
 | `data/` | the datasets (not in git; `data/SOURCES.md`) and test MIDI files |

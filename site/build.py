@@ -218,7 +218,7 @@ def index(clips, groups, ver):
     showcase = f'''
 <section id="listen" class="showcase" aria-labelledby="listen-title">
   <div class="showcase-stage">
-    <img class="showcase-ground" src="screenshots/grand-visualization.png" alt="" width="1800" height="1248">
+    <img class="showcase-ground" src="screenshots/grand-visualization.png" alt="" width="2048" height="1400">
     <h2 id="listen-title" class="showcase-title">{count(len(cards)).capitalize()} kinds of instrument</h2>
     <ol class="cards">{"".join(cards)}
     </ol>
@@ -261,7 +261,7 @@ def index(clips, groups, ver):
 </section>'''
 
     prints = "".join(
-        f'<a class="print print-{i + 1}" href="screenshots/{f}.png"><img src="screenshots/{f}.png" alt="{esc(alt)}" width="1800" height="1248" loading="lazy"></a>'
+        f'<a class="print print-{i + 1}" href="screenshots/{f}.png"><img src="screenshots/{f}.png" alt="{esc(alt)}" width="2048" height="1400" loading="lazy"></a>'
         for i, (f, alt) in enumerate(SHOTS[:3]))
     window = f'''
 <section id="window" class="field field-cyan window" aria-labelledby="window-title">
@@ -351,7 +351,7 @@ def weidinger(clips, ver):
         d = c.get("dir") or c["id"]
         cards.append(f'''
     <li class="card">
-      <img src="screenshots/weidinger-{esc(d)}-bell.png" alt="The {esc(c["title"].lower())}'s bell as it is held, from above and from the front, the microphones at the player's ears" width="868" height="392" loading="lazy">
+      <img src="screenshots/weidinger-{esc(d)}-bell.png" alt="The {esc(c["title"].lower())}'s bell as it is held, from above and from the front, the microphones at the player's ears" width="908" height="416" loading="lazy">
       <div class="card-panel">
         <h3>{esc(c["title"])}</h3>
         <p>{esc(brass_facts(d))}</p>
@@ -361,7 +361,7 @@ def weidinger(clips, ver):
     showcase = f'''
 <section id="listen" class="showcase" aria-labelledby="listen-title">
   <div class="showcase-stage">
-    <img class="showcase-ground" src="screenshots/weidinger-player.png" alt="" width="1800" height="1248">
+    <img class="showcase-ground" src="screenshots/weidinger-player.png" alt="" width="2048" height="1400">
     <h2 id="listen-title" class="showcase-title">{count(len(cards)).capitalize()} wind instruments</h2>
     <ol class="cards">{"".join(cards)}
     </ol>
@@ -382,7 +382,7 @@ def weidinger(clips, ver):
   </ul>
 </section>'''
     prints = "".join(
-        f'<a class="print print-{i + 1}" href="screenshots/{f}.png"><img src="screenshots/{f}.png" alt="{esc(alt)}" width="1800" height="1248" loading="lazy"></a>'
+        f'<a class="print print-{i + 1}" href="screenshots/{f}.png"><img src="screenshots/{f}.png" alt="{esc(alt)}" width="2048" height="1400" loading="lazy"></a>'
         for i, (f, alt) in enumerate(BRASS_SHOTS))
     window = f'''
 <section id="window" class="field field-cyan window" aria-labelledby="window-title">
@@ -452,9 +452,9 @@ performances). {MAESTRO}</p>
 <p>The typefaces: Inter (the Inter Project Authors) and Source Serif 4 (as "Dussek Serif"), both under the SIL Open
 Font License 1.1, served from this site.</p>
 <h2>The software</h2>
-<p>Dussek and Weidinger are free software under the GNU Affero General Public License 3.0. They are built with the drawing library
-of DPF (the DISTRHO Plugin Framework) and what it builds in (pugl, NanoVG, the DejaVu Sans font, libSOFD), egui, the Inter font, RtAudio, RtMidi, the LV2 and CLAP
-headers, clap-wrapper, the VST3 SDK, Apple's AudioUnitSDK and the engine's Rust crates: their licenses are in <a href="third-party-notices.txt">third-party-notices.txt</a>,
+<p>Dussek and Weidinger are free software under the GNU Affero General Public License 3.0. They are built with egui,
+baseview, the Inter font, RtAudio, RtMidi, the LV2 and CLAP
+headers, clap-wrapper, the VST3 SDK, Apple's AudioUnitSDK and the engine's and the window's other Rust crates: their licenses are in <a href="third-party-notices.txt">third-party-notices.txt</a>,
 and every download carries its own copy, THIRD-PARTY-NOTICES.txt.</p>'''
     body = header("", "Credits") + f'<main class="doc credits"><h1>Credits</h1><p>Every instrument is measured from freely licensed recordings; each carries its license and the credits of what it was measured from.</p>{"".join(parts)}{site}</main>' + footer("")
     open(os.path.join(out, "credits.html"), "w", encoding="utf-8").write(

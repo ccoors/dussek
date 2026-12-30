@@ -41,7 +41,7 @@ typedef struct PeScene {
     const char* const* tab_names;
     const uint32_t* tab_ids;
     uint32_t tab_count;
-    uint32_t diag, view; /* the diagnostics (0–5: StripInteraction.hpp's levels), the analysis' view */
+    uint32_t diag, view; /* the diagnostics (0–5: UiState.hpp's), the analysis' view */
     float lo, hi, floor_db;
     int32_t zoom;
     uint32_t body, mic_position;

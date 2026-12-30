@@ -52,7 +52,6 @@ jobs:
           apt-get install -y --no-install-recommends \
             build-essential ca-certificates curl git python3 \
             cmake ninja-build pkg-config \
-            libgl-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libdbus-1-dev \
             libasound2-dev libpulse-dev
           # the checkout is the runner's user's, the steps are root's: git refuses it otherwise
           git config --system --add safe.directory '*'
@@ -69,8 +68,8 @@ jobs:
         run: plugin/build/ui_tests
       - name: Only what every desktop has
         run: |
-          # direct dependencies only (JACK is loaded at run time, when a server runs)
-          allowed='^(ld-linux-x86-64\.so\.2|lib(c|m|dl|pthread|rt|gcc_s|stdc\+\+|GL|X11|Xext|Xrandr|Xcursor|dbus-1|asound|pulse|pulse-simple)\.so\.[0-9.]+)$'
+          # direct dependencies only (JACK, OpenGL and X11 are loaded at run time)
+          allowed='^(ld-linux-x86-64\.so\.2|lib(c|m|dl|pthread|rt|gcc_s|stdc\+\+|asound|pulse|pulse-simple)\.so\.[0-9.]+)$'
           for f in plugin/build/bin/{dussek,weidinger} plugin/build/bin/{dussek,weidinger}.lv2/*.so plugin/build/bin/{dussek,weidinger}.clap \
                    plugin/build/bin/{dussek,weidinger}.vst3/Contents/x86_64-linux/*.so; do
             objdump -p "$f" | awk '/NEEDED/{print $2}' | grep -Ev "$allowed" && { echo "$f needs more than every desktop has"; exit 1; }

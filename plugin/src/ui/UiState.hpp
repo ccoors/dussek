@@ -4,9 +4,8 @@
 #include <string>
 #include <vector>
 namespace pe {
-// tab: the panel's tab (Layout.hpp Tab); diag: 0 collapsed, 1 strip, 2 strip + analysis, 3 strip +
-// visualization; the analysis
-// panel's view (0 spectrogram, 1 partials), frequency range (Hz) and dB floor
+// tab: the panel's tab (Tabs.hpp Tab); diag: 0 collapsed, 1 strip, 2 strip + analysis, 3 strip +
+// visualization, 4 analysis alone, 5 visualization alone; the analysis panel's view (0 spectrogram, 1 partials), frequency range (Hz) and dB floor
 struct UiState { uint32_t tab = 0; int zoom = 100; int diag = 0; int view = 0; float lo = 27.5f, hi = 16000.0f, floorDb = -90.0f; };
 extern const int kZoomSteps[8];
 UiState parseUiState(const char* s);
@@ -35,13 +34,8 @@ int loadSavedZoom(const std::string& config);   // 100 without the file
 bool saveZoom(const std::string& config, int zoom); // the folder made if missing
 /// a new window's state: the defaults, at the kept scale
 UiState initialUiState(const std::string& config);
-/// Minimum size in pixels; zoomed content scrolls rather than raising this limit.
-void minimumWindowSize(double hostScale, uint32_t& width, uint32_t& height);
 /// Parameters reset by the Reset button (all but the device's own, `isRuntimeParam`).
 std::vector<uint32_t> resetParams();
-/// Minimum height with the diagnostics shown: their scaled height plus a controls viewport (240 px),
-/// but never below the normal minimum window size.
-void minimumWindowSize(double hostScale, double scale, float diagLogical, uint32_t& width, uint32_t& height);
 /// Tracks asynchronous size requests made by zoom changes. An unmatched host resize rebases the
 /// tracker; unanswered requests expire so later zooms can use the current host size.
 class WindowResizeTracker {

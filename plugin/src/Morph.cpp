@@ -107,18 +107,6 @@ std::vector<float> morphWeights(uint32_t n, float x, float y)
     return out;
 }
 
-Point2 padToPlane(const Rect& pad, float x, float y)
-{
-    const float r = std::max(1.0f, pad.w / 2 - kPadMargin);
-    return { (x - pad.x - pad.w / 2) / r, -(y - pad.y - pad.h / 2) / r };
-}
-
-Point2 planeToPad(const Rect& pad, Point2 p)
-{
-    const float r = std::max(1.0f, pad.w / 2 - kPadMargin);
-    return { pad.x + pad.w / 2 + p.x * r, pad.y + pad.h / 2 - p.y * r };
-}
-
 std::vector<std::string> shownPartners(const std::string& stateText, const Catalog& catalog, const std::string& mainId)
 {
     return validPartners(parsePartners(stateText), catalog, mainId);

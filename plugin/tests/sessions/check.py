@@ -104,9 +104,6 @@ def peak(wav: Path) -> float:
 # the window as it opens and at 150 %; a slider in it, and its parameter's ID and symbol
 SIZE, LARGE = "1024x700", "1536x1050"
 SLIDER = {"dussek": ("800,142", 8, "hammer_hardness"), "weidinger": ("450,23", 0, "volume")}
-if os.environ.get("PE_EGUI") == "0":  # a build with -DPE_EGUI=OFF
-    SIZE, LARGE = "900x624", "1350x936"
-    SLIDER = {"dussek": ("740,122", 8, "hammer_hardness"), "weidinger": ("650,36", 0, "volume")}
 
 
 def said_in_a_window(b, plugin: str, fmt: str) -> dict[str, str]:

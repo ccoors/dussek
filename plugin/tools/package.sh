@@ -19,6 +19,11 @@ for p in dussek weidinger; do
         [ -e "$bin/$f" ] && cp -R "$bin/$f" "$out/"
     done
 done
+# without the symbols a debugger wants, more than a third of each file (macOS keeps them: its files are signed as they are linked)
+if [ "$platform" != macos ]; then
+    find "$out" -type f \( -name dussek -o -name weidinger -o -name '*.exe' -o -name '*.so' -o -name '*.dll' \
+        -o -name '*.clap' -o -name '*.vst3' \) -exec strip --strip-unneeded {} +
+fi
 # macOS: the standalones as apps (the build makes plain ones)
 if [ "$platform" = macos ]; then
     packaging/macos/make-app.sh "$out/dussek" "$version" "$out/Dussek.app"

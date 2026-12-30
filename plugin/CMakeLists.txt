@@ -9,8 +9,8 @@ set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "the chips the macOS bui
 # the plugin's version: the hosts' (getVersion) and the About tab's
 project(dussek-plugin VERSION 0.6.0 LANGUAGES C CXX)
 
-# the OpenGL UI needs X11 and OpenGL; -DPE_UI=OFF builds the DSP alone (headless servers, LV2 hosts without UI support)
-option(PE_UI "Build the OpenGL UI" ON)
+# the window needs X11 and OpenGL; -DPE_UI=OFF builds the DSP alone (headless servers, LV2 hosts without UI support)
+option(PE_UI "Build the window" ON)
 
 set(CMAKE_CXX_STANDARD 17)
 # MinGW: its C and C++ runtimes linked in (libstdc++, libgcc, winpthread), so the builds run on a
@@ -25,7 +25,6 @@ include(cmake/PatchedCopy.cmake)
 # the engine, built by cargo. With a UI, the window's crate (window/) with the engine in it: two Rust libraries
 # cannot go into one file
 find_program(CARGO cargo REQUIRED)
-option(PE_EGUI "the window in egui (window/), not DPF's drawing library's; OFF: today's" ON)
 if(PE_UI)
   pe_patched_copy(baseview ${CMAKE_CURRENT_SOURCE_DIR}/third_party/baseview ${CMAKE_CURRENT_SOURCE_DIR}/window/baseview
     src Cargo.toml LICENSE-MIT LICENSE-APACHE) # beside the crate, whose Cargo.toml names it; every build folder's
@@ -113,25 +112,23 @@ endif()
 if(CMAKE_COMPILER_IS_GNUCXX)
   target_compile_options(pe_flags INTERFACE -fno-gnu-unique) # a host can unload the file
 endif()
-if(NOT APPLE)
-  target_link_options(pe_flags INTERFACE "LINKER:--no-undefined")
+# what nobody calls stays out: the Rust library brings much that is not
+if(APPLE)
+  target_link_options(pe_flags INTERFACE "LINKER:-dead_strip")
+else()
+  target_link_options(pe_flags INTERFACE "LINKER:--no-undefined" "LINKER:--gc-sections")
 endif()
 
-if(PE_UI)
-  include(cmake/Dgl.cmake)
-  pe_add_dgl(dgl-dussek DussekDGL)
-  pe_add_dgl(dgl-weidinger WeidingerDGL)
-  if(WIN32) # the standalones' icon (X11's: cmake/Dgl.cmake; macOS's app carries its own, packaging/macos)
-    enable_language(RC)
-    foreach(p ${PE_PLUGINS})
-      file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/generated/WindowIcon-${p}.rc
-           "1 ICON \"${CMAKE_CURRENT_SOURCE_DIR}/../packaging/icon/${p}.ico\"\n")
-    endforeach()
-  endif()
+if(PE_UI AND WIN32) # the standalones' icon (X11's: src/ui/WindowIcon-*.inc; macOS's app carries its own, packaging/macos)
+  enable_language(RC)
+  foreach(p ${PE_PLUGINS})
+    file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/generated/WindowIcon-${p}.rc
+         "1 ICON \"${CMAKE_CURRENT_SOURCE_DIR}/../packaging/icon/${p}.ico\"\n")
+  endforeach()
 endif()
 
 # pure logic shared by the DSP and the UI, and its tests (no window)
-add_library(pe_common STATIC src/Autoconnect.cpp src/Catalog.cpp src/Params.cpp src/Ports.cpp src/EngineValues.cpp src/PedalMixer.cpp src/StandaloneAudio.cpp src/ui/About.cpp src/ui/BuildInfo.cpp src/ui/Format.cpp src/ui/Instruments.cpp src/ui/Layout.cpp src/ui/Tabs.cpp src/ui/WindowModel.cpp src/ui/ModelMenus.cpp src/ui/ModelMidi.cpp src/ui/MicMap.cpp src/ui/Spectro.cpp src/ui/Strip.cpp src/ui/StripInteraction.cpp src/ui/Viz.cpp src/ui/Tooltip.cpp src/ui/UiState.cpp src/SharedRegion.cpp src/ui/TelemetryClient.cpp src/ui/CurveEdit.cpp src/ui/FeltEditor.cpp src/ui/NoteHistory.cpp src/MidiMap.cpp src/MidiRoute.cpp src/Morph.cpp src/FileWatch.cpp src/Presets.cpp src/Paths.cpp src/Numbers.cpp src/StateVersion.cpp src/host/SessionText.cpp src/ui/GlCheck.cpp)
+add_library(pe_common STATIC src/Autoconnect.cpp src/Catalog.cpp src/Params.cpp src/Ports.cpp src/EngineValues.cpp src/PedalMixer.cpp src/StandaloneAudio.cpp src/ui/About.cpp src/ui/BuildInfo.cpp src/ui/Format.cpp src/ui/Instruments.cpp src/ui/Tabs.cpp src/ui/WindowModel.cpp src/ui/ModelMenus.cpp src/ui/ModelMidi.cpp src/ui/Tooltip.cpp src/ui/UiState.cpp src/SharedRegion.cpp src/ui/TelemetryClient.cpp src/MidiMap.cpp src/MidiRoute.cpp src/Morph.cpp src/FileWatch.cpp src/Presets.cpp src/Paths.cpp src/Numbers.cpp src/StateVersion.cpp src/host/SessionText.cpp src/ui/GlCheck.cpp)
 target_include_directories(pe_common PUBLIC src src/ui)
 # the shipped full presets, each plugin's (presets/dussek/*.dussek-preset, presets/weidinger/*.weidinger-preset),
 # embedded as text: Presets.cpp parses them (the files name instruments, which the code may not)
@@ -166,37 +163,24 @@ if(RT_LIB)
     target_link_libraries(pe_common PUBLIC ${RT_LIB}) # glibc before 2.34 keeps shm_open in librt
 endif()
 
-# each plugin's two halves: the sound, and the window's parts that know no format
+# each plugin's sound
 foreach(p ${PE_PLUGINS})
-  add_library(${p}-dsp STATIC src/PianoPlugin.cpp)
-  set(halves ${p}-dsp)
-  if(PE_UI)
-    add_library(${p}-ui STATIC src/ui/Widgets.cpp src/ui/Panel.cpp src/ui/DiagView.cpp src/ui/DiagPanel.cpp src/ui/VizPanel.cpp
-      src/ui/MicView.cpp)
-    target_link_libraries(${p}-ui PUBLIC dgl-${p})
-    list(APPEND halves ${p}-ui)
-  endif()
-  foreach(t ${halves})
-    target_include_directories(${t} PUBLIC src src/plugins/${p})
-    target_link_libraries(${t} PUBLIC pe_flags pe_common)
-    set_target_properties(${t} PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
-  endforeach()
+  set(t ${p}-dsp)
+  add_library(${t} STATIC src/PianoPlugin.cpp)
+  target_include_directories(${t} PUBLIC src src/plugins/${p})
+  target_link_libraries(${t} PUBLIC pe_flags pe_common)
+  set_target_properties(${t} PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 endforeach()
 
-# the formats: the plugin behind src/host/Plugin.hpp and, with a window, PianoUI.cpp compiled for each (Editor.hpp asks which)
+# the formats: the plugin behind src/host/Plugin.hpp and, with a window, Window.cpp compiled for each (it asks which)
 function(pe_add_window t p)
-  if(PE_EGUI)
-    target_sources(${t} PRIVATE src/host/EguiWindow.cpp)
-    target_include_directories(${t} PRIVATE src src/plugins/${p})
-    target_compile_definitions(${t} PRIVATE PE_WINDOW_ICON="ui/WindowIcon-${p}.inc")
-    target_link_libraries(${t} PRIVATE pe_flags pe_common)
-    if(UNIX AND NOT APPLE) # AccessKit's thread outlives the last window: the file stays loaded
-      target_link_options(${t} PRIVATE "LINKER:-z,nodelete")
-    endif()
-    return()
+  target_sources(${t} PRIVATE src/host/Window.cpp)
+  target_include_directories(${t} PRIVATE src src/plugins/${p})
+  target_compile_definitions(${t} PRIVATE PE_WINDOW_ICON="ui/WindowIcon-${p}.inc")
+  target_link_libraries(${t} PRIVATE pe_flags pe_common)
+  if(UNIX AND NOT APPLE) # AccessKit's thread outlives the last window: the file stays loaded
+    target_link_options(${t} PRIVATE "LINKER:-z,nodelete")
   endif()
-  target_sources(${t} PRIVATE src/host/Window.cpp src/ui/PianoUI.cpp)
-  target_link_libraries(${t} PRIVATE ${p}-ui)
 endfunction()
 # a file a host loads, `folder` in the build's bin/; `symbols`: the lists of what it exports, one per system
 function(pe_set_module t folder name symbols)

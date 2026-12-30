@@ -12,8 +12,6 @@
 #define PE_PLUGIN_UNIQUE_ID Dsek
 
 #define PE_UI_USER_RESIZABLE       1
-#define PE_UI_DEFAULT_WIDTH        900
-#define PE_UI_DEFAULT_HEIGHT       624 // the controls' 600 + the diagnostics' header row (24)
 #define PE_PLUGIN_NUM_INPUTS       2
 #define PE_PLUGIN_NUM_OUTPUTS      2
 

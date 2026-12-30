@@ -1,242 +1,309 @@
-#include "host/Window.hpp"
-#include "host/Editor.hpp"
-#include "Paths.hpp"
+// The window: WindowModel (what is shown, what an edit does) and the crate that draws it in egui (plugin/window).
+#include "Catalog.hpp"
+#include "Format.hpp"
+#include "GlCheck.hpp"
 #include "PluginTarget.hpp"
+#include "TelemetryClient.hpp"
+#include "UiState.hpp"
+#include "Paths.hpp"
+#include "Window.h"
+#include PE_WINDOW_ICON
+#include "WindowModel.hpp"
+#include "host/Window.hpp"
 
-#include "Application.hpp"
-#if defined(DISTRHO_OS_MAC) || defined(DISTRHO_OS_WINDOWS)
-#include "src/ApplicationPrivateData.hpp"
-#endif
-
-#ifdef DISTRHO_OS_WINDOWS
+#include <algorithm>
+#include <chrono>
+#include <climits>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <iterator>
+#include <thread>
+#ifdef _WIN32
 #include <windows.h>
 #else
-#include <climits>
-#include <cstdlib>
 #include <dlfcn.h>
 #endif
 
-START_NAMESPACE_DISTRHO
-/// the name DGL opens its application to
-class PluginApplication : public DGL_NAMESPACE::Application {
-public:
-    PluginApplication()
-#ifdef PE_STANDALONE_UI
-        : Application(true, kTypeClassic)
-#else
-        : Application(false, kTypeClassic)
-#endif
-    {
-        setClassName(PE_PLUGIN_BRAND "-" PE_PLUGIN_NAME);
-    }
-    /// one round: the system's events and what waits for them. On macOS and Windows the host's loop has handed
-    /// the events out already (taking them here too would run its loop inside our timer)
-    void round()
-    {
-#if defined(DISTRHO_OS_MAC) || defined(DISTRHO_OS_WINDOWS)
-        pData->triggerIdleCallbacks();
-#else
-        idle();
-#endif
-    }
-};
-END_NAMESPACE_DISTRHO
-
 namespace pe::host {
 
-using EditorApplication = DISTRHO_NAMESPACE::PluginApplication;
-
-/// hands the window's events that are not a widget's to the editor, once that is made
-class EditorWindow final : public DGL_NAMESPACE::Window {
-public:
-    EditorWindow(EditorApplication& app, uintptr_t parent, WindowSize s, double scale)
-        : Window(app, parent, s.width, s.height, scale, PE_UI_USER_RESIZABLE)
-    {
-    }
-    EditorBase* editor = nullptr;
-
-private:
-    void onFocus(bool focus, DGL_NAMESPACE::CrossingMode mode) override
-    {
-        if (editor != nullptr)
-            editor->uiFocus(focus, mode);
-    }
-    void onScaleFactorChanged(double scale) override
-    {
-        if (editor != nullptr)
-            editor->uiScaleFactorChanged(scale);
-    }
-    void onFileSelected(const char* path) override
-    {
-        if (editor != nullptr)
-            editor->uiFileBrowserSelected(path);
-    }
-};
-
 namespace {
-// the window and the owner the editor under construction belongs to (its constructor takes nothing); main thread
-EditorWindow* gWindow = nullptr;
-WindowOwner* gOwner = nullptr;
-}
-
-EditorBase::EditorBase()
-    : NanoTopLevelWidget(*gWindow)
-    , fOwner(*gOwner)
-    , fResources(gOwner->resources())
-{
-    Widget::setSize(PE_UI_DEFAULT_WIDTH, PE_UI_DEFAULT_HEIGHT); // until the window tells its own
-}
-
-void EditorBase::editParameter(uint32_t index, bool started) { fOwner.editParameter(index, started); }
-void EditorBase::setParameterValue(uint32_t index, float value) { fOwner.setParameterValue(index, value); }
-void EditorBase::setState(const char* key, const char* value) { fOwner.setState(key, value); }
-void EditorBase::sendNote(uint8_t channel, uint8_t key, uint8_t velocity) { fOwner.sendNote(channel, key, velocity); }
-double EditorBase::getSampleRate() const { return fOwner.sampleRate(); }
-bool EditorBase::openFileBrowser(const FileBrowserOptions& o) { return getWindow().openFileBrowser(o); }
-
-void EditorBase::setSize(uint32_t width, uint32_t height)
-{
-    bool ratio = false;
-    const DGL_NAMESPACE::Size<uint> least = getWindow().getGeometryConstraints(ratio);
-    width = std::max(width, least.getWidth());
-    height = std::max(height, least.getHeight());
-    // while it is made, the host has not asked for its size yet; then the host decides
-    if (!fReady || fOwner.requestSize({ width, height }))
-        getWindow().setSize(width, height);
-}
-
-const char* EditorBase::binary()
-{
-    static const std::string path = [] {
-#if defined(PE_STANDALONE_UI)
-        return executablePath();
-#elif defined(DISTRHO_OS_WINDOWS)
-        HMODULE module = nullptr;
-        char name[MAX_PATH] = "";
-        if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)&gWindow, &module))
-            GetModuleFileNameA(module, name, sizeof(name));
-        return std::string(name);
+constexpr uint32_t kWidth = 1024, kHeight = 700; // as it opens at 100 %
+constexpr uint32_t kLeastWidth = 460, kLeastHeight = 320; // at any zoom: what it enlarges scrolls
+#if defined(PE_WRAPPED_AU)
+constexpr uint32_t kBottom = 24; // GarageBand puts its own resize target over the bottom center of an AudioUnit's view
 #else
-        Dl_info info {};
-        char full[PATH_MAX] = "";
-        if (dladdr((const void*)&gWindow, &info) == 0 || info.dli_fname == nullptr)
-            return std::string();
-        return std::string(realpath(info.dli_fname, full) != nullptr ? full : info.dli_fname);
+constexpr uint32_t kBottom = 0;
 #endif
-    }();
-    return path.c_str();
+#if defined(PE_STANDALONE_UI)
+constexpr bool kStandalone = true;
+#else
+constexpr bool kStandalone = false;
+#endif
+
+const char gHere = 0; // in this file: which one it is
+
+/// this plugin's file, or the standalone's program
+std::string binary()
+{
+#if defined(PE_STANDALONE_UI)
+    return executablePath();
+#elif defined(_WIN32)
+    HMODULE module = nullptr;
+    char name[MAX_PATH] = "";
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, &gHere, &module))
+        GetModuleFileNameA(module, name, sizeof(name));
+    return name;
+#else
+    Dl_info info {};
+    char full[PATH_MAX] = "";
+    if (dladdr(&gHere, &info) == 0 || info.dli_fname == nullptr)
+        return {};
+    return realpath(info.dli_fname, full) != nullptr ? full : info.dli_fname;
+#endif
 }
 
-class DglWindow final : public Window, private DGL_NAMESPACE::IdleCallback {
+uint64_t nowMs()
+{
+    return (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+ModelSetup setup(const std::string& resources)
+{
+    setMessagesPlugin(kKind); // the catalog's lines name this plugin
+    return ModelSetup::of(kKind, kStandalone, binary(), resources);
+}
+
+class EguiWindow final : public Window, private WindowPort {
 public:
-    DglWindow(WindowOwner& owner, uintptr_t parent, double scale)
+    EguiWindow(WindowOwner& owner, uintptr_t parent, double scale)
         : fOwner(owner)
-        , fWindow(fApp, parent, scaled(scale), scale)
+        , fParent(parent)
+        , fScale(scale)
+        , fModel(owner, *this, setup(owner.resources()))
+        , fZoom(fModel.zoom())
     {
-        if (fWindow.getNativeWindowHandle() == 0)
-            return;
-        const DGL_NAMESPACE::Window::ScopedGraphicsContext context(fWindow);
-        gWindow = &fWindow;
-        gOwner = &owner;
-        fEditor.reset(createEditor());
-        gWindow = nullptr;
-        gOwner = nullptr;
-        fEditor->fReady = true;
-        fWindow.editor = fEditor.get();
+        make();
     }
-    ~DglWindow() override
+    ~EguiWindow() override
     {
         stopTimer();
-        fWindow.editor = nullptr;
-        if (fEditor != nullptr) {
-            const DGL_NAMESPACE::Window::ScopedGraphicsContext context(fWindow);
-            fEditor.reset();
-        }
-        fWindow.close(); // a floating one: DGL counts it
+        if (fWindow != nullptr)
+            take(); // the last edits
+        fModel.close();
+        if (fWindow != nullptr)
+            pe_window_close(fWindow);
     }
-    bool good() const { return fEditor != nullptr; }
+    bool good() const { return fWindow != nullptr; }
 
-    void parameterChanged(uint32_t index, float value) override { fEditor->parameterChanged(index, value); }
-    void stateChanged(const char* key, const char* value) override { fEditor->stateChanged(key, value); }
-    void scaleChanged(double scale) override { fEditor->uiScaleFactorChanged(scale); }
+    void parameterChanged(uint32_t index, float value) override { fModel.parameterChanged(index, value); }
+    void stateChanged(const char* key, const char* value) override { fModel.stateChanged(key, value); }
+    void scaleChanged(double scale) override
+    {
+        fScale = scale;
+        const WindowSize before = size();
+        pe_window_scale(fWindow, scale);
+        const WindowSize s = size();
+        if (fParent != 0 && (s.width != before.width || s.height != before.height) && !fOwner.requestSize(s))
+            setSize(before); // no room: it scrolls
+    }
     void idle() override
     {
-        fApp.round();
-        fEditor->uiIdle();
+        take();
+        fModel.idle(nowMs());
+        played();
+        uint32_t w = 0, h = 0;
+        if (pe_window_asks_size(fWindow, &w, &h) && fParent != 0)
+            fOwner.requestSize({ w, h });
+        const WindowSize now = size();
+        if (now.height != fSeen)
+            fResize.hostResized(fSeen = now.height, nowMs());
+        send();
     }
 
-    WindowSize size() const override { return { fWindow.getWidth(), fWindow.getHeight() }; }
+    WindowSize size() const override { return measured().size; }
     WindowSize minimumSize() const override
     {
-        bool ratio = false;
-        const DGL_NAMESPACE::Size<uint> s = const_cast<EditorWindow&>(fWindow).getGeometryConstraints(ratio);
-        return { s.getWidth(), s.getHeight() };
+        const double k = scale();
+        return { (uint32_t)(kLeastWidth * k), (uint32_t)(kLeastHeight * k) };
     }
-    void setSize(WindowSize s) override { fWindow.setSize(s.width, s.height); }
-    double scale() const override { return fWindow.getScaleFactor(); }
+    void setSize(WindowSize s) override { pe_window_resize(fWindow, s.width, s.height); }
+    double scale() const override { return measured().scale; }
+    uintptr_t handle() const override { return fWindow != nullptr ? pe_window_handle(fWindow) : 0; }
 
-    uintptr_t handle() const override { return fWindow.getNativeWindowHandle(); }
-
+#ifdef _WIN32
     void startTimer(uint32_t ms) override
     {
-        if (!fTimer)
-            fTimer = fWindow.addIdleCallback(this, ms);
+        SetTimer((HWND)handle(), (UINT_PTR)this, ms, [](HWND, UINT, UINT_PTR self, DWORD) { ((EguiWindow*)self)->fOwner.idle(); });
     }
-    void stopTimer() override
-    {
-        if (fTimer)
-            fWindow.removeIdleCallback(this);
-        fTimer = false;
-    }
+    void stopTimer() override { KillTimer((HWND)handle(), (UINT_PTR)this); }
+#else
+    void startTimer(uint32_t) override { } // X11: the host's; macOS: not yet
+    void stopTimer() override { }
+#endif
 
-    void setVisible(bool visible) override { fWindow.setVisible(visible); }
-    bool visible() const override { return fWindow.isVisible(); }
-    void setTitle(const char* title) override { fWindow.setTitle(title); }
-    void setTransient(uintptr_t window) override { fWindow.setTransientParent(window); }
+    void setVisible(bool visible) override
+    {
+        if (visible && !pe_window_is_open(fWindow)) { // baseview's window is gone once the player has closed it
+            take(); // its last ones: a key it was closed on
+            pe_window_close(fWindow);
+            make();
+        }
+        pe_window_show(fWindow, visible);
+        fVisible = visible;
+    }
+    bool visible() const override { return fVisible && pe_window_is_open(fWindow); }
+    void setTitle(const char* title) override
+    {
+        fTitle = title;
+        pe_window_title(fWindow, title);
+    }
+    void setTransient(uintptr_t window) override
+    {
+        fTransient = window;
+        pe_window_owner(fWindow, window);
+    }
 
     void run() override
     {
-        fWindow.show();
-        fWindow.focus();
-        fRunning = true;
-        fApp.addIdleCallback(this);
-        fApp.exec();
-        fApp.removeIdleCallback(this);
-        fRunning = false;
+        pe_window_show(fWindow, true);
+        while (!fQuit && pe_window_is_open(fWindow)) {
+#ifdef _WIN32
+            for (MSG m; PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE);) {
+                TranslateMessage(&m);
+                DispatchMessageW(&m);
+            }
+#endif
+            fOwner.idle();
+            idle();
+            std::this_thread::sleep_for(std::chrono::milliseconds(16));
+        }
     }
-    void quit() override
-    {
-        fWindow.close();
-        fApp.quit();
-    }
+    void quit() override { fQuit = true; }
 
 private:
-    void idleCallback() override
+    void make()
     {
-        fOwner.idle();
-        if (fRunning && !fApp.isQuitting())
-            fEditor->uiIdle(); // the events are the loop's
+        const double k = fZoom / 100.0;
+        const auto at = [k](uint32_t x) { return (uint32_t)std::lround(x * k); };
+        const PeWindowSetup s = { fTitle.c_str(), PE_PLUGIN_BRAND "-" PE_PLUGIN_NAME, kStandalone, kPeWindowIcon, std::size(kPeWindowIcon), fParent,
+            fScale, at(kWidth), at(kHeight + kBottom), kLeastWidth, kLeastHeight, kBottom, WindowModel::ids(),
+            [](uint32_t id, float value, char* out, size_t size) { std::snprintf(out, size, "%s", id < kParamCount ? formatValue(id, value).c_str() : ""); },
+            reader() };
+        fWindow = pe_window_open(&s);
+        if (fWindow == nullptr)
+            return;
+        if (fTransient != 0)
+            pe_window_owner(fWindow, fTransient);
+        fSeen = size().height;
+        fFresh = true;
+        send();
+        if (fParent != 0)
+            pe_window_show(fWindow, true); // a host shows and hides its own around it
     }
-    static WindowSize scaled(double scale)
+
+    /// for the panels, on the window's thread: a client of its own
+    PeReader reader()
     {
-        const WindowSize s = defaultSize();
-        const double k = scale > 0 ? scale : 1.0;
-        return { (uint32_t)(s.width * k), (uint32_t)(s.height * k) };
+        using T = TelemetryClient;
+        return { &fPanel,
+            [](void* t, uint32_t token) {
+                if (token == 0)
+                    ((T*)t)->close();
+                else if (((T*)t)->open(token))
+                    ((T*)t)->setEnabled(true);
+                return ((T*)t)->isOpen();
+            },
+            [](void* t, PeTelemetryFrame* out) { return ((T*)t)->pollFrame(*out); },
+            [](void* t, float* stereo, size_t frames) { return ((T*)t)->pollAudio(stereo, frames); },
+            [](void* t) { return ((T*)t)->dropped(); } };
+    }
+
+    struct Measured {
+        WindowSize size;
+        double scale;
+    };
+    Measured measured() const
+    {
+        Measured m {};
+        pe_window_size(fWindow, &m.size.width, &m.size.height, &m.scale);
+        return m;
+    }
+
+    void take()
+    {
+        for (PeEdit e; pe_window_next(fWindow, &e);)
+            fModel.take(e);
+    }
+    void send()
+    {
+        const WindowModel::Changes c = fModel.changes();
+        if (!c.items && !c.scene && !fFresh)
+            return;
+        const Snapshot s = fModel.snapshot();
+        fNotes.open(s.scene.token, false);
+        if (c.items || fFresh)
+            pe_window_items(fWindow, s.items.data(), s.items.size());
+        pe_window_scene(fWindow, &s.scene);
+        fFresh = false;
+    }
+
+    /// the notes for Touch's curve
+    void played()
+    {
+        uint8_t v[64];
+        for (size_t n; (n = fNotes.pollNotes(v, sizeof v)) > 0;)
+            pe_window_played(fWindow, v, n);
+    }
+
+    // ---- what the model asks of the window
+    void note(const std::string& title, const std::string& body, uint32_t item, uint32_t ms) override
+    {
+        pe_window_note(fWindow, title.c_str(), body.c_str(), item, ms);
+    }
+    void copy(const std::string& text) override { pe_window_copy(fWindow, text.c_str()); }
+    void browse(uint32_t id, const std::string& title, const std::string& folder) override
+    {
+        pe_window_browse(fWindow, id, title.c_str(), folder.c_str());
+    }
+    void zoomed(int percent) override
+    {
+        const uint64_t now = nowMs();
+        const WindowSize least = minimumSize();
+        const uint32_t width = fResize.pending(now) ? fAsked : size().width; // the host may not have answered the last one yet
+        fAsked = std::max(least.width, (uint32_t)std::lround(width * (double)percent / fZoom));
+        const WindowSize s = { fAsked, fResize.zoomed(size().height, fZoom, percent, least.height, now) };
+        fZoom = percent;
+        if (fParent == 0 || fOwner.requestSize(s))
+            setSize(s);
+        else
+            fResize = {}; // refused: as large as it was
     }
 
     WindowOwner& fOwner;
-    EditorApplication fApp;
-    EditorWindow fWindow;
-    std::unique_ptr<EditorBase> fEditor;
-    bool fTimer = false, fRunning = false;
+    const uintptr_t fParent;
+    double fScale;
+    std::string fTitle = PE_PLUGIN_NAME;
+    uintptr_t fTransient = 0;
+    WindowModel fModel;
+    int fZoom;
+    WindowResizeTracker fResize;
+    uint32_t fAsked = 0, fSeen = 0; // the width asked for last; the height the window had last
+    PeWindow* fWindow = nullptr;
+    TelemetryClient fNotes, fPanel;
+    bool fFresh = true, fVisible = false, fQuit = false;
 };
+} // namespace
 
-WindowSize Window::defaultSize() { return { PE_UI_DEFAULT_WIDTH, PE_UI_DEFAULT_HEIGHT }; }
+WindowSize Window::defaultSize() { return { kWidth, kHeight }; }
 
 std::unique_ptr<Window> Window::open(WindowOwner& owner, uintptr_t parent, double scale)
 {
-    auto w = std::make_unique<DglWindow>(owner, parent, scale);
-    return w->good() ? std::move(w) : nullptr;
+    auto w = std::make_unique<EguiWindow>(owner, parent, scale);
+    if (w->good())
+        return w;
+    reportMissingOpenGl(kKind);
+    return nullptr;
 }
 
 } // namespace pe::host

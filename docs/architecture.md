@@ -283,11 +283,9 @@ interface: `PianoPlugin.cpp` implements `pe::host::Plugin` (parameters, groups, 
 and asks a `pe::host::Host` for the sample rate, the resources' folder and the like; `clap/ClapPlugin.cpp`
 holds one for CLAP, `lv2/Lv2Plugin.cpp` one for LV2 (its window, `Lv2Ui.cpp`, is a file of its own
 and speaks to it through the host; `Lv2Turtle.cpp`, run by the build, writes the bundle's description; the states reach the window
-through the audio thread by `StateOutbox.hpp`, without a lock). `Editor.hpp` gives the UI its base class, a widget of the
-drawing library, which `Window.cpp` opens in the host's window. That window's edits reach the audio thread through `EditQueue`, and a session saved before they are taken has
+through the audio thread by `StateOutbox.hpp`, without a lock). `Window.cpp` opens the window
+in the host's. That window's edits reach the audio thread through `EditQueue`, and a session saved before they are taken has
 them already; `SessionText` is the session's text, the one DPF wrote.
-The drawing library is DPF's (DGL: pugl, NanoVG, the file dialog), copied into `plugin/third_party/dgl` unchanged and without DPF's plugin
-side [288] (its README: the commit, what is left out); `plugin/cmake/Dgl.cmake` builds it once for each plugin, each under a namespace of its own.
 The VST3 and the AudioUnit compile `ClapPlugin.cpp` once more (`PE_WRAPPED_VST3`, `PE_WRAPPED_AU`), linked with clap-wrapper into
 one file (`plugin/cmake/Wrappers.cmake`; no CLAP is looked up). What a project keeps is DPF's: the class ID, parameter IDs from 2084 in
 VST3 and from 0 in the AudioUnit, the session's text (`au/AuSession.cpp` reads the dictionaries DPF's AudioUnit saved). What is wrong in
@@ -322,11 +320,15 @@ loaded in every format by offline hosts (`plugin/tools/`) in `just test-plugin`.
   `scale_file` (the Scala file's path), and `ui` (the tab, the zoom, the bottom panel).
   MIDI learn's ties live outside the session in `~/.config/dussek/midi-map.txt` [111]
   (Weidinger's in `weidinger-midi-map.txt`).
-- **UI** (`src/ui/`, NanoVG): the layout, formatting and capabilities are pure logic in
-  `pe_common`, tested by `plugin/tests/ui_tests.cpp`. The header carries the instrument, the
-  stops, the motor, the sustain latch, Volume, Panic and the menu (zoom, Copy CLI, Reset). The
+- **UI**: C++ decides, Rust draws [289]. `src/ui/WindowModel.*` holds what the window shows, without a window: the tabs that apply, the
+  rows with their texts and values, the menus, and what an edit does; `plugin/tests/ui_tests.cpp` tests it. `plugin/window` is a Rust crate
+  (egui, on baseview's windows) that draws those items and sends the edits back over a C interface (`WindowItems.h`); one static
+  library holds it and the engine. It names every control for screen readers (AccessKit), draws the drawings
+  (the microphones, the curves, the pad, the strip, the two panels) itself, and is tested without a display (`egui_kittest`).
+  The header carries the instrument, the stops, the motor, the sustain latch, Volume, Panic and the menu (zoom, Copy CLI, Reset). The
   microphone drawing comes from the engine's geometry. The tabs that apply hold the rest (Sound, Morph,
-  Touch, Felt, Mics, Tuning, Condition, Extras, MIDI, About) [47, 212, 233]. The version is
+  Touch, Felt, Mics, Tuning, Condition, Extras, MIDI, About) [47, 212, 233]. baseview is built from a copy with our
+  patches (`plugin/patches/baseview/`, each with its reason), as clap-wrapper is. The version is
   `plugin/CMakeLists.txt`'s project version, the commit `plugin/cmake/BuildCommit.cmake`'s at every build.
 
 ## The editor

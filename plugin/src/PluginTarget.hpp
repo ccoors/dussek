@@ -1,5 +1,5 @@
 #pragma once
-// A target's own sources (PianoPlugin.cpp, PianoUI.cpp, host/standalone/), never pe_common's: the kind
+// A target's own sources (PianoPlugin.cpp, host/Window.cpp, host/standalone/), never pe_common's: the kind
 // the target is built as, from its PluginInfo.h (src/plugins/<name>/, on its include path only)
 #include "PluginInfo.h"
 #include "PluginKind.hpp"
