@@ -98,6 +98,9 @@ fn partials(v: &VoiceFrame) -> &[Partial] {
     &v.partials[..(v.count as usize).min(MAX_PARTIALS)]
 }
 
+/// the row of buttons' height
+pub const BUTTONS: f32 = 24.0;
+
 pub struct Analysis {
     spectro: Spectrogram,
     pub wave: Waterfall,
@@ -163,7 +166,7 @@ impl Analysis {
     #[allow(clippy::too_many_arguments)]
     pub fn show(&mut self, ui: &mut Ui, area: Rect, keys: &Strip, scene: &Scene, status: &str, available: bool, out: &Shared) {
         let bars = scene.view == 1 && scene.partials_offered;
-        let row = Rect::from_min_max(area.min + vec2(8.0, 4.0), pos2(area.right() - 8.0, area.top() + 28.0));
+        let row = Rect::from_min_max(area.min + vec2(8.0, 4.0), pos2(area.right() - 8.0, area.top() + 4.0 + BUTTONS));
         self.buttons(ui, row, bars, scene, status, out);
         let plot = if bars { keys.room.x_range() } else { (area.left() + 48.0..=area.right() - 8.0).into() };
         let plot = Rect::from_x_y_ranges(plot, area.top() + 32.0..=area.bottom() - 8.0);
@@ -199,7 +202,8 @@ impl Analysis {
         let ui = &mut inner;
         ui.set_clip_rect(row.intersect(ui.clip_rect()));
         ui.spacing_mut().item_spacing.x = 5.0;
-        ui.spacing_mut().button_padding.x = 7.0;
+        ui.spacing_mut().button_padding = vec2(7.0, 2.0);
+        ui.spacing_mut().interact_size.y = BUTTONS;
         for (k, name) in ["Spectrogram", "Partials"].into_iter().enumerate().take(if scene.partials_offered { 2 } else { 1 }) {
             let on = bars == (k == 1);
             let s = ui.add(tab(name, on));

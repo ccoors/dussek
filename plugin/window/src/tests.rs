@@ -1342,3 +1342,14 @@ fn the_smallest_window_at_the_largest_zoom_draws() {
         }
     }
 }
+
+#[test]
+fn the_bar_s_buttons_stay_off_the_keys() {
+    let mut b = Bench::sized(vec![], Scene { detail: 40.0, viz_offered: true, ..open_strip() }, 900.0, 620.0);
+    b.h.step();
+    let bar = 620.0 - 8.0 - crate::strip::Foot::height(&open_strip()); // the harness's margin
+    for name in ["Keyboard", "Analysis", "Visualization", "Detail 40.0 dB"] {
+        let r = b.h.get_by_label(name).rect();
+        assert!(r.top() >= bar + 3.0 && r.bottom() <= bar + crate::strip::BAR - 3.0, "{name}: {r:?} from {bar}");
+    }
+}

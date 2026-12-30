@@ -301,6 +301,8 @@ impl Foot {
 
     #[allow(clippy::too_many_arguments)]
     fn bar(&self, ui: &mut Ui, row: Rect, g: &Strip, level: Level, ids: &PeIds, format: Format, scene: &Scene, out: &Shared) {
+        ui.spacing_mut().interact_size.y = BAR - 8.0;
+        ui.spacing_mut().button_padding.y = 2.0;
         let painter = ui.painter().clone();
         let font = FontId::proportional(12.5);
         let measure = |t: &str| painter.layout_no_wrap(t.to_owned(), font.clone(), look::TEXT).size().x.ceil();

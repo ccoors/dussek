@@ -268,3 +268,23 @@ fn viz_follows_strikes_and_releases_from_the_frames() {
     v.take(&f, 6.0);
     assert_eq!((v.hammers[39].struck, v.hammers[39].up), (150_000, 150_001));
 }
+
+#[test]
+fn the_analysis_buttons_are_whole() {
+    use egui_kittest::{Harness, kittest::Queryable};
+    let scene = crate::data::Scene { partials_offered: true, lo: 1000.0, hi: 20000.0, floor_db: -100.0, ..Default::default() };
+    let out = crate::Shared::default();
+    let mut drawn = Default::default();
+    let mut h = Harness::builder().with_size(egui::vec2(900.0, 300.0)).build_ui(move |ui| {
+        crate::look::apply(ui.ctx());
+        let area = ui.max_rect();
+        let a: &mut crate::analysis::Analysis = &mut drawn;
+        a.show(ui, area, &crate::strip::Strip::of(area, [false; 3]), &scene, "2 voices", true, &out);
+    });
+    h.run();
+    let top = h.get_by_label("What sounds, by frequency and time").rect();
+    for name in ["Spectrogram", "Partials", "Range", "Floor", "Freeze"] {
+        let r = h.get_by_label(name).rect();
+        assert!(r.height() <= crate::analysis::BUTTONS && r.bottom() + 2.0 <= top.top(), "{name}: {r:?}, the picture {top:?}");
+    }
+}
