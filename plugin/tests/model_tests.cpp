@@ -361,13 +361,16 @@ TEST(the_shipped_felt_comes_while_its_tab_shows)
     b.take(PE_EDIT_TAB, kTabFelt);
     const float a = wait();
     CHECK(a > 0);
+    if (a == 0)
+        return;
     // another piano's, once it is read
     b.instrument("grand_b");
     float other = a;
     for (int i = 0; i < 400 && other == a; ++i) {
         b.model->idle((uint64_t)i);
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        other = wait();
+        const Snapshot s = b.model->snapshot();
+        other = s.scene.felt_shipped != nullptr ? s.scene.felt_shipped->f05[40] : a;
     }
     CHECK(other > 0 && other != a);
 }
