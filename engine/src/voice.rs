@@ -1473,6 +1473,15 @@ impl Voice {
         if hardness <= 1.0 && dp <= 0.0 {
             return hardness;
         }
+        let scaled = hardness * 5e-4f64.powf(-dp);
+        let p = note.felt_p + dp;
+        let ratio = contact_ratio(note, self.kn, speed, scaled, p, self.dt);
+        if p > 1.0
+            && ratio.is_finite()
+            && ratio <= CONTACT_RATIO_MAX * MAX_SUBSTEPS as f64
+        {
+            return hardness;
+        }
         let mut h = hardness;
         for _ in 0..BACKOFF_TRIES {
             if self.contact_holds(note, speed, h, dp) {
