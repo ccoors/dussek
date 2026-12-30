@@ -11,9 +11,11 @@
 #include "../tools/hostcommon.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <thread>
 
 using namespace pe;
 
@@ -342,6 +344,34 @@ TEST(a_rescanned_catalog_keeps_the_choice)
     CHECK(b.model->changes().items && b.plugin.calls.empty());
 }
 
+TEST(the_shipped_felt_comes_while_its_tab_shows)
+{
+    Bench b;
+    b.instrument("grand_a");
+    const auto wait = [&] {
+        for (int i = 0; i < 400 && b.model->snapshot().scene.felt_shipped == nullptr; ++i) {
+            b.model->idle((uint64_t)i);
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        const Snapshot s = b.model->snapshot();
+        return s.scene.felt_shipped != nullptr ? s.scene.felt_shipped->f05[40] : 0.0f;
+    };
+    b.model->idle(1);
+    CHECK(b.model->snapshot().scene.felt_shipped == nullptr); // not asked for
+    b.take(PE_EDIT_TAB, kTabFelt);
+    const float a = wait();
+    CHECK(a > 0);
+    // another piano's, once it is read
+    b.instrument("grand_b");
+    float other = a;
+    for (int i = 0; i < 400 && other == a; ++i) {
+        b.model->idle((uint64_t)i);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        other = wait();
+    }
+    CHECK(other > 0 && other != a);
+}
+
 // ---- presets and the header's menu
 
 TEST(a_preset_applies_its_instrument_first)
@@ -405,6 +435,9 @@ TEST(reset_asks_twice_and_keeps_zoom_tab_and_detail)
     b.take(PE_EDIT_VALUE, kConcertPitch, 431);
     b.take(PE_EDIT_STATE, kItemCurve, 0, 0, "velocity_curve=1:20,127:110");
     CHECK(b.stays(kItemMenu, "Reset…"));
+    b.pick(kItemMenu, "Reset…");
+    CHECK(b.model->value(kConcertPitch) == 431);
+    b.model->idle(4100); // too late: it asks anew
     b.pick(kItemMenu, "Reset…");
     CHECK(b.model->value(kConcertPitch) == 431);
     b.pick(kItemMenu, "Reset: click again");
