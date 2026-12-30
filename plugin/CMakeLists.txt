@@ -85,6 +85,11 @@ if(WIN32)
   # what Rust's standard library links on Windows (cargo rustc -- --print native-static-libs)
   set_property(TARGET engine PROPERTY INTERFACE_LINK_LIBRARIES
     kernel32 advapi32 ntdll userenv ws2_32 bcrypt dbghelp synchronization)
+elseif(APPLE AND PE_UI)
+  # the window's crates name these, but a static library does not carry them to the linker
+  set_property(TARGET engine PROPERTY INTERFACE_LINK_LIBRARIES
+    "-framework AppKit" "-framework Foundation" "-framework CoreFoundation" "-framework CoreGraphics"
+    "-framework OpenGL" "-framework QuartzCore" "-framework UniformTypeIdentifiers" objc)
 endif()
 add_dependencies(engine engine_cargo)
 find_package(Threads REQUIRED)

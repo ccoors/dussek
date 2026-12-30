@@ -1,8 +1,10 @@
 //! A file to choose: the system's own dialog, beside the window; where Linux has none (neither a portal nor zenity), a
 //! field for the path in the window.
 
-use crate::data::{Ask, Edit};
-use crate::{Parent, Shared, lock};
+use crate::data::Edit;
+#[cfg(target_os = "linux")]
+use crate::{data::Ask, lock};
+use crate::{Parent, Shared};
 use egui_baseview::RepaintNotifier;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
