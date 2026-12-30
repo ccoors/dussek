@@ -1743,3 +1743,29 @@ fn home_and_end_go_through_an_open_menu() {
         assert!(b.h.get_by_label(name).is_focused(), "{name}");
     }
 }
+
+#[test]
+fn tab_closes_an_open_list_and_goes_on_from_it() {
+    use egui::accesskit::Role;
+    for group in [None, Some("Grands")] {
+        let id = if group.is_some() { IDS.instrument } else { 8 };
+        for (back, enters, to) in [(false, 1, "Treble"), (true, 1, "Bass"), (false, 2, "Treble")] {
+            let mut b = Bench::new(vec![slider(7, "Bass"), menu(id, "Preset", &[("Soft", group, 1), ("Hard", group, 2)]), slider(9, "Treble")]);
+            b.h.get_by_role_and_label(Role::ComboBox, "Preset").focus();
+            b.h.run_steps(3);
+            for _ in 0..if group.is_some() { enters } else { 1 } {
+                b.h.key_press(Key::Enter);
+                b.h.run_steps(4);
+            }
+            assert!(egui::Popup::is_any_open(&b.h.ctx));
+            b.h.key_press_modifiers(if back { Modifiers::SHIFT } else { Modifiers::NONE }, Key::Tab);
+            b.h.run_steps(4);
+            assert!(!egui::Popup::is_any_open(&b.h.ctx), "closed");
+            let at = b.h.ctx.memory(|m| m.focused());
+            assert!(at.is_some() && !b.h.get_by_role_and_label(Role::ComboBox, "Preset").is_focused(), "{group:?} {back}: gone on");
+            let r = b.h.ctx.read_response(at.unwrap()).unwrap().rect;
+            assert!((r.center().y - b.at(to).center().y).abs() < 12.0, "{group:?} {back}: on {to}'s row");
+            assert_eq!(b.edits(), []);
+        }
+    }
+}

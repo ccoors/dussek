@@ -26,6 +26,10 @@ pub struct Page {
     pub by_keys: bool,
     /// a menu the keyboard opened: its chosen entry takes the focus
     pub entered: Option<u32>,
+    /// the control whose menu was open at the last frame
+    pub opened: Option<egui::Id>,
+    /// a Tab closed it: from there on, back if so
+    onward: Option<bool>,
     /// the buttons of an item that waits for MIDI, as drawn last
     pub waits: Vec<Rect>,
     note: Option<(Note, f64)>,
@@ -75,6 +79,8 @@ impl Page {
             typing: None,
             typed: None,
             by_keys: false,
+            opened: None,
+            onward: None,
             entered: None,
             waits: Vec::new(),
             note: None,
@@ -175,12 +181,24 @@ impl Page {
         });
         let none = ui.memory(|m| m.focused().is_none());
         let (start, end) = (egui::Id::unique(("edge", false)), egui::Id::unique(("edge", true)));
-        if let Some(back) = self.go.take() {
+        let way = |back| if back { egui::FocusDirection::Previous } else { egui::FocusDirection::Next };
+        let opened = self.opened.take();
+        if let (Some(back), Some(id)) = (tab, opened) {
+            // the list closes; on from its control in the next frame
+            egui::Popup::close_all(ui.ctx());
+            ui.memory_mut(|m| {
+                m.move_focus(egui::FocusDirection::None);
+                m.request_focus(id);
+            });
+            self.onward = Some(back);
+            ui.ctx().request_repaint();
+        } else if let Some(back) = self.onward.take() {
+            ui.memory_mut(|m| m.move_focus(way(back)));
+        } else if let Some(back) = self.go.take() {
             (self.by_keys, self.coming) = (true, back);
-            let way = if back { egui::FocusDirection::Previous } else { egui::FocusDirection::Next };
             ui.memory_mut(|m| {
                 m.request_focus(if back { end } else { start });
-                m.move_focus(way);
+                m.move_focus(way(back));
             });
         } else if let Some(back) = tab.filter(|_| none) {
             if let Some((_, Some(id))) = self.back.take() {

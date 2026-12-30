@@ -5600,6 +5600,12 @@ control now, and at the last one on to the host's next (Windows). A text left as
 from that value, Home and End go through an open menu, and of presets alike the one saved or chosen last is shown, whose name Delete takes. Not explained: with one
 tool that sends keys, the open text missed some in the VST3.
 
-**Checked**: `ui_tests` (282; about 120 tests of the old layout's pixels went with it), the crate's 148 without a display, the session checks with windows opened, resized
+**And the fourth.** The sizes, Tab from the host and back to it, and a value typed by mouse hold. REAPER took 8 to 10 s to quit within a second of a new
+Hammer hardness: the worker measured the felt's levels to the end while the plugin's destructor waited. The measurement asks a flag before each
+strike now (`pe_cache_set_stop`) and the plugin is gone within 0.5 s; what the cache keeps stays as it was. Tab in an open list went on behind it and left it open: it
+closes the list and goes on from its control. Still open: the VST3 in REAPER loses a digit typed within 0.05 s of the click, and single keys of one
+tool that sends them; the CLAP does not, nor does the VST3 in a small host of our own under Wine.
+
+**Checked**: `ui_tests` (282; about 120 tests of the old layout's pixels went with it), the crate's 149 without a display, the session checks with windows opened, resized
 and closed in every format on Linux, also on Ubuntu 22.04; the Windows program's tests in CI. By hand on Windows 11 (REAPER, over Remote Desktop), and with NVDA by the reporter of issue 17. Not checked: a screen reader on macOS, the window by hand on a Mac.
 What a project keeps still carries DPF's names (step 288), and the standalone's `NativeDriver.cpp`, begun as a file of DPF's, its author's notice.

@@ -7,6 +7,7 @@
 
 use std::ffi::{CStr, c_char};
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::AtomicBool;
 
 use crate::felt::{FeltEdit, FeltKeys, KeyFelt};
 use crate::instrument::{Dynamics, FeltLeveling};
@@ -166,6 +167,8 @@ pub struct PeCache {
     quick: bool,
     /// the last build took a stand-in leveling: its own is still to be measured
     provisional: bool,
+    /// set: a build's measurements end, and the build fails (`pe_cache_set_stop`)
+    stop: Option<&'static AtomicBool>,
 }
 
 impl PeCache {
@@ -176,6 +179,10 @@ impl PeCache {
     /// the instrument of `sides` with the player's felt (`Instrument::with_felt_edit`; none or an
     /// empty edit: as shipped): kept by recipe and edit, the shipped felt's level rows by recipe
     fn instrument_with(&mut self, sides: &[(String, f64)], felt: Option<&FeltEdit>) -> Result<Instrument, String> {
+        crate::threads::stoppable(self.stop, || self.build_with(sides, felt))
+    }
+
+    fn build_with(&mut self, sides: &[(String, f64)], felt: Option<&FeltEdit>) -> Result<Instrument, String> {
         self.provisional = false;
         let inst = self.instrument(sides)?;
         let Some(edit) = felt.filter(|e| !e.is_shipped() && inst.is_hammer_piano()) else { return Ok(inst) };
@@ -287,6 +294,22 @@ pub unsafe extern "C" fn pe_cache_set_quick(c: *mut PeCache, quick: bool) {
     // SAFETY: the caller's cache
     if let Some(c) = unsafe { c.as_mut() } {
         c.quick = quick;
+    }
+}
+
+/// A flag that ends the cache's builds once it is not 0 (null: none): what a build measures takes seconds, and
+/// a plugin that is closed does not wait for it. The build returns null; what is kept stays as it was.
+///
+/// # Safety
+/// `c` from `pe_cache_new` (or null) and not in use by another thread; `stop` null or a byte that outlives
+/// `c`, written atomically (any thread).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pe_cache_set_stop(c: *mut PeCache, stop: *const u8) {
+    // SAFETY: the caller's cache; its flag lives as long, and the cache is the only one to keep it
+    unsafe {
+        if let Some(c) = c.as_mut() {
+            c.stop = (!stop.is_null()).then(|| &*stop.cast::<AtomicBool>());
+        }
     }
 }
 
@@ -2856,6 +2879,36 @@ mod morph_tests {
         // another edit: its own rows only
         cache.instrument_with(&sides, Some(&crate::felt::FeltEdit { hardness_db: -6.0, ..Default::default() })).unwrap();
         assert_eq!(cache.measured, 3);
+    }
+
+    #[test]
+    fn a_build_told_to_stop_ends_at_once_and_leaves_the_cache_as_it_was() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        if !std::path::Path::new(C).exists() {
+            return;
+        }
+        static STOP: AtomicBool = AtomicBool::new(true);
+        let mut cache = PeCache { stop: Some(&STOP), ..Default::default() };
+        let sides = [(C.to_string(), 1.0)];
+        let e = crate::felt::FeltEdit { hardness_db: 6.0, ..Default::default() };
+        assert!(cache.instrument_with(&sides, Some(&e)).is_err());
+        assert!(cache.measured == 0 && cache.rows.is_empty() && cache.edited.is_empty() && cache.leveling.is_empty());
+        STOP.store(false, Ordering::Relaxed);
+        cache.instrument_with(&sides, Some(&e)).unwrap();
+        assert_eq!(cache.measured, 2);
+        // in the middle of a measurement
+        let other = crate::felt::FeltEdit { hardness_db: 3.0, ..Default::default() };
+        let t = std::thread::scope(|s| {
+            s.spawn(|| {
+                std::thread::sleep(std::time::Duration::from_millis(30));
+                STOP.store(true, Ordering::Relaxed);
+            });
+            let t0 = std::time::Instant::now();
+            assert!(cache.instrument_with(&sides, Some(&other)).is_err());
+            t0.elapsed().as_secs_f64()
+        });
+        assert!(t < 0.5, "{t} s");
+        assert_eq!(cache.measured, 2);
     }
 
     #[test]

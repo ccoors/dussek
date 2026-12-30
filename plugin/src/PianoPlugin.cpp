@@ -114,7 +114,7 @@ public:
         if (fWorker.joinable()) {
             {
                 std::lock_guard<std::mutex> lock(fMutex);
-                fQuit = true;
+                fQuit = 1;
             }
             fWake.notify_one();
             fWorker.join();
@@ -697,7 +697,13 @@ private:
         pe_set_build_threads(buildThreadsFor(physicalCores())); // and a core left to the audio thread
         uint64_t done = 0, mapDone = 0;
         bool refineDue = false; // the last engine took a felt's leveling as last measured
-        PeCache* cache = pe_cache_new();
+        static_assert(sizeof(fQuit) == 1 && std::atomic<uint8_t>::is_always_lock_free);
+        const auto newCache = [this] {
+            PeCache* const c = pe_cache_new();
+            pe_cache_set_stop(c, reinterpret_cast<const uint8_t*>(&fQuit));
+            return c;
+        };
+        PeCache* cache = newCache();
         // instruments that change on disk (the editor's preview of a rolled piano, a re-export): the
         // loaded ones' files and the search paths' folders, looked at twice a second
         ReloadWatch reload;
@@ -726,7 +732,7 @@ private:
                 if (changed) {
                     // the cache keeps instruments by their folder: a changed one is read anew
                     pe_cache_free(cache);
-                    cache = pe_cache_new();
+                    cache = newCache();
                     fRequest.fetch_add(1);
                 }
             }
@@ -814,7 +820,7 @@ private:
                 for (const std::string& d : dirs)
                     ptrs.push_back(d.c_str());
                 pe_cache_set_quick(cache, !refine); // a felt measured in seconds: first as last measured
-                if ((engine = pe_create_morph(ptrs.data(), weights.data(), (uint32_t)ptrs.size(), rate, &tuning, &felt, cache, err, sizeof(err))) == nullptr)
+                if ((engine = pe_create_morph(ptrs.data(), weights.data(), (uint32_t)ptrs.size(), rate, &tuning, &felt, cache, err, sizeof(err))) == nullptr && !fQuit)
                     std::fprintf(stderr, PE_PLUGIN_NAME ": %s\n", err);
             }
             refineDue = engine != nullptr && pe_cache_provisional(cache);
@@ -910,7 +916,7 @@ private:
     std::thread fWorker;
     std::mutex fMutex;
     std::condition_variable fWake;
-    bool fQuit = false;
+    std::atomic<uint8_t> fQuit { 0 }; // a byte the engine reads, too: it ends a build (pe_cache_set_stop)
 };
 
 } // namespace

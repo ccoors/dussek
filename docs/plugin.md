@@ -193,7 +193,7 @@ Using the controls:
 - Drag a slider (Shift: finer); double-click it for the default; click the value to type it.
 - Right-click a control to tie it to a MIDI CC (MIDI learn, below).
 - Resting the pointer on a control shows what it does.
-- By keyboard: Tab goes through the controls, the arrow keys move a slider (Shift: finer; Page Up and Down: a tenth, Home and End: its ends) and choose in a closed menu (Up, Down), Enter opens or presses. On Windows a host whose Tab goes through its own controls (REAPER) leads into the window and out of it. After a click the keys are the host's again (its Space plays), also once a value is typed. A screen reader
+- By keyboard: Tab goes through the controls, the arrow keys move a slider (Shift: finer; Page Up and Down: a tenth, Home and End: its ends) and choose in a closed menu (Up, Down), Enter opens or presses, Tab closes an open list and goes on. On Windows a host whose Tab goes through its own controls (REAPER) leads into the window and out of it. After a click the keys are the host's again (its Space plays), also once a value is typed. A screen reader
   finds every control under its name with its value (tried with Linux' accessibility bus; the Windows and macOS sides are built, not tried).
 
 The header's buttons:

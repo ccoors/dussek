@@ -102,6 +102,26 @@ TEST(the_plugin_describes_what_the_lock_records)
         CHECK(p->param(i).hidden && p->param(i).group == -1);
 }
 
+TEST(the_plugin_goes_at_once_while_a_felt_is_measured)
+{
+    TestHost h;
+    Player p(h);
+    if (!p.load())
+        return; // no instruments
+    p.plugin->setParameter(toHost(PluginKind::Keys, kHammerHardness), 5.0f);
+    for (int i = 0; i < 30; ++i) { // the worker is at it
+        p.run();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    CHECK(p.plugin->getParameter(toHost(PluginKind::Keys, kDiagWorkingOut)) != 0.0f);
+    const auto t0 = std::chrono::steady_clock::now();
+    p.plugin.reset();
+    const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    if (s >= 0.5)
+        std::fprintf(stderr, "gone after %.2f s\n", s);
+    CHECK(s < 0.5);
+}
+
 TEST(a_state_set_is_the_state_given_back)
 {
     TestHost h;

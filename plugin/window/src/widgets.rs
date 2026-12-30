@@ -407,6 +407,9 @@ impl Page {
             ui.set_min_width(width.max(180.0));
             if nested { self.groups(ui, i, out) } else { self.list(ui, i, &i.choices, true, out) }
         });
+        if Popup::is_id_open(ui.ctx(), popup) {
+            self.opened = Some(b.id);
+        }
         if open && self.by_keys && ui.input(|n| n.key_pressed(Key::Escape)) {
             b.request_focus();
         }

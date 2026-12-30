@@ -1558,10 +1558,15 @@ impl Instrument {
         };
         let own: Vec<u8> = pairs.iter().filter(|(_, p)| p.iter().all(Option::is_none)).map(|(s, _)| *s).collect();
         // each side's per key (in parallel): stored with it, kept from an earlier build, else measured
+        let stop = crate::threads::stop_flag();
         let (levels, main_levels) = std::thread::scope(|scope| {
-            let runs: Vec<_> =
-                decoded.iter().zip(&dirs).enumerate().map(|(i, ((d, _), dir))| scope.spawn(move || side_levels(d, dir, &wanted(i)))).collect();
-            let main_run = (!own.is_empty()).then(|| scope.spawn(|| side_levels(&main, first, &own)));
+            let runs: Vec<_> = decoded
+                .iter()
+                .zip(&dirs)
+                .enumerate()
+                .map(|(i, ((d, _), dir))| scope.spawn(move || crate::threads::stoppable(stop, || side_levels(d, dir, &wanted(i)))))
+                .collect();
+            let main_run = (!own.is_empty()).then(|| scope.spawn(|| crate::threads::stoppable(stop, || side_levels(&main, first, &own))));
             let failed = || Err(err("morph: a side's build failed"));
             let levels: Vec<Result<Vec<(u8, Vec<f64>)>, Error>> = runs.into_iter().map(|h| h.join().unwrap_or_else(|_| failed())).collect();
             (levels, main_run.map(|h| h.join().unwrap_or_else(|_| failed())))
@@ -1737,11 +1742,12 @@ impl Instrument {
     /// The peak (dB) of each (key, speed) struck alone over `LEVEL_WINDOW_S`, without the action's
     /// knock (at soft strikes it sets the peak: Knight's C7 at −32 dB re ff, its string at −68 dB)
     /// and as fitted, without a strike's own variation; rendered over the build threads, each
-    /// through its own radiation cache.
+    /// through its own radiation cache. An error once the build is told to stop (`threads::stoppable`).
     fn strike_peaks(&self, jobs: &[(u8, f64)], stops: u32) -> Result<Vec<f64>, Error> {
         let (inst, sr) = (self, self.reference_sr);
         let next = std::sync::atomic::AtomicUsize::new(0);
         let threads = crate::threads::build_threads();
+        let stop = crate::threads::stop_flag();
         let found: Vec<Result<Vec<(usize, f64)>, Error>> = std::thread::scope(|scope| {
             let runs: Vec<_> = (0..threads)
                 .map(|_| {
@@ -1752,6 +1758,9 @@ impl Instrument {
                         loop {
                             let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                             let Some(&(key, speed)) = jobs.get(i) else { return Ok(out) };
+                            if stop.is_some_and(|s| s.load(std::sync::atomic::Ordering::Relaxed)) {
+                                return Err(err("stopped"));
+                            }
                             let mut e = crate::Engine::for_window(inst.clone(), sr, Tuning::default(), &mut cache, LEVEL_WINDOW_S)?;
                             e.set_params(crate::Params { knock: 0.0, variation: 0.0, stops, ..crate::Params::default() });
                             e.queue(0, crate::Event::NoteOn { key, speed });
