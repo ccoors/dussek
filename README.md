@@ -175,7 +175,7 @@ change goes in.
 | `proto/` | the offline model, its fits and the exports (Python) |
 | `instruments/` | the exported instruments |
 | `engine/` | the real-time engine (Rust) and its tools |
-| `plugin/` | the plugin (C++) and its UI; `plugin/window`: the window (Rust, egui); `plugin/third_party`: RtAudio and RtMidi, copied; baseview, the CLAP and LV2 headers, clap-wrapper and the SDKs of VST3 and AudioUnit, git submodules |
+| `plugin/` | the plugin (C++) and its UI; `plugin/window`: the window (Rust, egui); `plugin/third_party`: RtAudio, RtMidi and baseview, copied; the CLAP and LV2 headers, clap-wrapper and the SDKs of VST3 and AudioUnit, git submodules |
 | `editor/` | the instrument editor (Rust, egui) |
 | `albums/demos/` | original demo pieces (CC0) and the scripts that compose and mix them |
 | `data/` | the datasets (not in git; `data/SOURCES.md`) and test MIDI files |

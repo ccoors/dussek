@@ -61,9 +61,9 @@ def leading_comment(path: Path) -> str:
     return "\n".join(lines).strip("\n")
 
 
-def parts_of() -> list[tuple[str, str]]:
+def parts_of(platform: str) -> list[tuple[str, str]]:
     """(title, text) of what is no Rust crate."""
-    return [
+    parts = [
         ("Inter, the interface's font", (ROOT / "plugin/window/fonts/Inter-LICENSE.txt").read_text()),
         ("The standalones' way to the system's audio, begun as RtAudioBridge.hpp of DPF, the DISTRHO Plugin Framework",
          leading_comment(ROOT / "plugin/src/host/standalone/NativeDriver.cpp")),
@@ -78,6 +78,7 @@ def parts_of() -> list[tuple[str, str]]:
     ]
     if platform in ("macos", "all"):
         parts.append(("Apple's AudioUnitSDK (the AudioUnits)", (TP / "AudioUnitSDK/LICENSE.txt").read_text()))
+    return parts
 
 
 def cargo_metadata(target: str) -> dict:
@@ -152,7 +153,7 @@ def notices(platform: str) -> str:
         "standalones include the following software, under the licenses below.",
         "",
     ]
-    parts = parts_of()
+    parts = parts_of(platform)
     if platform == "windows":
         parts.append(winpthreads())
     elif platform == "all":  # the site's copy, made on Linux: MSYS2's file is on Windows only

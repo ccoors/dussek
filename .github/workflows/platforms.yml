@@ -58,6 +58,20 @@ jobs:
           done
       - name: A released version's sessions (the AudioUnits the ones just installed)
         run: python3 plugin/tests/sessions/check.py --formats clap,vst3,au
+      - name: The standalone's window stays open until it is told to go
+        run: |
+          for p in dussek weidinger; do
+            plugin/build/bin/$p > window.txt 2>&1 & pid=$!
+            sleep 8
+            cat window.txt
+            if grep -q "cannot start" window.txt; then   # no audio device on this runner
+              echo "::warning::$p: $(grep "cannot start" window.txt)"
+              kill -9 $pid; continue
+            fi
+            kill -TERM $pid   # fails if it ended by itself
+            for i in $(seq 20); do kill -0 $pid 2>/dev/null || break; sleep 0.5; done
+            wait $pid
+          done
       - name: The standalone renders (Intel too)
         run: |
           bin=plugin/build/bin/dussek

@@ -147,6 +147,20 @@ impl Page {
         }
     }
 
+    /// the window goes: what the hand holds and a wait for MIDI end with it
+    pub fn end(&mut self, out: &Shared) {
+        if let Some(h) = self.hold.take() {
+            out.edit(Edit::End(h.id));
+        }
+        self.mics.end(out);
+        self.pad.end(&self.ids, out);
+        self.foot.hand.end(&self.ids, out); // no note stays on
+        let waiting = crate::lock(&out.items).iter().find(|i| i.waiting).map(|i| i.id);
+        if let Some(id) = waiting {
+            out.edit(Edit::Learn(id, -1));
+        }
+    }
+
     /// notes the engine heard, each with the time since
     pub fn played(&mut self, now: f64, notes: impl Iterator<Item = (u8, f64)>) {
         notes.for_each(|(v, ago)| self.touch.notes.add(v, now - ago));

@@ -150,6 +150,30 @@ def window(b, plugin: str, fmt: str) -> list[str]:
     return wrong
 
 
+def mac_window(b, plugin: str) -> list[str]:
+    """macOS: the CLAP's window in a host's and on its own; its edits reach the host, closed and opened again too"""
+    at, slider, _ = SLIDER[plugin]
+    said = subprocess.run([b.host("clap"), b.folder / f"{plugin}.clap", s.PLUGINS[plugin]["clap"], "--window", b.work / "w", "--click", at],
+                          env={**os.environ, **b.env}, capture_output=True, text=True, timeout=120)
+    got = dict(l.split(": ", 1) for l in said.stdout.splitlines() if ": " in l)
+    edit = rf" begin {slider} set {slider}=\S+ end {slider}"
+    want = {"opened": f"{SIZE}, inside {SIZE}", "a click, not active": edit, "a click, playing": edit, "resized": "1100x800", "again": SIZE, "a click there": edit,
+            "on its own": "1, closed 0", "closed by the player": "0, closed 1", "shown again": "1", "destroyed": "0"}
+    wrong = [f"{k}: {got.get(k)!r}" for k, v in want.items() if not re.fullmatch(v, got.get(k, ""))]
+    return wrong + ([f"exit {said.returncode}: {said.stderr[-600:]}"] if said.returncode != 0 or wrong else [])
+
+
+def au_window(b, plugin: str) -> list[str]:
+    """the installed AudioUnit's view: a click moves its parameter, in the view opened again too"""
+    at, slider, _ = SLIDER[plugin]
+    said = subprocess.run([b.host("au"), "aumu", s.PLUGINS[plugin]["au"], "Ccrs", "--window", at, "--moves", str(slider)],
+                          env={**os.environ, **b.env}, capture_output=True, text=True, timeout=120)
+    got = re.findall(r"^(opened|again): (\S+), (\S+) to (\S+)$", said.stdout, re.M)
+    if said.returncode != 0 or [g[0] for g in got] != ["opened", "again"]:
+        return [f"exit {said.returncode}: {said.stdout[-300:]} {said.stderr[-600:]}"]
+    return [f"{what}: the view is {size}, the parameter went from {a} to {z}" for what, size, a, z in got if size != SIZE or a == z]
+
+
 def zoomed(b, plugin: str) -> list[str]:
     """opened at a saved zoom the window fills the host's, and no more"""
     (b.work / "config" / "dussek").mkdir(parents=True)  # both plugins'
@@ -307,6 +331,10 @@ def jobs(folder: Path, formats: list[str], work: Path, locales: list[str]):
         if (s.BUILD / "fakejack" / "libjack.so.0").exists() and shutil.which("Xvfb"):
             for case, says in (("plays", "plays, linked to the speakers"), ("shutdown", "ends with its server"), ("resize", "another block size while it plays")):
                 yield f"{plugin} standalone {says}", lambda b=bundle(), plugin=plugin, case=case: standalone(b, plugin, case)
+        if sys.platform == "darwin" and "clap" in formats:
+            yield f"{plugin} clap its window", lambda b=bundle(), plugin=plugin: mac_window(b, plugin)
+        if "au" in formats:
+            yield f"{plugin} au its window", lambda b=bundle(), plugin=plugin: au_window(b, plugin)
         for fmt in (f for f in ("clap", "lv2", "vst3") if f in formats and windowed(f)):
             yield f"{plugin} {fmt} its window", lambda b=bundle(), plugin=plugin, fmt=fmt: window(b, plugin, fmt)
         if "clap" in formats and windowed("clap"):
@@ -372,8 +400,11 @@ def main() -> int:
     locales = [COMMA] if COMMA.lower().replace("-", "") in known else []
     if not locales:
         print(f"skip the comma locale: {COMMA} is not installed")
-    if "clap" in formats and not shutil.which("Xvfb"):
-        print("skip the CLAP's window: Xvfb is not installed")
+    if "clap" in formats and sys.platform.startswith("linux") and not windowed("clap"):
+        why = "the test hosts were built without X11 (libx11-dev)" if shutil.which("Xvfb") else "Xvfb is not installed"
+        print(f"skip the plugins' windows: {why}")
+        if os.environ.get("CI"):
+            return 1  # there nobody reads a skip
     failed = total = 0
     with tempfile.TemporaryDirectory() as w, ThreadPoolExecutor() as pool, ThreadPoolExecutor(2) as few:
         todo = list(jobs(o.folder, formats, Path(w), locales))

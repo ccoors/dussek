@@ -24,6 +24,12 @@
 #else
 #include <dlfcn.h>
 #endif
+#ifdef __APPLE__
+#include <CoreFoundation/CoreFoundation.h>
+#ifdef PE_STANDALONE_UI
+#include "host/standalone/MacLoop.hpp"
+#endif
+#endif
 
 namespace pe::host {
 
@@ -137,8 +143,25 @@ public:
         SetTimer((HWND)handle(), (UINT_PTR)this, ms, [](HWND, UINT, UINT_PTR self, DWORD) { ((EguiWindow*)self)->fOwner.idle(); });
     }
     void stopTimer() override { KillTimer((HWND)handle(), (UINT_PTR)this); }
+#elif defined(__APPLE__)
+    void startTimer(uint32_t ms) override
+    {
+        stopTimer();
+        CFRunLoopTimerContext context = { 0, this, nullptr, nullptr, nullptr };
+        fTimer = CFRunLoopTimerCreate(nullptr, CFAbsoluteTimeGetCurrent() + ms / 1000.0, ms / 1000.0, 0, 0,
+            [](CFRunLoopTimerRef, void* self) { ((EguiWindow*)self)->fOwner.idle(); }, &context);
+        CFRunLoopAddTimer(CFRunLoopGetMain(), fTimer, kCFRunLoopCommonModes); // also while a menu or a drag has the loop
+    }
+    void stopTimer() override
+    {
+        if (fTimer == nullptr)
+            return;
+        CFRunLoopTimerInvalidate(fTimer);
+        CFRelease(fTimer);
+        fTimer = nullptr;
+    }
 #else
-    void startTimer(uint32_t) override { } // X11: the host's; macOS: not yet
+    void startTimer(uint32_t) override { } // X11: the host's
     void stopTimer() override { }
 #endif
 
@@ -148,6 +171,8 @@ public:
             take(); // its last ones: a key it was closed on
             pe_window_close(fWindow);
             make();
+        } else if (!visible) {
+            take(); // what it held when the player closed it
         }
         pe_window_show(fWindow, visible);
         fVisible = visible;
@@ -176,7 +201,12 @@ public:
 #endif
             fOwner.idle();
             idle();
+#if defined(__APPLE__) && defined(PE_STANDALONE_UI)
+            if (!macEvents(0.016))
+                break; // Quit
+#else
             std::this_thread::sleep_for(std::chrono::milliseconds(16));
+#endif
         }
     }
     void quit() override { fQuit = true; }
@@ -225,7 +255,7 @@ private:
     };
     Measured measured() const
     {
-        Measured m {};
+        Measured m { {}, 1.0 };
         pe_window_size(fWindow, &m.size.width, &m.size.height, &m.scale);
         return m;
     }
@@ -290,6 +320,9 @@ private:
     WindowResizeTracker fResize;
     uint32_t fAsked = 0, fSeen = 0; // the width asked for last; the height the window had last
     PeWindow* fWindow = nullptr;
+#ifdef __APPLE__
+    CFRunLoopTimerRef fTimer = nullptr;
+#endif
     TelemetryClient fNotes, fPanel;
     bool fFresh = true, fVisible = false, fQuit = false;
 };

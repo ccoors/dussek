@@ -51,7 +51,8 @@ def test_the_libraries_that_are_no_crates_are_named():
     for title in ("Inter, the interface's font", "The standalones' way to the system's audio", "RtAudio", "RtMidi",
                   "The LV2 headers", "The CLAP headers", "The Rust standard library"):
         assert f"\n{title}" in text, title
-    assert "Filipe Coelho" in text and "Gary P. Scavone" in text
+    assert "Filipe Coelho" in text and "Gary P. Scavone" in text and "AudioUnitSDK" not in text
+    assert all("\nApple's AudioUnitSDK" in load().notices(p) for p in ("macos", "all"))
 
 
 @needs_cargo

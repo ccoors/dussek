@@ -393,9 +393,13 @@ fn end(d: Drag, out: &Shared) {
 impl Mics {
     /// after the page: a drag whose drawing is gone ends
     pub fn done(&mut self, out: &Shared) {
-        if !std::mem::take(&mut self.shown)
-            && let Some(d) = self.drag.take()
-        {
+        if !std::mem::take(&mut self.shown) {
+            self.end(out);
+        }
+    }
+
+    pub fn end(&mut self, out: &Shared) {
+        if let Some(d) = self.drag.take() {
             end(d, out);
         }
     }

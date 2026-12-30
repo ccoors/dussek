@@ -1362,3 +1362,99 @@ fn a_row_s_name_slider_and_value_are_level() {
     let track = b.at("Bass level").center().y;
     assert!((name - track).abs() <= 0.6 && (value - track).abs() <= 0.6, "name {name}, slider {track}, value {value}");
 }
+
+#[test]
+fn a_value_outside_the_range_is_left_alone() {
+    let mut b = Bench::new(vec![Item { value: 14.0, ..slider(7, "Bass") }]); // a host's or an older session's
+    b.h.run_steps(3);
+    assert!(b.edits().is_empty());
+}
+
+#[test]
+fn a_closed_window_ends_every_gesture_once() {
+    let mut b = Bench::new(vec![slider(7, "Bass"), Item { waiting: true, ..slider(8, "Room") }]);
+    b.edits();
+    b.h.state_mut().hold = Some(crate::widgets::Hold::on(7));
+    let out = b.out.clone();
+    b.h.state_mut().end(&out);
+    assert_eq!(b.edits(), [Edit::End(7), Edit::Learn(8, -1)]);
+    b.h.state_mut().end(&out);
+    assert!(!b.edits().contains(&Edit::End(7)));
+}
+
+#[test]
+fn chips_changed_under_the_press_pick_no_neighbor() {
+    let chip = |t: &str, code| Choice { text: t.into(), code, ..Default::default() };
+    let row = |choices| vec![Item { id: 9, kind: Kind::Chips, name: "Mute".into(), choices, ..Default::default() }];
+    let mut b = Bench::new(row(vec![chip("Open", 1), chip("Cup", 2)]));
+    let p = b.h.get_by_label("Mute: Open").rect().center();
+    b.button(p, true, Modifiers::NONE);
+    b.out.show(row(vec![chip("Wah!", 3), chip("Open", 1), chip("Cup", 2)])); // another stands there now
+    b.h.step();
+    b.button(p, false, Modifiers::NONE);
+    assert!(b.edits().is_empty());
+}
+
+#[test]
+fn a_window_that_never_opened_takes_every_call() {
+    use crate::*;
+    let none = std::ptr::null_mut();
+    unsafe {
+        pe_window_show(none, true);
+        pe_window_note(none, c"".as_ptr(), c"".as_ptr(), 0, 0);
+        pe_window_title(none, c"".as_ptr());
+        pe_window_resize(none, 10, 10);
+        let (mut w, mut h, mut scale) = (0, 0, 1.0);
+        pe_window_size(none, &mut w, &mut h, &mut scale);
+        assert!(!pe_window_is_open(none) && pe_window_handle(none) == 0 && (w, h, scale) == (0, 0, 1.0));
+        let mut e = std::mem::zeroed();
+        assert!(!pe_window_next(none, &mut e) && !pe_window_asks_size(none, &mut w, &mut h));
+        pe_window_close(none);
+    }
+}
+
+/// panics in every call and when dropped
+struct Falls(std::rc::Rc<std::cell::Cell<u32>>);
+
+impl Falls {
+    fn fall<T>(&self) -> T {
+        self.0.set(self.0.get() + 1);
+        panic!("on purpose")
+    }
+}
+
+impl baseview::WindowHandler for Falls {
+    fn draw(&self) -> Result<(), baseview::HandlerError> {
+        self.fall()
+    }
+    fn poll(&self) {
+        self.fall()
+    }
+    fn resized(&self, _: baseview::WindowSize) -> Result<(), baseview::HandlerError> {
+        self.fall()
+    }
+    fn on_event(&self, _: baseview::Event) -> baseview::EventStatus {
+        self.fall()
+    }
+}
+
+impl Drop for Falls {
+    fn drop(&mut self) {
+        self.fall()
+    }
+}
+
+#[test]
+fn a_panic_ends_the_window_and_not_the_host() {
+    use baseview::{Event, EventStatus, Guarded, WindowEvent, WindowHandler};
+    let (falls, frames) = (std::rc::Rc::<std::cell::Cell<u32>>::default(), std::rc::Rc::<std::cell::Cell<u32>>::default());
+    let asked = frames.clone();
+    let g = Guarded::new(Falls(falls.clone()), move || asked.set(asked.get() + 1));
+    assert!(matches!(g.on_event(Event::Window(WindowEvent::Focused)), EventStatus::Ignored));
+    assert_eq!((falls.get(), frames.get()), (1, 1), "a frame is asked for: it closes the window");
+    g.poll();
+    assert!(g.draw().is_err());
+    assert_eq!(falls.get(), 1, "called no more");
+    drop(g);
+    assert_eq!(falls.get(), 2);
+}

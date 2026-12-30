@@ -1,0 +1,37 @@
+#pragma once
+// A host's window on macOS, for the test hosts with a plugin's window in it (claphost, austate): made, clicked in, its
+// events handed on. The counterpart of x11window.hpp, without pictures.
+#include <string>
+
+struct AudioUnitCocoaViewInfo;
+
+namespace pe::tool {
+
+struct MacWindow {
+    void* w = nullptr; // NSWindow
+
+    MacWindow();
+    MacWindow(const MacWindow&) = delete;
+    virtual ~MacWindow() = default;
+    void make(unsigned width, unsigned height);
+    void unmake();
+    void size(unsigned width, unsigned height);
+    /// what a plugin's view goes into (NSView)
+    void* handle() const;
+    void put(void* view);
+    /// the plugin's view, "none" without one
+    std::string place() const;
+    /// the program's events, the timers and the drawing, for a while
+    void step(double seconds = 0.01);
+    /// in the plugin's view, from its upper left
+    void click(int x, int y);
+    /// the shown windows that are not this one: a plugin's own
+    int others() const;
+    /// the close button of these
+    void closeOthers();
+};
+
+/// the view an AudioUnit's Cocoa factory makes (NSView), nullptr: none. `unit`: the AudioUnit
+void* audioUnitView(const AudioUnitCocoaViewInfo& info, void* unit, unsigned width, unsigned height);
+
+} // namespace pe::tool

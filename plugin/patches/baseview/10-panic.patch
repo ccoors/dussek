@@ -1,0 +1,113 @@
+A panic in the handler closes the window. On Windows and macOS the system calls it, through functions no panic may leave:
+it ended the host with all that was open in it. The handler is wrapped: what panicked once is called no more, and the next
+frame's drawing is an error, which closes the window on every system.
+
+diff -ru a/src/handler.rs b/src/handler.rs
+--- a/src/handler.rs	2026-12-30 14:09:31.542314606 +0100
++++ b/src/handler.rs	2026-12-30 14:09:31.546155906 +0100
+@@ -1,6 +1,8 @@
+ use super::*;
+ use crate::platform::PlatformError;
+ use crate::timer::TimerHandle;
++use std::cell::Cell;
++use std::panic::{catch_unwind, AssertUnwindSafe};
+ 
+ pub trait WindowHandler: 'static {
+     /// Requests the handler to draw a new frame immediately.
+@@ -131,7 +133,13 @@
+     pub fn new<H: WindowHandler>(
+         f: impl FnOnce(WindowContext) -> Result<H, HandlerError> + Send + 'static,
+     ) -> WindowHandlerBuilder {
+-        Self { inner: Box::new(|c| Ok(Box::new(f(c)?))) }
++        Self {
++            inner: Box::new(|c| {
++                let ctx = c.clone();
++                let made = catch_unwind(AssertUnwindSafe(|| f(c))).map_err(|_| panicked())?;
++                Ok(Box::new(Guarded::new(made?, move || ctx.request_redraw())))
++            }),
++        }
+     }
+ 
+     pub fn build(self, ctx: WindowContext) -> Result<Box<dyn WindowHandler>, PlatformError> {
+@@ -141,3 +149,69 @@
+         }
+     }
+ }
++
++fn panicked() -> HandlerError {
++    std::io::Error::other("the window's handler panicked").into()
++}
++
++/// A handler whose panics stay in it: the system's own callbacks lead here, and none may unwind.
++/// After one, the handler is called no more, and `draw` fails, which closes the window.
++#[doc(hidden)]
++pub struct Guarded<H: WindowHandler> {
++    inner: Option<H>,
++    broken: Cell<bool>,
++    redraw: Box<dyn Fn()>,
++}
++
++impl<H: WindowHandler> Guarded<H> {
++    /// `redraw` asks for a frame: the one that fails
++    pub fn new(inner: H, redraw: impl Fn() + 'static) -> Self {
++        Self { inner: Some(inner), broken: false.into(), redraw: Box::new(redraw) }
++    }
++
++    fn call<T>(&self, f: impl FnOnce(&H) -> T) -> Option<T> {
++        if self.broken.get() {
++            return None;
++        }
++        let inner = self.inner.as_ref()?;
++        let result = catch_unwind(AssertUnwindSafe(|| Some(f(inner))));
++        result.unwrap_or_else(|_| {
++            self.broken.set(true);
++            (self.redraw)();
++            None
++        })
++    }
++}
++
++impl<H: WindowHandler> WindowHandler for Guarded<H> {
++    fn draw(&self) -> Result<(), HandlerError> {
++        self.call(|h| h.draw()).unwrap_or_else(|| Err(panicked()))
++    }
++
++    fn damage(&self, area: DamageArea) {
++        self.call(|h| h.damage(area));
++    }
++
++    fn poll(&self) {
++        self.call(|h| h.poll());
++    }
++
++    fn resized(&self, new_size: WindowSize) -> Result<(), HandlerError> {
++        self.call(|h| h.resized(new_size)).unwrap_or(Ok(())) // the frame to come tells
++    }
++
++    fn on_event(&self, event: Event) -> EventStatus {
++        self.call(|h| h.on_event(event)).unwrap_or(EventStatus::Ignored)
++    }
++
++    fn on_timer(&self, timer: &TimerHandle) {
++        self.call(|h| h.on_timer(timer));
++    }
++}
++
++impl<H: WindowHandler> Drop for Guarded<H> {
++    fn drop(&mut self) {
++        let inner = self.inner.take();
++        let _ = catch_unwind(AssertUnwindSafe(|| drop(inner)));
++    }
++}
+diff -ru a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs	2026-12-30 14:09:31.542346827 +0100
++++ b/src/lib.rs	2026-12-30 14:09:31.546109447 +0100
+@@ -24,6 +24,8 @@
+ pub use damage::{DamageArea, DamageRect};
+ pub use error::*;
+ pub use event::*;
++#[doc(hidden)]
++pub use handler::Guarded;
+ pub use handler::WindowHandler;
+ pub use mouse_cursor::MouseCursor;
+ pub use settings::*;

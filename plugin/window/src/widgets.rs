@@ -21,6 +21,11 @@ pub struct Hold {
 }
 
 impl Hold {
+    #[cfg(test)]
+    pub fn on(id: u32) -> Self {
+        let track = Rect::from_min_size(Pos2::ZERO, vec2(100.0, 20.0));
+        Self { id, value: 0.0, range: (0.0, 1.0), integer: false, track, fine: false, relative: false, from: (0.0, 0.0) }
+    }
     fn norm(&self) -> f32 {
         (self.value - self.range.0) / (self.range.1 - self.range.0).max(f32::MIN_POSITIVE)
     }
@@ -219,7 +224,7 @@ impl Page {
         });
         let step = if i.integer { 1.0 } else { range / if shift { 1000.0 } else { 100.0 } };
         let v = asked.unwrap_or(shown + steps * step).clamp(i.min, i.max);
-        if v != shown && self.hold.is_none() {
+        if (steps != 0.0 || asked.is_some()) && v != shown && self.hold.is_none() {
             self.set(i.id, if i.integer { v.round() } else { v }, out);
         }
 
@@ -414,7 +419,7 @@ impl Page {
         ui.spacing_mut().item_spacing.x = 4.0;
         ui.horizontal_wrapped(|ui| {
             for c in &i.choices {
-                let s = ui.add(Button::new(&c.text).selected(c.chosen));
+                let s = ui.push_id((i.id, c.code), |ui| ui.add(Button::new(&c.text).selected(c.chosen))).inner; // by what it means, not its place
                 ui.ctx().accesskit_node_builder(s.id, |n| n.set_label(format!("{}: {}", i.name, c.text)));
                 if s.clicked() {
                     self.pick(i, c, out);

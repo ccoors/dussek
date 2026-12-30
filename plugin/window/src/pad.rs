@@ -56,7 +56,13 @@ fn each(ids: &PeIds, out: &Shared, e: fn(u32) -> Edit) {
 impl Pad {
     /// after the page: a drag whose pad is gone ends
     pub fn done(&mut self, ids: &PeIds, out: &Shared) {
-        if !std::mem::take(&mut self.shown) && std::mem::take(&mut self.drag) {
+        if !std::mem::take(&mut self.shown) {
+            self.end(ids, out);
+        }
+    }
+
+    pub fn end(&mut self, ids: &PeIds, out: &Shared) {
+        if std::mem::take(&mut self.drag) {
             each(ids, out, Edit::End);
         }
     }

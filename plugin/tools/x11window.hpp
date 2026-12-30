@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <thread>
 
 namespace pe::tool {
 
@@ -49,6 +50,12 @@ struct X11Window {
         w = XCreateSimpleWindow(d, DefaultRootWindow(d), 0, 0, width, height, 0, 0, 0);
         XMapWindow(d, w);
         XSync(d, False);
+    }
+    void size(unsigned width, unsigned height) { XResizeWindow(d, w, width, height); }
+    void step()
+    {
+        XSync(d, False);
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     void unmake()
     {

@@ -137,7 +137,7 @@ struct App {
 
 impl Drop for App {
     fn drop(&mut self) {
-        self.page.foot.hand.end(&self.page.ids, &self.shared); // no note stays on
+        self.page.end(&self.shared);
         self.page.panels.close(); // and the engine writes no more
         if let Some(ctx) = self.ctx.take() {
             access::detach(&ctx);
@@ -296,20 +296,24 @@ pub unsafe extern "C" fn pe_window_close(w: *mut PeWindow) {
     if !w.is_null() {
         safely((), || {
             let w = unsafe { Box::from_raw(w) };
+            // X11: why its thread ended, which nobody else tells
+            #[cfg(target_os = "linux")]
             if !w.window.is_open()
                 && let Err(e) = w.window.run_until_closed()
             {
-                eprintln!("the window ended: {e}"); // else nobody tells
+                eprintln!("the window ended: {e}");
             }
+            #[cfg(not(target_os = "linux"))]
+            drop(w);
         });
     }
 }
 
 /// # Safety
-/// `w` is an open window's, here and below.
+/// `w` is a window from `pe_window_open`, or null where that failed (nothing is done), here and below.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pe_window_show(w: *mut PeWindow, shown: bool) {
-    let w = unsafe { &*w };
+    let Some(w) = (unsafe { w.as_ref() }) else { return };
     safely((), || {
         let _ = if shown { w.window.show() } else { w.window.hide() };
     });
@@ -319,14 +323,14 @@ pub unsafe extern "C" fn pe_window_show(w: *mut PeWindow, shown: bool) {
 /// as `pe_window_show`
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pe_window_is_open(w: *const PeWindow) -> bool {
-    unsafe { &*w }.window.is_open()
+    unsafe { w.as_ref() }.is_some_and(|w| w.window.is_open())
 }
 
 /// # Safety
 /// as `pe_window_show`; `items` holds `count` of them, with their texts and choices
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pe_window_items(w: *mut PeWindow, items: *const PeItem, count: usize) {
-    let w = unsafe { &*w };
+    let Some(w) = (unsafe { w.as_ref() }) else { return };
     safely((), || {
         if w.shared.show(unsafe { data::items(items, count) }) {
             w.repaint.request_repaint();
@@ -338,7 +342,7 @@ pub unsafe extern "C" fn pe_window_items(w: *mut PeWindow, items: *const PeItem,
 /// as `pe_window_show`; `scene` with all it points to
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pe_window_scene(w: *mut PeWindow, scene: *const PeScene) {
-    let w = unsafe { &*w };
+    let Some(w) = (unsafe { w.as_ref() }) else { return };
     safely((), || {
         if w.shared.set(unsafe { data::scene(&*scene) }) {
             w.repaint.request_repaint();
@@ -350,7 +354,7 @@ pub unsafe extern "C" fn pe_window_scene(w: *mut PeWindow, scene: *const PeScene
 /// as `pe_window_show`; the edit's text lives until the next call
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pe_window_next(w: *mut PeWindow, out: *mut PeEdit) -> bool {
-    let w = unsafe { &*w };
+    let Some(w) = (unsafe { w.as_ref() }) else { return false };
     safely(false, || {
         let Some(e) = w.shared.next() else { return false };
         let (mut e, text) = e.parts();
@@ -366,7 +370,7 @@ pub unsafe extern "C" fn pe_window_next(w: *mut PeWindow, out: *mut PeEdit) -> b
 /// as `pe_window_show`
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pe_window_note(w: *mut PeWindow, title: *const c_char, body: *const c_char, item: u32, ms: u32) {
-    let w = unsafe { &*w };
+    let Some(w) = (unsafe { w.as_ref() }) else { return };
     safely((), || {
         lock(&w.shared.notes).push(Note { title: text(title), body: text(body), item, seconds: ms as f64 / 1000.0 });
         w.repaint.request_repaint();
@@ -377,7 +381,7 @@ pub unsafe extern "C" fn pe_window_note(w: *mut PeWindow, title: *const c_char, 
 /// as `pe_window_show`; `velocities` holds `n`
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pe_window_played(w: *mut PeWindow, velocities: *const u8, n: usize) {
-    let w = unsafe { &*w };
+    let Some(w) = (unsafe { w.as_ref() }) else { return };
     safely((), || {
         let now = Instant::now();
         let mut p = lock(&w.shared.played);
@@ -394,7 +398,7 @@ pub unsafe extern "C" fn pe_window_played(w: *mut PeWindow, velocities: *const u
 /// as `pe_window_show`
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pe_window_copy(w: *mut PeWindow, what: *const c_char) {
-    let w = unsafe { &*w };
+    let Some(w) = (unsafe { w.as_ref() }) else { return };
     safely((), || {
         *lock(&w.shared.copied) = Some(text(what));
         w.repaint.request_repaint();
@@ -405,7 +409,7 @@ pub unsafe extern "C" fn pe_window_copy(w: *mut PeWindow, what: *const c_char) {
 /// as `pe_window_show`
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pe_window_browse(w: *mut PeWindow, id: u32, title: *const c_char, folder: *const c_char) {
-    let w = unsafe { &*w };
+    let Some(w) = (unsafe { w.as_ref() }) else { return };
     safely((), || {
         let owner = Parent(w.shared.handle.load(Ordering::Acquire));
         w.files.ask(id, text(title), text(folder), &owner, w.shared.clone(), w.repaint.clone());
@@ -416,7 +420,7 @@ pub unsafe extern "C" fn pe_window_browse(w: *mut PeWindow, id: u32, title: *con
 /// as `pe_window_show`
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pe_window_title(w: *mut PeWindow, title: *const c_char) {
-    let w = unsafe { &*w };
+    let Some(w) = (unsafe { w.as_ref() }) else { return };
     safely((), || desk::title(w.shared.handle.load(Ordering::Acquire), &text(title)));
 }
 
@@ -424,7 +428,7 @@ pub unsafe extern "C" fn pe_window_title(w: *mut PeWindow, title: *const c_char)
 /// as `pe_window_show`
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pe_window_owner(w: *mut PeWindow, owner: usize) {
-    let w = unsafe { &*w };
+    let Some(w) = (unsafe { w.as_ref() }) else { return };
     safely((), || desk::owner(w.shared.handle.load(Ordering::Acquire), owner));
 }
 
@@ -442,7 +446,8 @@ pub unsafe extern "C" fn pe_window_struct_sizes(out: *mut usize, n: usize) -> us
 /// as `pe_window_show`
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pe_window_size(w: *const PeWindow, width: *mut u32, height: *mut u32, scale: *mut f64) {
-    let s = unsafe { &*w }.window.size();
+    let Some(w) = (unsafe { w.as_ref() }) else { return };
+    let s = w.window.size();
     unsafe { (*width, *height, *scale) = (s.physical.width, s.physical.height, s.scale_factor) };
 }
 
@@ -450,7 +455,7 @@ pub unsafe extern "C" fn pe_window_size(w: *const PeWindow, width: *mut u32, hei
 /// as `pe_window_show`
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pe_window_resize(w: *mut PeWindow, width: u32, height: u32) {
-    let w = unsafe { &*w };
+    let Some(w) = (unsafe { w.as_ref() }) else { return };
     safely((), || {
         let _ = w.window.resize(PhysicalSize::new(width, height));
     });
@@ -460,7 +465,7 @@ pub unsafe extern "C" fn pe_window_resize(w: *mut PeWindow, width: u32, height: 
 /// as `pe_window_show`
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pe_window_scale(w: *mut PeWindow, scale: f64) {
-    let w = unsafe { &*w };
+    let Some(w) = (unsafe { w.as_ref() }) else { return };
     safely((), || {
         let _ = w.window.suggest_fallback_scale_factor(scale);
     });
@@ -470,14 +475,14 @@ pub unsafe extern "C" fn pe_window_scale(w: *mut PeWindow, scale: f64) {
 /// as `pe_window_show`
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pe_window_handle(w: *const PeWindow) -> usize {
-    unsafe { &*w }.shared.handle.load(Ordering::Acquire)
+    unsafe { w.as_ref() }.map_or(0, |w| w.shared.handle.load(Ordering::Acquire))
 }
 
 /// # Safety
 /// as `pe_window_show`
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pe_window_asks_size(w: *mut PeWindow, width: *mut u32, height: *mut u32) -> bool {
-    let w = unsafe { &*w };
+    let Some(w) = (unsafe { w.as_ref() }) else { return false };
     safely((), || w.window.host_main_thread_callback());
     let Some((x, y)) = w.asked.take() else { return false };
     unsafe { (*width, *height) = (x, y) };

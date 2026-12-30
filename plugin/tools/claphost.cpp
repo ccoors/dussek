@@ -5,7 +5,7 @@
 // An event's target is a parameter's ID. The instrument loads in a worker of the plugin's: four single
 // blocks over --settle seconds (4) let it build and arrive in one of the four (the engine's noises count
 // from there: another --settle, or a much slower machine, can give another file), then 0.5 s of silence; the events' times count from its end.
-// --window <prefix>: opens the plugin's window (X11), clicks, resizes, hides, closes and opens it again; what it
+// --window <prefix>: opens the plugin's window (X11; macOS: less of it, no pictures), clicks, resizes, hides, closes and opens it again; what it
 //   saw goes to stdout, pictures to <prefix>-*.ppm. --click x,y: where (a control's place in the window).
 // --describe f: all a host can ask without playing. --hostile session: what a careless host may do.
 // --twice: a second instance with that session plays the same events beside the first, unheard.
@@ -25,6 +25,9 @@
 #endif
 #ifdef PE_HOST_X11
 #include "x11window.hpp"
+#include <map>
+#elif defined(PE_HOST_COCOA)
+#include "macwindow.hpp"
 #include <map>
 #endif
 
@@ -374,15 +377,22 @@ void hostile(const clap_plugin_factory_t* factory, const char* id, const std::st
     std::printf("hostile host: %zu odd events, survived\n", odd);
 }
 
+#if defined(PE_HOST_X11) || defined(PE_HOST_COCOA)
 #ifdef PE_HOST_X11
+using HostWindow = X11Window;
+constexpr const char* kWindowApi = CLAP_WINDOW_API_X11;
+#else
+using HostWindow = MacWindow;
+constexpr const char* kWindowApi = CLAP_WINDOW_API_COCOA;
+#endif
 /// a host with a window: one thread, its timers run by hand
-struct WindowHost : X11Window {
+struct WindowHost : HostWindow {
     clap_host_t host {};
     const clap_plugin_t* p = nullptr;
     const clap_plugin_gui_t* gui = nullptr;
     std::map<clap_id, uint32_t> timers;
     clap_id nextTimer = 1;
-    int flushes = 0;
+    int flushes = 0, closed = 0;
     bool playing = false, deaf = false, full = false; // deaf: comes for no flush; full: no room for a larger window
     int knob = -1; // a MIDI knob's next position (CC 21, the brass's growl)
     struct Out { uint16_t type; clap_id id; double value; };
@@ -397,11 +407,11 @@ struct WindowHost : X11Window {
                 WindowHost& s = self(h);
                 if (s.full)
                     return false;
-                XResizeWindow(s.d, s.w, x, y);
+                s.size(x, y);
                 s.gui->set_size(s.p, x, y);
                 return true;
             },
-            [](const clap_host_t*) { return true; }, [](const clap_host_t*) { return true; }, [](const clap_host_t*, bool) {} };
+            [](const clap_host_t*) { return true; }, [](const clap_host_t*) { return true; }, [](const clap_host_t* h, bool) { ++self(h).closed; } };
         static const clap_host_timer_support_t hostTimer = {
             [](const clap_host_t* h, uint32_t ms, clap_id* id) { *id = self(h).nextTimer++; self(h).timers[*id] = ms; return true; },
             [](const clap_host_t* h, clap_id id) { return self(h).timers.erase(id) == 1; } };
@@ -433,12 +443,12 @@ struct WindowHost : X11Window {
             return true; } };
     }
     /// the host's loop for a while: timers, a flush where one was asked for and nothing plays, else blocks
-    void run(double seconds) override
+    void run(double seconds)
     {
         const auto* const timer = (const clap_plugin_timer_support_t*)p->get_extension(p, CLAP_EXT_TIMER_SUPPORT);
         const auto* const params = (const clap_plugin_params_t*)p->get_extension(p, CLAP_EXT_PARAMS);
         const clap_output_events_t o = sink();
-        for (int n = (int)(seconds / 0.01); n-- > 0; std::this_thread::sleep_for(std::chrono::milliseconds(10))) {
+        for (int n = (int)(seconds / 0.01); n-- > 0; step()) {
             for (const auto& [id, ms] : std::map<clap_id, uint32_t>(timers))
                 timer->on_timer(p, id);
             if (playing) {
@@ -464,17 +474,20 @@ struct WindowHost : X11Window {
                 flushes = 0;
                 params->flush(p, nullptr, &o);
             }
-            XSync(d, False);
         }
     }
     void open(uint32_t& x, uint32_t& y, double scale = 0)
     {
-        if (!gui->create(p, CLAP_WINDOW_API_X11, false) || (scale > 0 && !gui->set_scale(p, scale)) || !gui->get_size(p, &x, &y))
+        if (!gui->create(p, kWindowApi, false) || (scale > 0 && !gui->set_scale(p, scale)) || !gui->get_size(p, &x, &y))
             fail("the window was not created");
         make(x, y);
         clap_window_t cw {};
-        cw.api = CLAP_WINDOW_API_X11;
+        cw.api = kWindowApi;
+#ifdef PE_HOST_X11
         cw.x11 = w;
+#else
+        cw.cocoa = handle();
+#endif
         if (!gui->set_parent(p, &cw) || !gui->show(p))
             fail("the window was not shown");
         gui->get_size(p, &x, &y);
@@ -494,7 +507,7 @@ struct WindowHost : X11Window {
         ((const clap_plugin_state_t*)p->get_extension(p, CLAP_EXT_STATE))->save(p, &s);
         return bytes;
     }
-    std::string edits() override
+    std::string edits()
     {
         std::ostringstream t;
         const auto* const params = (const clap_plugin_params_t*)p->get_extension(p, CLAP_EXT_PARAMS);
@@ -510,6 +523,64 @@ struct WindowHost : X11Window {
     }
 };
 
+#ifdef PE_HOST_COCOA
+void windowed(const clap_plugin_factory_t* factory, const char* id, const std::string&, int x, int y)
+{
+    WindowHost h(factory, id);
+    uint32_t cx = 0, cy = 0;
+    const auto say = [](const char* what, const std::string& more) { std::printf("%s: %s\n", what, more.c_str()); std::fflush(stdout); };
+    /// a click's edits, to the gesture's end
+    const auto click = [&](int at) {
+        std::string s;
+        h.edits();
+        h.click(at, y);
+        for (double t = 0; t < 8 && s.find(" end ") == std::string::npos; t += 0.1) {
+            h.run(0.1);
+            s += h.edits();
+        }
+        h.run(0.1); // nothing may follow
+        return s + h.edits();
+    };
+    h.open(cx, cy);
+    h.run(3);
+    say("opened", std::to_string(cx) + "x" + std::to_string(cy) + ", inside " + h.place());
+    say("a click, not active", click(x));
+    h.p->activate(h.p, 48000, 1, 512);
+    h.p->start_processing(h.p);
+    h.playing = true;
+    h.run(1); // no double click
+    say("a click, playing", click(x - 60)); // off the thumb, which a click only grabs
+    uint32_t sx = 1100, sy = 800;
+    h.gui->adjust_size(h.p, &sx, &sy);
+    h.size(sx, sy);
+    h.gui->set_size(h.p, sx, sy);
+    h.run(0.5);
+    say("resized", h.place());
+    h.close();
+    h.run(0.5);
+    h.open(cx, cy);
+    h.run(2);
+    say("again", h.place());
+    say("a click there", click(x));
+    h.close();
+    if (!h.gui->create(h.p, kWindowApi, true) || !h.gui->show(h.p))
+        fail("the window of its own was not created");
+    h.run(1);
+    say("on its own", std::to_string(h.others()) + ", closed " + std::to_string(h.closed));
+    h.closeOthers();
+    h.run(1);
+    say("closed by the player", std::to_string(h.others()) + ", closed " + std::to_string(h.closed));
+    h.gui->show(h.p);
+    h.run(1);
+    say("shown again", std::to_string(h.others()));
+    h.playing = false;
+    h.p->stop_processing(h.p);
+    h.p->deactivate(h.p);
+    h.end(); // with its window open
+    h.step(0.5);
+    say("destroyed", std::to_string(h.others()));
+}
+#else
 void windowed(const clap_plugin_factory_t* factory, const char* id, const std::string& prefix, int x, int y)
 {
     WindowHost h(factory, id);
@@ -603,6 +674,7 @@ void windowed(const clap_plugin_factory_t* factory, const char* id, const std::s
     say("timers, destroyed with its window open", std::to_string(h.end()));
 }
 #endif
+#endif
 
 const clap_plugin_entry_t* openEntry(const std::string& path)
 {
@@ -691,10 +763,10 @@ try {
             hostile(factory, argv[2], session);
         }
         if (!window.empty()) {
-#ifdef PE_HOST_X11
+#if defined(PE_HOST_X11) || defined(PE_HOST_COCOA)
             windowed(factory, argv[2], window, clickX, clickY);
 #else
-            fail("--window: built without X11");
+            fail("--window: built without a window");
 #endif
         }
         if (!load.empty())

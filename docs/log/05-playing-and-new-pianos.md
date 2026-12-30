@@ -5562,8 +5562,8 @@ applies to an instrument, the limits, the labels) stayed where they were tested,
 the felt, the morph's pad, the strip, the two panels) are the crate's; the spectrogram's and the visualization's numbers were compared with the old code's
 before it went. A plugin holds one Rust library, with the engine in it: two would each bring their own standard library.
 
-**What it took outside our code**: nine patches to baseview (`plugin/patches/baseview/`, each with its reason: a host's resize, the
-keyboard's modifiers, closing without a crash when the driver goes with the file on Ubuntu 22.04, GLX where there is no EGL, …) and a tenth to clap-wrapper.
+**What it took outside our code**: eleven patches to baseview (`plugin/patches/baseview/`, each with its reason: a host's resize, the
+keyboard's modifiers, closing without a crash when the driver goes with the file on Ubuntu 22.04, GLX where there is no EGL, a panic that closes the window and not the host, …) and a tenth to clap-wrapper.
 
 **What changes for a player.** Inter instead of DejaVu Sans, 1024 × 700 instead of 900 × 624, rows with more room, their name, slider and value on
 one line; everything by keyboard; names and values for screen readers through AccessKit (read back over Linux' accessibility bus).
@@ -5572,6 +5572,10 @@ A driver that cannot open the window leaves a plugin that plays.
 **Size.** The file grew to 48 MB with the new window. The linker now drops what nobody calls and `package.sh` the symbols: the standalone is
 18 MB. The build needs no OpenGL or X11 headers any more; both are loaded at run time.
 
-**Checked**: `ui_tests` (281; about 120 tests of the old layout's pixels went with it), the crate's 129 without a display, the session checks with windows opened, resized
-and closed in every format on Linux, also on Ubuntu 22.04; the Windows program's tests in CI. Not checked: a screen reader on Windows or macOS, and any window on a real Mac.
+**What the review found.** On a Mac nothing would have moved: DPF ran a timer there for the window's edits, and ours was an empty function; the
+AudioUnit's wrapper never says "show", which starts it; the standalone took no events and thought its window closed. No check opened a window there. Now the
+test hosts do (`plugin/tools/macwindow.mm`: the CLAP's and the AudioUnit's, clicked, closed, opened again), and CI looks whether the standalone stays open.
+
+**Checked**: `ui_tests` (281; about 120 tests of the old layout's pixels went with it), the crate's 134 without a display, the session checks with windows opened, resized
+and closed in every format on Linux, also on Ubuntu 22.04; the Windows program's tests in CI. Not checked: a screen reader on Windows or macOS, and the window by hand on a Mac or on Windows.
 What a project keeps still carries DPF's names (step 288), and the standalone's `NativeDriver.cpp`, begun as a file of DPF's, its author's notice.

@@ -763,7 +763,11 @@ const clap_plugin_gui_t* ClapPlugin::gui()
             if (!s.fGui || s.fFloating || std::strcmp(w->api, kWindowApi) != 0)
                 return false;
             s.fParent = (uintptr_t)w->ptr;
+#ifdef PE_WRAPPED_AU // the wrapper's view never calls show(), which starts the window's timer
+            return s.show();
+#else
             return s.openWindow();
+#endif
         },
         [](P p, W w) {
             ClapPlugin& s = self(p);
