@@ -1,0 +1,36 @@
+EGL stays loaded once a window has used it. Mesa leaves the window's thread a destructor for its thread-local data;
+with the last window's Library dropped, the thread called it at its end in memory that was gone (a crash of the host
+when the window closes, seen on Ubuntu 22.04).
+
+diff -ru a/src/wrappers/egl.rs b/src/wrappers/egl.rs
+--- a/src/wrappers/egl.rs	2026-12-30 11:03:35.769098024 +0100
++++ b/src/wrappers/egl.rs	2026-12-30 11:03:35.770655873 +0100
+@@ -1,5 +1,6 @@
+ use crate::platform::gl::GlCreationFailedError;
+ use libloading::Library;
++use std::os::unix::ffi::OsStrExt;
+ use std::ffi::{c_void, CStr};
+ use std::rc::Rc;
+ 
+@@ -36,7 +37,7 @@
+ impl Egl {
+     pub fn open() -> Result<Self, GlCreationFailedError> {
+         let library =
+-            unsafe { Library::new("libEGL.so.1").or_else(|_| Library::new("libEGL.so")) }?;
++            unsafe { load(c"libEGL.so.1").or_else(|_| load(c"libEGL.so")) }?;
+ 
+         let functions = unsafe { Functions::load_from(&library)? };
+ 
+@@ -56,3 +57,12 @@
+         unsafe { (self.inner.functions.eglGetProcAddress)(proc_name.as_ptr()) }
+     }
+ }
++
++/// It stays when the last window closes: drivers leave the ending thread something to call (its thread-local data's
++/// destructors), which would be gone (Mesa on Ubuntu 22.04).
++unsafe fn load(name: &std::ffi::CStr) -> Result<Library, libloading::Error> {
++    use libloading::os::unix::{Library, RTLD_LOCAL, RTLD_NOW};
++    const RTLD_NODELETE: std::ffi::c_int = 0x1000;
++    unsafe { Library::open(Some(std::ffi::OsStr::from_bytes(name.to_bytes())), RTLD_NOW | RTLD_LOCAL | RTLD_NODELETE) }
++        .map(Into::into)
++}
