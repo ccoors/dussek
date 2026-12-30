@@ -3,6 +3,7 @@
 //! window on its own thread, so the two share only `Shared`.
 
 mod access;
+mod analysis;
 mod curve;
 mod data;
 mod felt;
@@ -12,12 +13,17 @@ mod mics;
 mod mics_tests;
 mod pad;
 mod page;
+mod panel;
+#[cfg(test)]
+mod panel_tests;
 mod points;
+mod spectro;
 mod strip;
 #[cfg(test)]
 mod strip_tests;
 #[cfg(test)]
 mod tests;
+mod viz;
 mod widgets;
 
 // the engine's C interface, in the same library
@@ -67,6 +73,10 @@ fn state(scene: &mut Scene, ids: &PeIds, e: &Edit) {
         Edit::Value(id, v) if *id == ids.morph_y => scene.morph_at[1] = *v,
         Edit::Value(id, v) => _ = scene.mics.put(ids, *id, *v),
         Edit::Diag(0, v) => scene.diag = *v as u32,
+        Edit::Diag(1, v) => scene.view = *v as u32,
+        Edit::Diag(2, v) => scene.lo = *v,
+        Edit::Diag(3, v) => scene.hi = *v,
+        Edit::Diag(4, v) => scene.floor_db = *v,
         Edit::State(t) => match t.split_once('=') {
             Some(("velocity_curve", v)) => scene.curve = v.into(),
             Some(("felt", v)) => scene.felt = v.into(),
@@ -121,6 +131,7 @@ struct App {
 impl Drop for App {
     fn drop(&mut self) {
         self.page.foot.hand.end(&self.page.ids, &self.shared); // no note stays on
+        self.page.panels.close(); // and the engine writes no more
         if let Some(ctx) = self.ctx.take() {
             access::detach(&ctx);
         }
@@ -230,7 +241,9 @@ pub unsafe extern "C" fn pe_window_open(s: *const PeWindowSetup) -> *mut PeWindo
         if s.parent != 0 {
             settings = settings.with_parent(&Parent(s.parent));
         }
-        let app = App { ctx: None, shared: shared.clone(), page: page::Page::new(s.format, s.ids) };
+        let mut page = page::Page::new(s.format, s.ids);
+        page.panels.reader = Some(s.reader);
+        let app = App { ctx: None, shared: shared.clone(), page };
         let asked = Rc::new(Cell::new(None));
         let host = Host::new().with_main_thread(Woken).with_callbacks(Sizes(asked.clone()));
         match EguiWindow::create_with_host(settings, app, Some(host)) {

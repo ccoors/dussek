@@ -9,6 +9,14 @@ extern "C" {
 #endif
 
 typedef struct PeWindow PeWindow;
+/* the engine's telemetry for the panel that is open */
+typedef struct PeReader {
+    void* self;
+    bool (*open)(void* self, uint32_t token); /* the engine writes until 0 closes it; false: no such region */
+    bool (*frame)(void* self, PeTelemetryFrame* out); /* the newest, once */
+    size_t (*audio)(void* self, float* stereo, size_t frames); /* since the last call */
+    uint32_t (*dropped)(void* self);
+} PeReader;
 typedef struct PeWindowSetup {
     const char* title;
     uintptr_t parent; /* 0: floating */
@@ -16,6 +24,7 @@ typedef struct PeWindowSetup {
     uint32_t width, height, min_width, min_height; /* at a scale of 1 */
     PeIds ids;
     void (*format)(uint32_t id, float value, char* out, size_t size); /* reads constant tables */
+    PeReader reader;
 } PeWindowSetup;
 
 PeWindow* pe_window_open(const PeWindowSetup* s); /* null: no window can be made; not shown yet */

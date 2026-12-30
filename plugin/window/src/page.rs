@@ -6,6 +6,7 @@ use crate::data::{Edit, Format, Item, Kind, Note, PeIds, Place, Scene};
 use crate::felt::FeltTab;
 use crate::mics::Mics;
 use crate::pad::Pad;
+use crate::panel::Panels;
 use crate::strip::Foot;
 use crate::widgets::{Hold, Typing, elsewhere};
 use crate::{Shared, look};
@@ -32,6 +33,7 @@ pub struct Page {
     pub mics: Mics,
     pub pad: Pad,
     pub foot: Foot,
+    pub panels: Panels,
 }
 
 fn bar(name: &str, fill: egui::Color32, y: i8) -> Panel {
@@ -62,6 +64,7 @@ impl Page {
             mics: Mics::default(),
             pad: Pad::default(),
             foot: Foot::default(),
+            panels: Panels::default(),
         }
     }
 
@@ -71,6 +74,7 @@ impl Page {
     }
 
     pub fn show(&mut self, ui: &mut Ui, items: &[Item], scene: &Scene, out: &Shared) {
+        ui.painter().rect_filled(ui.max_rect(), 0.0, look::BACK); // the parts leave some of it free
         self.follow(ui, out);
         self.wait(ui, items, out);
         self.rects.clear();
@@ -79,6 +83,12 @@ impl Page {
         }
         let foot = Panel::bottom("foot").exact_size(Foot::height(scene)).resizable(false).show_separator_line(false).frame(egui::Frame::NONE);
         foot.show(ui, |ui| self.foot.show(ui, &self.ids, self.format, scene, out));
+        self.panels.follow(ui, scene);
+        let high = Panels::height(scene, ui.available_height());
+        if high > 0.0 {
+            let panel = Panel::bottom("panel").exact_size(high).resizable(false).show_separator_line(false).frame(egui::Frame::NONE);
+            panel.show(ui, |ui| self.panels.show(ui, scene, out));
+        }
         if ui.available_height() < look::LOW {
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| self.low(ui, items, scene, out));
         } else {

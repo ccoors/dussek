@@ -163,7 +163,8 @@ private:
         const auto at = [k](uint32_t x) { return (uint32_t)std::lround(x * k); };
         const PeWindowSetup s = { PE_PLUGIN_NAME, fParent, fScale, at(PE_UI_DEFAULT_WIDTH), at(PE_UI_DEFAULT_HEIGHT), at(kLeastWidth),
             at(kLeastHeight), WindowModel::ids(),
-            [](uint32_t id, float value, char* out, size_t size) { std::snprintf(out, size, "%s", id < kParamCount ? formatValue(id, value).c_str() : ""); } };
+            [](uint32_t id, float value, char* out, size_t size) { std::snprintf(out, size, "%s", id < kParamCount ? formatValue(id, value).c_str() : ""); },
+            reader() };
         fWindow = pe_window_open(&s);
         if (fWindow == nullptr)
             return;
@@ -171,6 +172,23 @@ private:
         send();
         if (fParent != 0)
             pe_window_show(fWindow, true); // a host shows and hides its own around it
+    }
+
+    /// for the panels, on the window's thread: a client of its own
+    PeReader reader()
+    {
+        using T = TelemetryClient;
+        return { &fPanel,
+            [](void* t, uint32_t token) {
+                if (token == 0)
+                    ((T*)t)->close();
+                else if (((T*)t)->open(token))
+                    ((T*)t)->setEnabled(true);
+                return ((T*)t)->isOpen();
+            },
+            [](void* t, PeTelemetryFrame* out) { return ((T*)t)->pollFrame(*out); },
+            [](void* t, float* stereo, size_t frames) { return ((T*)t)->pollAudio(stereo, frames); },
+            [](void* t) { return ((T*)t)->dropped(); } };
     }
 
     struct Measured {
@@ -236,7 +254,7 @@ private:
     WindowModel fModel;
     int fZoom;
     PeWindow* fWindow = nullptr;
-    TelemetryClient fNotes;
+    TelemetryClient fNotes, fPanel;
     bool fFresh = true, fVisible = false, fQuit = false;
 };
 } // namespace

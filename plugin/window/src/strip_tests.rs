@@ -265,3 +265,14 @@ fn a_random_sequence_leaves_no_note_on() {
     r.end();
     assert!(r.sounding.is_empty() && r.held.is_empty() && r.log.len() > 1000);
 }
+
+#[test]
+fn partials_line_up_above_their_keys() {
+    let g = strip(900.0, ALL);
+    let center = |k: usize| g.keys[k].0.center().x;
+    let hz = |k: f32| 27.5 * 2f32.powf(k / 12.0);
+    for (at, x) in [(440.0, center(48)), (27.5, center(0)), (5.0, center(0)), (30000.0, center(87)), (hz(1.5), (center(1) + center(2)) / 2.0), (hz(40.25), center(40) * 0.75 + center(41) * 0.25)] {
+        assert!((g.x(at) - x).abs() < 0.02, "{at}: {} {x}", g.x(at));
+    }
+    assert!((0..8700).all(|i| (0.0..3.0).contains(&(g.x(hz((i + 1) as f32 / 100.0)) - g.x(hz(i as f32 / 100.0))))));
+}

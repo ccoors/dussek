@@ -1054,3 +1054,227 @@ fn updating_shows_beside_the_tabs() {
     b.h.step();
     b.h.get_by_label("updating…");
 }
+
+// ---- the panels, on a pretend engine
+
+#[derive(Default)]
+struct Engine {
+    calls: Vec<u32>,
+    frame: Option<Box<dussek::telemetry::Frame>>,
+    sound: Vec<f32>,
+    dropped: u32,
+}
+
+type Pretend = &'static std::cell::RefCell<Engine>;
+
+fn reader(e: Pretend) -> crate::data::PeReader {
+    use std::ffi::c_void;
+    fn on(e: *mut c_void) -> std::cell::RefMut<'static, Engine> {
+        unsafe { &*(e as *const std::cell::RefCell<Engine>) }.borrow_mut()
+    }
+    extern "C" fn open(e: *mut c_void, token: u32) -> bool {
+        on(e).calls.push(token);
+        token != 0 && token != 13
+    }
+    extern "C" fn frame(e: *mut c_void, out: *mut dussek::telemetry::Frame) -> bool {
+        on(e).frame.take().inspect(|f| unsafe { *out = **f }).is_some()
+    }
+    extern "C" fn audio(e: *mut c_void, out: *mut f32, frames: usize) -> usize {
+        let mut e = on(e);
+        let s = &mut e.sound;
+        let n = (s.len() / 2).min(frames);
+        s.drain(..2 * n).enumerate().for_each(|(i, v)| unsafe { *out.add(i) = v });
+        n
+    }
+    extern "C" fn dropped(e: *mut c_void) -> u32 {
+        on(e).dropped
+    }
+    crate::data::PeReader { ctx: std::ptr::from_ref(e) as *mut c_void, open, frame, audio, dropped }
+}
+
+fn panel(scene: Scene, w: f32, h: f32) -> (Bench, Pretend) {
+    let e: Pretend = Box::leak(Box::default());
+    let mut b = Bench::sized(vec![slider(7, "Bass")], scene, w, h);
+    b.h.state_mut().panels.reader = Some(reader(e));
+    b.h.step();
+    (b, e)
+}
+
+fn analysis() -> Scene {
+    Scene { diag: 4, token: 77, partials_offered: true, viz_offered: true, lo: 27.5, hi: 16000.0, floor_db: -90.0, concert_pitch: 440.0, detail: 100.0, ..Default::default() }
+}
+
+/// A4's first partial and a little below the second
+fn a4() -> Box<dussek::telemetry::Frame> {
+    let mut f = dussek::telemetry::Frame::boxed();
+    (f.rate, f.voices, f.voice[0].key, f.voice[0].count) = (48000.0, 1, 48, 2);
+    f.voice[0].partials[0] = dussek::telemetry::Partial { freq: 440.0, decay: 1.0, amp: 0.1, kind: 0 };
+    f.voice[0].partials[1] = dussek::telemetry::Partial { freq: 879.0, decay: 2.0, amp: 0.01, kind: 1 };
+    f
+}
+
+#[test]
+fn the_engine_writes_only_while_a_panel_is_open() {
+    let (mut b, e) = panel(Scene { diag: 1, ..analysis() }, 900.0, 620.0);
+    assert_eq!(e.take().calls, [77, 0], "what a killed window left on");
+    b.h.run_steps(3);
+    assert!(e.borrow().calls.is_empty());
+    for (diag, calls) in [(2, vec![77]), (4, vec![]), (5, vec![0, 77]), (0, vec![0]), (0, vec![])] {
+        b.out.set(Scene { diag, ..analysis() });
+        b.h.run_steps(3);
+        assert_eq!(e.take().calls, calls, "{diag}");
+    }
+    // another region: the panel goes over to it
+    b.out.set(analysis());
+    b.h.step();
+    b.out.set(Scene { token: 78, ..analysis() });
+    b.h.step();
+    assert_eq!(e.take().calls, [77, 0, 78]);
+    let page = std::mem::replace(b.h.state_mut(), Page::new(db, IDS));
+    drop(crate::App { ctx: None, shared: b.out.clone(), page });
+    assert_eq!(e.borrow().calls, [0], "the window is closed");
+}
+
+#[test]
+fn without_shared_memory_the_panels_say_so() {
+    let (mut b, e) = panel(Scene { token: 13, ..analysis() }, 900.0, 620.0);
+    e.borrow_mut().frame = Some(a4());
+    b.h.run_steps(3);
+    assert!(e.borrow().frame.is_some() && b.h.query_by_label_contains("voice").is_none() && b.h.query_by_label("stalled").is_none());
+}
+
+#[test]
+fn the_analysis_counts_voices_and_reads_a_partial() {
+    let (mut b, e) = panel(Scene { view: 1, ..analysis() }, 900.0, 620.0);
+    e.borrow_mut().frame = Some(a4());
+    b.h.step();
+    b.h.step();
+    b.h.get_by_label("1 voice");
+    let r = b.h.get_by_label_contains("What each key").rect();
+    let g = crate::strip::Strip::of(egui::Rect::from_min_size(Pos2::ZERO, vec2(900.0, 40.0)), [false; 3]);
+    b.h.hover_at(pos2(g.x(879.0) + 3.0, r.bottom() - 4.0));
+    b.h.run_steps(3);
+    b.h.get_by_label("A4: 879.0 Hz, -20.0 dB\n-2.0 ¢ from harmonic 2\nT60 3.5 s, horizontal");
+    b.h.hover_at(pos2(g.x(600.0), r.bottom() - 4.0));
+    b.h.run_steps(3);
+    assert!(b.h.query_by_label_contains("harmonic").is_none());
+    // on the spectrogram: on the newest column, also a little right of it
+    b.out.set(analysis());
+    b.h.step();
+    let r = b.h.get_by_label_contains("What sounds").rect();
+    b.h.hover_at(pos2(r.right() - 3.0, r.top() + r.height() * crate::spectro::Span { lo: 27.5, hi: 16000.0, floor: -90.0 }.row(440.0, 1)));
+    b.h.run_steps(3);
+    b.h.get_by_label("A4: 440.0 Hz, 0.0 dB\n+0.0 ¢ from harmonic 1\nT60 6.9 s, vertical");
+    // no frames for a second
+    b.h.run_steps(70);
+    b.h.get_by_label("stalled");
+    // a bell has no voices to count, and no partials to choose
+    b.out.set(Scene { view: 1, partials_offered: false, ..analysis() });
+    e.borrow_mut().frame = Some(a4());
+    b.h.run_steps(2);
+    assert!(b.h.query_by_label("Partials").is_none() && b.h.query_by_label("1 voice").is_none());
+    b.h.get_by_label_contains("What sounds");
+}
+
+#[test]
+fn frozen_the_picture_stays_and_the_sound_goes_on() {
+    let (mut b, e) = panel(Scene { view: 1, ..analysis() }, 900.0, 620.0);
+    let feed = |b: &mut Bench, f| {
+        *e.borrow_mut() = Engine { frame: Some(f), sound: vec![0.1; 2 * 8192], ..Default::default() };
+        b.h.run_steps(2);
+        assert!(e.borrow().frame.is_none() && e.borrow().sound.is_empty());
+        let a = b.h.state().panels.analysis.as_ref().unwrap();
+        (a.voices(), a.wave.head())
+    };
+    assert_eq!(feed(&mut b, a4()), (1, 5));
+    b.h.get_by_label("Freeze").click();
+    b.h.run_steps(2);
+    let silent = dussek::telemetry::Frame::boxed;
+    assert_eq!(feed(&mut b, silent()), (1, 5));
+    b.h.get_by_label("1 voice (frozen)");
+    b.h.get_by_label("Frozen").click();
+    b.h.run_steps(2);
+    assert_eq!(feed(&mut b, silent()), (0, 13));
+}
+
+/// the waterfall as the changes sent with each frame leave it on the graphics card
+#[derive(Default)]
+struct Card(Option<egui::ColorImage>);
+
+impl egui::Plugin for Card {
+    fn debug_name(&self) -> &'static str {
+        "graphics card"
+    }
+    fn output_hook(&mut self, _: &egui::Context, output: &mut egui::FullOutput) {
+        use crate::analysis::{COLUMNS, ROWS};
+        for d in output.textures_delta.set.iter().flat_map(|(_, d)| d) {
+            let egui::ImageData::Color(i) = &d.image;
+            match (d.pos, &mut self.0) {
+                (None, has) if i.size == [COLUMNS, ROWS] => *has = Some(egui::ColorImage::clone(i)),
+                (Some([x, 0]), Some(has)) if i.size == [1, ROWS] => {
+                    i.pixels.iter().enumerate().for_each(|(y, c)| has[(x, y)] = *c);
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+#[test]
+fn the_graphics_card_has_the_whole_waterfall() {
+    let (mut b, e) = panel(analysis(), 900.0, 620.0);
+    b.h.ctx.add_plugin(Card::default());
+    b.out.edit(Edit::Diag(4, -75.0)); // all of it once
+    let step = |b: &mut Bench, sound: usize| {
+        let wave = (0..2 * sound).map(|i| (i as f32 * 0.05).sin() * 0.2).collect();
+        *e.borrow_mut() = Engine { frame: Some(a4()), sound: wave, ..Default::default() };
+        b.h.run_steps(3);
+        let s = crate::lock(&b.out.scene).clone();
+        let span = crate::spectro::Span { lo: s.lo, hi: s.hi, floor: s.floor_db };
+        let wave = b.h.state().panels.analysis.as_ref().unwrap().wave.all(span);
+        assert!(b.h.ctx.plugin::<Card>().lock().0.as_ref().unwrap().pixels == wave, "{sound}");
+    };
+    step(&mut b, 8192);
+    step(&mut b, 4096);
+    step(&mut b, 48000 * 8); // more than it takes column by column
+    b.out.edit(Edit::Diag(4, -60.0));
+    step(&mut b, 4096);
+}
+
+#[test]
+fn the_analysis_s_choices_are_kept() {
+    let (mut b, _e) = panel(analysis(), 900.0, 620.0);
+    let mut pick = |open: &str, choice: &str| {
+        b.h.get_by_label(open).click();
+        b.h.run_steps(3);
+        if !choice.is_empty() {
+            b.h.get_by_label(choice).click();
+            b.h.run_steps(3);
+        }
+        b.edits()
+    };
+    assert_eq!(pick("Partials", ""), [Edit::Diag(1, 1.0)]);
+    assert_eq!(pick("Partials", ""), []);
+    assert_eq!(pick("Range: 27.5–16k Hz", "55–2k Hz"), [Edit::Diag(2, 55.0), Edit::Diag(3, 2000.0)]);
+    assert_eq!(pick("Floor: floor -90 dB", "floor -60 dB"), [Edit::Diag(4, -60.0)]);
+    let s = crate::lock(&b.out.scene).clone();
+    assert_eq!((s.view, s.lo, s.hi, s.floor_db), (1, 55.0, 2000.0, -60.0)); // shown at once
+}
+
+#[test]
+fn a_panel_leaves_the_controls_their_room() {
+    for (w, h, diag) in [(900.0, 620.0, 2), (900.0, 1000.0, 3), (460.0, 320.0, 2), (460.0, 320.0, 3), (460.0, 400.0, 4)] {
+        let (mut b, e) = panel(Scene { diag, ..analysis() }, w, h);
+        *e.borrow_mut() = Engine { frame: Some(a4()), sound: vec![0.1; 2 * 8192], ..Default::default() };
+        b.h.run_steps(3);
+        let r = b.h.get_by_label_contains(if diag == 3 { "The strings" } else { "What sounds" }).rect();
+        assert!(r.height() > 50.0 && r.height() <= 300.0, "{r:?}");
+        for n in b.h.query_all(egui_kittest::kittest::By::new().predicate(|_| true)) {
+            let Some(r) = n.accesskit_node().bounding_box() else { continue };
+            assert!(r.x1 <= w as f64 + 0.5 && r.x0 >= -0.5, "{w}: {:?} {r:?}", n.accesskit_node().label());
+        }
+        b.h.get_by_role_and_label(egui::accesskit::Role::Slider, "Bass").scroll_to_me();
+        b.h.run_steps(20);
+        assert!(b.at("Bass").bottom() <= r.top(), "{w} x {h}");
+    }
+}

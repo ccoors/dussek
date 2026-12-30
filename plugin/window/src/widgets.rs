@@ -458,6 +458,12 @@ impl Page {
 }
 
 /// a waiting control's own buttons were not pressed
+/// a small button that shows whether it is on
+pub fn tab(text: &str, on: bool) -> Button<'static> {
+    let (c, fill) = if on { (look::ACCENT_TEXT, look::LINE) } else { (look::DIM, look::BACK) };
+    Button::new(RichText::new(text).size(12.5).color(c)).fill(fill)
+}
+
 pub fn elsewhere(p: Pos2, own: &[Rect]) -> bool {
     !own.iter().any(|r| r.contains(p))
 }

@@ -1,6 +1,7 @@
 //! The window's foot: what opens the keyboard and the panels, and the keyboard with its levers.
 
 use crate::data::{Edit, Format, PeIds, Scene, formatted};
+use crate::widgets::tab;
 use crate::{Shared, look};
 use egui::{Align2, Button, Color32, Event, FontId, PointerButton, Pos2, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 
@@ -94,6 +95,13 @@ impl Strip {
     /// how far lever `k` is down with the pointer at `p`
     pub fn depth(&self, k: usize, p: Pos2) -> f32 {
         ((p.y - self.pedals[k].top()) / self.pedals[k].height()).clamp(0.0, 1.0)
+    }
+    /// `hz` on the keys' axis: at a key's middle where it is in tune, straight between two
+    pub fn x(&self, hz: f32) -> f32 {
+        let at = (12.0 * (hz / 27.5).log2()).clamp(0.0, 87.0);
+        let k = (at as usize).min(86);
+        let of = |k: usize| self.keys[k].0.center().x;
+        egui::lerp(of(k)..=of(k + 1), at - k as f32)
     }
     fn lever(&self, p: Pos2) -> Option<usize> {
         (0..3).find(|k| self.pedals[*k].width() > 0.0 && self.pedals[*k].contains(p))
@@ -307,9 +315,7 @@ impl Foot {
             }
             let open = if k == 0 { level.strip } else { level.panel == k as u32 };
             let r = place(x, w);
-            let t = size(&format!("{}    ", TABS[k])); // with room for the triangle
-            let (text, fill) = if open { (look::ACCENT_TEXT, look::LINE) } else { (look::DIM, look::BACK) };
-            let s = ui.put(r, Button::new(t.color(text)).fill(fill).truncate());
+            let s = ui.put(r, tab(&format!("{}    ", TABS[k]), open).truncate()); // with room for the triangle
             s.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, TABS[k]));
             let (c, d) = (pos2(r.right() - 13.0, r.center().y + 1.0), 3.5);
             let tip = if open { [vec2(-d, -d / 2.0), vec2(d, -d / 2.0), vec2(0.0, d / 1.5)] } else { [vec2(-d / 2.0, -d), vec2(d / 1.5, 0.0), vec2(-d / 2.0, d)] };

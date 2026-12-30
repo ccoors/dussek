@@ -3,7 +3,8 @@
 
 use crate::mics::Pair;
 use dussek::ffi::{PeBellPose, PeFeltKeys, PeMicSetup};
-use std::ffi::{CStr, c_char};
+use dussek::telemetry::Frame;
+use std::ffi::{CStr, c_char, c_void};
 
 type Text = *const c_char;
 
@@ -138,6 +139,17 @@ pub struct PeEdit {
 }
 
 #[repr(C)]
+#[derive(Clone, Copy)]
+pub struct PeReader {
+    pub ctx: *mut c_void,
+    pub open: extern "C" fn(*mut c_void, u32) -> bool,
+    pub frame: extern "C" fn(*mut c_void, *mut Frame) -> bool,
+    pub audio: extern "C" fn(*mut c_void, *mut f32, usize) -> usize,
+    pub dropped: extern "C" fn(*mut c_void) -> u32,
+}
+unsafe impl Send for PeReader {} // the window's thread alone calls it
+
+#[repr(C)]
 pub struct PeWindowSetup {
     pub title: Text,
     pub parent: usize,
@@ -148,6 +160,7 @@ pub struct PeWindowSetup {
     pub min_height: u32,
     pub ids: PeIds,
     pub format: Format,
+    pub reader: PeReader,
 }
 
 pub type Format = extern "C" fn(u32, f32, *mut c_char, usize);

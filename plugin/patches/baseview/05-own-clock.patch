@@ -1,0 +1,324 @@
+On X11 pictures come by a clock of our own, at most one in 15 ms and only when one was asked for, and a swap does not wait.
+The Present extension's frame counter was the clock: waiting for it to go up by two gave 30 pictures a second, and under
+Xwayland, where the counter all but stops while a window shows nothing new, two or three. A waiting swap held the thread up to
+a second where another window covered ours.
+
+diff --color -ru a/src/platform/x11/error.rs b/src/platform/x11/error.rs
+--- a/src/platform/x11/error.rs	2026-12-30 09:50:00.888970703 +0100
++++ b/src/platform/x11/error.rs	2026-12-30 09:50:00.897848056 +0100
+@@ -250,6 +250,7 @@
+ pub trait CookieExt {
+     fn check_warn(self);
+     #[must_use]
++    #[allow(dead_code)]
+     fn check_is_ok(self) -> bool;
+ }
+ 
+diff --color -ru a/src/platform/x11/event_loop.rs b/src/platform/x11/event_loop.rs
+--- a/src/platform/x11/event_loop.rs	2026-12-30 09:50:00.892506789 +0100
++++ b/src/platform/x11/event_loop.rs	2026-12-30 09:50:00.897894434 +0100
+@@ -331,15 +331,7 @@
+             }
+ 
+             XEvent::MapNotify(e) if e.window == self.shared.raw_id() => {
+-                self.present_state.handle_window_mapped(
+-                    &self.shared.present_state,
+-                    &self.shared.xcb_window,
+-                    &self.loop_handle,
+-                )?;
+-            }
+-
+-            XEvent::PresentCompleteNotify(e) if e.window == self.shared.raw_id() => {
+-                self.present_state.handle_present_complete_notify(e);
++                self.present_state.handle_window_mapped(&self.shared.present_state);
+             }
+             XEvent::Expose(e) if e.window == self.shared.raw_id() => {
+                 self.present_state.handle_expose_event(
+diff --color -ru a/src/platform/x11/present.rs b/src/platform/x11/present.rs
+--- a/src/platform/x11/present.rs	2026-12-30 09:50:00.889098457 +0100
++++ b/src/platform/x11/present.rs	2026-12-30 09:50:00.897730992 +0100
+@@ -12,7 +12,6 @@
+ use std::sync::Mutex;
+ use std::time::{Duration, Instant};
+ use x11rb::connection::Connection;
+-use x11rb::protocol::present::{CompleteKind, CompleteNotifyEvent};
+ use x11rb::protocol::xproto::ExposeEvent;
+ 
+ pub struct PresentStateShared {
+@@ -51,10 +50,13 @@
+     }
+ }
+ 
++/// Patched: pictures come by a clock of our own. The server's frame counter (Present) all but stops under
++/// Xwayland while a window shows nothing new, and waiting for it to go up by two halves the rate elsewhere.
+ pub struct PresentState {
+     draw_now: bool,
+-    last_requested_serial: Option<u32>,
+-    last_received_present: Option<(u32, u64)>,
++    /// a picture is due: its timer runs
++    due: bool,
++    last_drawn: Option<Instant>,
+ }
+ 
+ impl PresentState {
+@@ -75,6 +77,7 @@
+             handler.poll();
+             shared.present_state.present_notify_requested.set(false);
+ 
++            self.last_drawn = Some(Instant::now());
+             handler.draw()?;
+ 
+             shared_state.poll_requested.set(false);
+@@ -85,7 +88,7 @@
+             handler.poll();
+         }
+ 
+-        self.handle_present_notify(&shared.present_state, &shared.xcb_window, loop_handle)?;
++        self.handle_present_notify(&shared.present_state, loop_handle)?;
+ 
+         Ok(())
+     }
+@@ -113,120 +116,32 @@
+ }
+ 
+ impl PresentState {
+-    pub fn handle_window_mapped(
+-        &self, shared: &PresentStateShared, window: &XcbWindow, loop_handle: &LoopHandle<EventLoop>,
+-    ) -> Result<(), FatalError> {
+-        if window.present_supported() && window.present_select_input()? {
+-            shared.present_notify_requested.set(true);
+-        } else {
+-            Self::setup_fallback_frame_timer(loop_handle)?;
+-        }
+-
+-        Ok(())
++    pub fn handle_window_mapped(&self, shared: &PresentStateShared) {
++        shared.request_present_notify();
+     }
+-}
+ 
+-impl PresentState {
+     pub fn new() -> Self {
+-        Self { draw_now: false, last_requested_serial: None, last_received_present: None }
+-    }
+-
+-    pub fn handle_present_complete_notify(&mut self, e: CompleteNotifyEvent) {
+-        if e.kind != CompleteKind::NOTIFY_MSC {
+-            return;
+-        }
+-
+-        let Some(last_requested_serial) = self.last_requested_serial else { return };
+-
+-        if last_requested_serial != e.serial {
+-            return;
+-        }
+-
+-        if let Some((last_received_serial, last_received_msc)) = self.last_received_present {
+-            if last_received_serial == e.serial {
+-                return;
+-            }
+-
+-            if e.msc <= last_received_msc {
+-                self.last_received_present = Some((e.serial, e.msc));
+-                return;
+-            }
+-        }
+-
+-        self.last_received_present = Some((e.serial, e.msc));
+-        self.draw_now = true;
++        Self { draw_now: false, due: false, last_drawn: None }
+     }
+ 
+-    fn setup_fallback_frame_timer(
+-        loop_handle: &LoopHandle<EventLoop>,
+-    ) -> Result<(), calloop::Error> {
++    fn handle_present_notify(
++        &mut self, shared: &PresentStateShared, loop_handle: &LoopHandle<EventLoop>,
++    ) -> Result<(), FatalError> {
+         const FRAME_INTERVAL: Duration = Duration::from_millis(15);
+ 
+-        fn handle_frame(evloop: &mut EventLoop, previous_deadline: Instant) -> TimeoutAction {
+-            evloop.present_state.draw_now = true;
+-
+-            // We'll try to keep a consistent frame pace. If the last frame couldn't be processed in
+-            // the expected frame time, this will throttle down to prevent multiple frames from
+-            // being queued up.
+-
+-            let now = Instant::now();
+-
+-            let Some(next_deadline) = previous_deadline.checked_add(FRAME_INTERVAL) else {
+-                return TimeoutAction::ToDuration(FRAME_INTERVAL);
+-            };
+-
+-            if next_deadline >= now {
+-                return TimeoutAction::ToDuration(FRAME_INTERVAL);
+-            }
+-
+-            TimeoutAction::ToInstant(next_deadline)
++        if !shared.present_notify_requested.replace(false) || self.due {
++            return Ok(());
+         }
+ 
++        let wait = self.last_drawn.map_or(Duration::ZERO, |t| FRAME_INTERVAL.saturating_sub(t.elapsed()));
+         loop_handle
+-            .insert_source(Timer::from_duration(FRAME_INTERVAL), |i, _, e| handle_frame(e, i))
++            .insert_source(Timer::from_duration(wait), |_, _, e| {
++                e.present_state.due = false;
++                e.present_state.draw_now = true;
++                TimeoutAction::Drop
++            })
+             .map_err(|e| e.error)?;
+-
+-        Ok(())
+-    }
+-
+-    pub fn handle_present_notify(
+-        &mut self, shared: &PresentStateShared, window: &XcbWindow,
+-        loop_handle: &LoopHandle<EventLoop>,
+-    ) -> Result<(), FatalError> {
+-        if !shared.present_notify_requested.get() {
+-            return Ok(());
+-        }
+-
+-        if !window.present_supported() {
+-            shared.present_notify_requested.set(false);
+-            return Ok(());
+-        }
+-
+-        let (next_serial, target_msc) =
+-            match (self.last_requested_serial, self.last_received_present) {
+-                // First request, always send
+-                (None, None) => (0, 0),
+-                (Some(sent_serial), Some((received_serial, last_msc)))
+-                    if sent_serial == received_serial =>
+-                {
+-                    (sent_serial.wrapping_add(1), last_msc.wrapping_add(2))
+-                }
+-                // We sent our first request but have not gotten a response yet.
+-                // Or, we sent a request, but the last response we've gotten isn't that one.
+-                // Do not send.
+-                _ => {
+-                    shared.present_notify_requested.set(false);
+-                    return Ok(());
+-                }
+-            };
+-
+-        if window.present_notify(target_msc, next_serial)?.check_is_ok() {
+-            self.last_requested_serial = Some(next_serial);
+-        } else {
+-            self.last_requested_serial = None;
+-            Self::setup_fallback_frame_timer(loop_handle)?;
+-        }
+-        shared.present_notify_requested.set(false);
++        self.due = true;
+ 
+         Ok(())
+     }
+diff --color -ru a/src/platform/x11/xcb_window.rs b/src/platform/x11/xcb_window.rs
+--- a/src/platform/x11/xcb_window.rs	2026-12-30 09:50:00.889211553 +0100
++++ b/src/platform/x11/xcb_window.rs	2026-12-30 09:50:00.897622334 +0100
+@@ -70,6 +70,7 @@
+         Ok(Self { window_id, connection, present_notify_event_id })
+     }
+ 
++    #[allow(dead_code)]
+     pub fn present_select_input(&self) -> Result<bool, ConnectionError> {
+         let Some(event_id) = self.present_notify_event_id else {
+             return Ok(false);
+@@ -159,10 +160,12 @@
+         size_hints.set_normal_hints(&self.connection.conn as &XCBConnection, self.window_id.get())
+     }
+ 
++    #[allow(dead_code)]
+     pub fn present_supported(&self) -> bool {
+         self.present_notify_event_id.is_some()
+     }
+ 
++    #[allow(dead_code)]
+     pub fn present_notify(
+         &self, target_msc: u64, serial: u32,
+     ) -> Result<VoidCookie<'_, XCBConnection>, ConnectionError> {
+diff --color -ru a/src/wrappers/egl/context.rs b/src/wrappers/egl/context.rs
+--- a/src/wrappers/egl/context.rs	2026-12-30 09:50:00.889427165 +0100
++++ b/src/wrappers/egl/context.rs	2026-12-30 09:50:00.897363580 +0100
+@@ -81,6 +81,9 @@
+         if result == FALSE {
+             Err(EglError::from_last_error(self))
+         } else {
++            // Pictures come by our own clock (present.rs): a swap that waits holds the thread up to a
++            // second under Xwayland where the window is covered. Where it cannot be set, it waits.
++            unsafe { (self.inner.functions.eglSwapInterval)(surface.display().as_raw(), 0) };
+             Ok(())
+         }
+     }
+diff --color -ru a/src/wrappers/egl/sys.rs b/src/wrappers/egl/sys.rs
+--- a/src/wrappers/egl/sys.rs	2026-12-30 09:50:00.891411176 +0100
++++ b/src/wrappers/egl/sys.rs	2026-12-30 09:50:00.897409889 +0100
+@@ -64,6 +64,7 @@
+ ) -> Boolean;
+ pub type eglGetProcAddress = unsafe extern "system" fn(procname: *const c_char) -> *const c_void;
+ pub type eglGetCurrentContext = unsafe extern "system" fn() -> EGLContext;
++pub type eglSwapInterval = unsafe extern "system" fn(display: EGLDisplay, interval: Int) -> Boolean;
+ pub type eglSwapBuffers =
+     unsafe extern "system" fn(display: EGLDisplay, surface: EGLSurface) -> Boolean;
+ 
+@@ -139,6 +140,7 @@
+     pub eglDestroyContext: eglDestroyContext,
+     pub eglGetCurrentContext: eglGetCurrentContext,
+     pub eglSwapBuffers: eglSwapBuffers,
++    pub eglSwapInterval: eglSwapInterval,
+ }
+ 
+ impl Functions {
+@@ -161,6 +163,7 @@
+             eglDestroyContext: Self::get(library, c"eglDestroyContext")?,
+             eglGetCurrentContext: Self::get(library, c"eglGetCurrentContext")?,
+             eglSwapBuffers: Self::get(library, c"eglSwapBuffers")?,
++            eglSwapInterval: Self::get(library, c"eglSwapInterval")?,
+         })
+     }
+ 
+diff --color -ru a/src/wrappers/glx.rs b/src/wrappers/glx.rs
+--- a/src/wrappers/glx.rs	2026-12-30 09:50:00.889499794 +0100
++++ b/src/wrappers/glx.rs	2026-12-30 09:50:00.897284178 +0100
+@@ -149,10 +149,40 @@
+         if res == 0 {
+             return Err(GlCreationFailedError::MakeCurrentFailed.into());
+         }
++        if window_id != 0 {
++            unsafe { self.swap_at_once(connection, window_id) };
++            error_handler.check()?;
++        }
+ 
+         Ok(())
+     }
+ 
++    /// As for EGL (egl/context.rs). The names resolve also where the driver lacks them: its list is asked.
++    unsafe fn swap_at_once(&self, connection: &XlibConnection, window_id: c_ulong) {
++        type Ext = unsafe extern "C" fn(*mut xlib::Display, GLXDrawable, c_int);
++        type Mesa = unsafe extern "C" fn(std::os::raw::c_uint) -> c_int;
++
++        let list = (self.inner.glXQueryExtensionsString)(
++            connection.as_raw(),
++            connection.default_screen_index().into(),
++        );
++        if list.is_null() {
++            return;
++        }
++        let list = CStr::from_ptr(list).to_string_lossy();
++        let has = |name: &str| list.split(' ').any(|n| n == name);
++
++        if has("GLX_MESA_swap_control") {
++            if let Some(f) = self.get_proc_address(c"glXSwapIntervalMESA") {
++                core::mem::transmute::<NonNull<c_void>, Mesa>(f)(0);
++            }
++        } else if has("GLX_EXT_swap_control") {
++            if let Some(f) = self.get_proc_address(c"glXSwapIntervalEXT") {
++                core::mem::transmute::<NonNull<c_void>, Ext>(f)(connection.as_raw(), window_id, 0);
++            }
++        }
++    }
++
+     pub unsafe fn clear_current(
+         &self, connection: &XlibConnection, error_handler: &XErrorHandler,
+     ) -> PlatformResult<()> {
