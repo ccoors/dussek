@@ -1,0 +1,71 @@
+AudioUnit: the header two files include does not define its functions twice.
+
+MIDIOutput's functions stand in auv2_base_classes.h without `inline`. The wrapper's own build includes it once per
+library; here the plugin's entry (src/host/au/AuEntry.mm) and wrapasauv2.cpp are linked together.
+
+diff --git a/src/detail/auv2/auv2_base_classes.h b/src/detail/auv2/auv2_base_classes.h
+--- a/src/detail/auv2/auv2_base_classes.h
++++ b/src/detail/auv2/auv2_base_classes.h
+@@ -228,7 +228,7 @@
+ #endif
+ };
+ 
+-MIDIOutput::MIDIOutput(int auport, const clap_note_port_info &info) : _info(info), _auport(auport)
++inline MIDIOutput::MIDIOutput(int auport, const clap_note_port_info &info) : _info(info), _auport(auport)
+ {
+   _midiPacketList = (MIDIPacketList *)_buffer;
+   _current = MIDIPacketListInit(_midiPacketList);
+@@ -244,7 +244,7 @@
+ #endif
+ }
+ 
+-void MIDIOutput::clear()
++inline void MIDIOutput::clear()
+ {
+   _current = MIDIPacketListInit(_midiPacketList);
+   _numEvents = 0;
+@@ -256,7 +256,7 @@
+ #endif
+ }
+ 
+-bool MIDIOutput::addNoteOn(uint8_t channel, uint8_t note, uint8_t velocity)
++inline bool MIDIOutput::addNoteOn(uint8_t channel, uint8_t note, uint8_t velocity)
+ {
+   // once the list is full MIDIPacketListAdd returns nullptr; it must never be
+   // called with a null curPacket, so further events this block are dropped
+@@ -270,7 +270,7 @@
+   ++_numEvents;
+   return (_current != nullptr);
+ }
+-bool MIDIOutput::addNoteOff(uint8_t channel, uint8_t note, uint8_t velocity)
++inline bool MIDIOutput::addNoteOff(uint8_t channel, uint8_t note, uint8_t velocity)
+ {
+   if (!_current) return false;
+   uint8_t ev[3] = {static_cast<uint8_t>((uint8_t)0x80u | (channel & 0xF)),
+@@ -283,7 +283,7 @@
+   return (_current != nullptr);
+ }
+ 
+-bool MIDIOutput::addMIDI3Byte(const uint8_t *threebytes)
++inline bool MIDIOutput::addMIDI3Byte(const uint8_t *threebytes)
+ {
+   if (!_current) return false;
+   auto cmd = (threebytes[0] >> 4) & 0xFu;
+@@ -314,7 +314,7 @@
+   return (_current != nullptr);
+ }
+ 
+-bool MIDIOutput::addSysEx(const uint8_t *data, uint32_t size)
++inline bool MIDIOutput::addSysEx(const uint8_t *data, uint32_t size)
+ {
+   if (!_current || !data || size == 0) return false;
+   // MIDIPacketListAdd splits the payload across packets as needed, but the
+@@ -331,7 +331,7 @@
+ }
+ 
+ #if AUSDK_MIDI2_AVAILABLE
+-void MIDIOutput::appendUMPSysEx(const uint8_t *data, uint32_t size)
++inline void MIDIOutput::appendUMPSysEx(const uint8_t *data, uint32_t size)
+ {
+   if (__builtin_available(macOS 11.0, *))
+   {
