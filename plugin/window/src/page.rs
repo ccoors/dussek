@@ -2,7 +2,7 @@
 //! where there is no room for two.
 
 use crate::curve::Touch;
-use crate::data::{Edit, Format, Item, Kind, Note, PeIds, Place, Scene};
+use crate::data::{Ask, Edit, Format, Item, Kind, Note, PeIds, Place, Scene};
 use crate::felt::FeltTab;
 use crate::mics::Mics;
 use crate::pad::Pad;
@@ -25,6 +25,10 @@ pub struct Page {
     /// the buttons of an item that waits for MIDI, as drawn last
     pub waits: Vec<Rect>,
     note: Option<(Note, f64)>,
+    /// a file's path, typed: where the system has no dialog
+    pub ask: Option<Ask>,
+    /// kept free at the bottom
+    pub bottom: f32,
     /// the names' column
     names: f32,
     pub rects: HashMap<u32, Rect>,
@@ -57,6 +61,8 @@ impl Page {
             typed: None,
             waits: Vec::new(),
             note: None,
+            ask: None,
+            bottom: 0.0,
             names: look::NAME,
             rects: HashMap::new(),
             touch: Touch::default(),
@@ -77,6 +83,9 @@ impl Page {
         ui.painter().rect_filled(ui.max_rect(), 0.0, look::BACK); // the parts leave some of it free
         self.follow(ui, out);
         self.wait(ui, items, out);
+        if self.bottom > 0.0 {
+            Panel::bottom("free").exact_size(self.bottom).resizable(false).show_separator_line(false).frame(egui::Frame::NONE).show(ui, |_| {});
+        }
         self.rects.clear();
         if self.typing.as_ref().is_some_and(|t| !items.iter().any(|i| i.id == t.id)) {
             self.typing = None; // its row is gone
@@ -105,6 +114,37 @@ impl Page {
         self.mics.done(out);
         self.pad.done(&self.ids, out);
         self.message(ui);
+        self.path(ui, out);
+    }
+
+    fn path(&mut self, ui: &Ui, out: &Shared) {
+        let Some(a) = &mut self.ask else { return };
+        let mut done = None;
+        let m = egui::Modal::new(egui::Id::unique("path")).show(ui.ctx(), |ui| {
+            ui.set_width((ui.ctx().content_rect().width() - 60.0).clamp(80.0, 420.0));
+            ui.label(RichText::new(&a.title).color(look::TEXT));
+            ui.label(RichText::new("No file dialog on this system: type the path").size(12.0).color(look::DIM));
+            let e = ui.add(egui::TextEdit::singleline(&mut a.path).desired_width(f32::INFINITY));
+            ui.ctx().accesskit_node_builder(e.id, |n| n.set_label("Path"));
+            if std::mem::take(&mut a.fresh) {
+                e.request_focus();
+            }
+            let enter = e.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+            ui.horizontal(|ui| {
+                if ui.button("Open").clicked() || enter {
+                    done = Some(crate::files::home(a.path.trim()));
+                } else if ui.button("Cancel").clicked() {
+                    done = Some(String::new());
+                }
+            });
+        });
+        if m.should_close() {
+            done.get_or_insert_default();
+        }
+        if let Some(path) = done {
+            out.edit(Edit::File(a.id, path));
+            self.ask = None;
+        }
     }
 
     /// notes the engine heard, each with the time since

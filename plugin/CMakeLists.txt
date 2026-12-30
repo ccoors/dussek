@@ -183,6 +183,7 @@ function(pe_add_window t p)
   if(PE_EGUI)
     target_sources(${t} PRIVATE src/host/EguiWindow.cpp)
     target_include_directories(${t} PRIVATE src src/plugins/${p})
+    target_compile_definitions(${t} PRIVATE PE_WINDOW_ICON="ui/WindowIcon-${p}.inc")
     target_link_libraries(${t} PRIVATE pe_flags pe_common)
     if(UNIX AND NOT APPLE) # AccessKit's thread outlives the last window: the file stays loaded
       target_link_options(${t} PRIVATE "LINKER:-z,nodelete")

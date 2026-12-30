@@ -6,7 +6,9 @@ mod access;
 mod analysis;
 mod curve;
 mod data;
+mod desk;
 mod felt;
+mod files;
 mod look;
 mod mics;
 #[cfg(test)]
@@ -32,8 +34,9 @@ pub use dussek::ffi::*;
 use baseview::dpi::{LogicalSize, PhysicalSize};
 use baseview::host::{Host, HostCallbacks};
 use egui_baseview::{EguiWindow, EguiWindowSettings, Frame, RepaintNotifier};
-use data::{Edit, Item, Note, PeEdit, PeIds, PeItem, PeScene, PeWindowSetup, Scene, text};
-use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle};
+use data::{Ask, Edit, Item, Note, PeEdit, PeIds, PeItem, PeScene, PeWindowSetup, Scene, text};
+use files::Files;
+use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, RawWindowHandle, WindowHandle};
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::ffi::{CString, c_char};
@@ -52,6 +55,7 @@ pub struct Shared {
     notes: Mutex<Vec<Note>>,
     copied: Mutex<Option<String>>,
     played: Mutex<Vec<(u8, Instant)>>,
+    asked: Mutex<Option<Ask>>,
     handle: AtomicUsize,
 }
 
@@ -124,6 +128,7 @@ impl Shared {
 
 struct App {
     ctx: Option<egui::Context>,
+    zoom: f32,
     shared: Arc<Shared>,
     page: page::Page,
 }
@@ -162,8 +167,20 @@ impl egui_baseview::App for App {
         for n in lock(&self.shared.notes).drain(..) {
             self.page.note(ui.ctx(), n);
         }
+        if let Some(a) = lock(&self.shared.asked).take() {
+            self.page.ask = Some(a);
+        }
         let zoom = scene.zoom.max(50) as f32 / 100.0;
-        if ui.ctx().zoom_factor() != zoom {
+        let now = ui.ctx().zoom_factor();
+        if now != self.zoom {
+            self.zoom = now;
+            let s = frame.baseview_window().size();
+            let k = s.scale_factor as f32 * now;
+            let keep = egui::vec2(s.physical.width as f32, s.physical.height as f32) / k;
+            // the window's size is the plugin's to change, who asks the host: else it would grow with the zoom here
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::InnerSize(keep));
+        }
+        if now != zoom {
             ui.ctx().set_zoom_factor(zoom); // from the next frame on
         }
         if let Some(t) = lock(&self.shared.copied).take() {
@@ -193,6 +210,12 @@ impl HasWindowHandle for Parent {
     }
 }
 
+impl HasDisplayHandle for Parent {
+    fn display_handle(&self) -> Result<DisplayHandle<'_>, HandleError> {
+        Err(HandleError::NotSupported) // asked for by a file dialog, which does without
+    }
+}
+
 /// a size the window took by itself, until the plugin asks
 struct Sizes(Rc<Cell<Option<(u32, u32)>>>);
 
@@ -215,6 +238,7 @@ pub struct PeWindow {
     shared: Arc<Shared>,
     repaint: RepaintNotifier,
     asked: Rc<Cell<Option<(u32, u32)>>>,
+    files: Files,
     /// the text of the edit handed over last
     last: RefCell<CString>,
 }
@@ -243,11 +267,18 @@ pub unsafe extern "C" fn pe_window_open(s: *const PeWindowSetup) -> *mut PeWindo
         }
         let mut page = page::Page::new(s.format, s.ids);
         page.panels.reader = Some(s.reader);
-        let app = App { ctx: None, shared: shared.clone(), page };
+        page.bottom = s.bottom as f32;
+        let app = App { ctx: None, zoom: 1.0, shared: shared.clone(), page };
         let asked = Rc::new(Cell::new(None));
         let host = Host::new().with_main_thread(Woken).with_callbacks(Sizes(asked.clone()));
         match EguiWindow::create_with_host(settings, app, Some(host)) {
-            Ok(window) => Box::into_raw(Box::new(PeWindow { window, shared, repaint, asked, last: RefCell::default() })),
+            Ok(window) => {
+                let icon = if s.icon.is_null() { &[] } else { unsafe { std::slice::from_raw_parts(s.icon, s.icon_count) } };
+                if s.parent == 0 {
+                    desk::made(shared.handle.load(Ordering::Acquire), &text(s.title), &text(s.class_name), s.program, icon);
+                }
+                Box::into_raw(Box::new(PeWindow { window, shared, repaint, asked, files: Files::default(), last: RefCell::default() }))
+            }
             Err(e) => {
                 eprintln!("the window cannot be opened: {e}");
                 std::ptr::null_mut()
@@ -371,8 +402,28 @@ pub unsafe extern "C" fn pe_window_copy(w: *mut PeWindow, what: *const c_char) {
 /// # Safety
 /// as `pe_window_show`
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn pe_window_browse(w: *mut PeWindow, id: u32, _title: *const c_char, _folder: *const c_char) {
-    unsafe { &*w }.shared.edit(Edit::File(id, String::new())); // none chosen
+pub unsafe extern "C" fn pe_window_browse(w: *mut PeWindow, id: u32, title: *const c_char, folder: *const c_char) {
+    let w = unsafe { &*w };
+    safely((), || {
+        let owner = Parent(w.shared.handle.load(Ordering::Acquire));
+        w.files.ask(id, text(title), text(folder), &owner, w.shared.clone(), w.repaint.clone());
+    });
+}
+
+/// # Safety
+/// as `pe_window_show`
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pe_window_title(w: *mut PeWindow, title: *const c_char) {
+    let w = unsafe { &*w };
+    safely((), || desk::title(w.shared.handle.load(Ordering::Acquire), &text(title)));
+}
+
+/// # Safety
+/// as `pe_window_show`
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pe_window_owner(w: *mut PeWindow, owner: usize) {
+    let w = unsafe { &*w };
+    safely((), || desk::owner(w.shared.handle.load(Ordering::Acquire), owner));
 }
 
 /// # Safety

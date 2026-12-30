@@ -1,0 +1,47 @@
+On X11 the host's scale counts before the system's, and a new window is made at it: it was made at the system's (or 1), and a
+host's later one did not reach the size the window tells.
+
+diff --color -ru a/src/platform/x11/sizing.rs b/src/platform/x11/sizing.rs
+--- a/src/platform/x11/sizing.rs	2026-12-30 09:56:56.909032113 +0100
++++ b/src/platform/x11/sizing.rs	2026-12-30 09:56:56.918707270 +0100
+@@ -114,10 +114,7 @@
+         let previous_scale = shared.sizing_state.scale_factor();
+         shared.sizing_state.host_suggested_scale_factor.set(Some(scale));
+ 
+-        // If the scaling factor is already provided by the system, do nothing
+-        if shared.sizing_state.system_scale_factor.get().is_some() {
+-            return Ok(());
+-        };
++        shared.main_thread_shared.sizing.set_scaling_factor(scale);
+ 
+         let current_logical_size = shared.sizing_state.size().to_logical::<f64>(previous_scale);
+         let new_physical_size = current_logical_size.to_physical(scale);
+@@ -140,7 +137,7 @@
+         settings: &WindowSettings,
+     ) -> Result<Self, FatalError> {
+         let scaling = connection.resources.xft_dpi.map(|dpi| dpi as f64 / 96.0);
+-        let initial_scale_factor = scaling.unwrap_or(1.0);
++        let initial_scale_factor = settings.fallback_scale_factor.or(scaling).unwrap_or(1.0);
+ 
+         let sizing_strategy = SizingStrategy::from_settings(settings);
+         let window_size = settings.size.to_physical(initial_scale_factor);
+@@ -156,14 +153,15 @@
+     }
+ 
+     pub fn scale_factor(&self) -> f64 {
+-        if let Some(factor) = self.system_scale_factor.get() {
+-            return factor;
+-        };
+-
++        // Patched: the host's first, a plugin's window is part of its
+         if let Some(factor) = self.host_suggested_scale_factor.get() {
+             return factor;
+         }
+ 
++        if let Some(factor) = self.system_scale_factor.get() {
++            return factor;
++        };
++
+         1.0
+     }
+ 

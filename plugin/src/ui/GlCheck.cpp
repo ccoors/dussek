@@ -12,7 +12,7 @@ namespace pe {
 std::string openGlMissingText(PluginKind k)
 {
     return std::string(identity(k).name) + "'s window needs OpenGL 2 or newer, and this display offers an older one (Remote Desktop, "
-           "or a virtual machine without 3D acceleration): the window stays black. The sound still plays. On "
+           "or a virtual machine without 3D acceleration): the window cannot be shown. The sound still plays. On "
            "the computer itself, with its graphics driver, the window draws as usual.";
 }
 

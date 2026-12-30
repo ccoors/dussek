@@ -1,7 +1,7 @@
 #pragma once
 #include <string>
 // A display that offers no OpenGL 2 (Windows' own 1.1 renderer: Remote Desktop, a virtual machine
-// without 3D acceleration): NanoVG gets no context and the window stays black. The player is told.
+// without 3D acceleration): the window cannot be shown. The player is told.
 
 #include "PluginKind.hpp"
 

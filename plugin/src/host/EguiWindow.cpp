@@ -2,18 +2,23 @@
 // Window.cpp and PianoUI.cpp (PE_EGUI).
 #include "Catalog.hpp"
 #include "Format.hpp"
+#include "GlCheck.hpp"
 #include "PluginTarget.hpp"
 #include "TelemetryClient.hpp"
+#include "UiState.hpp"
 #include "Paths.hpp"
 #include "Window.h"
+#include PE_WINDOW_ICON
 #include "WindowModel.hpp"
 #include "host/Window.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <climits>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 #include <thread>
 #ifdef _WIN32
 #include <windows.h>
@@ -24,7 +29,12 @@
 namespace pe::host {
 
 namespace {
-constexpr uint32_t kLeastWidth = 460, kLeastHeight = 320;
+constexpr uint32_t kLeastWidth = 460, kLeastHeight = 320; // at any zoom: what it enlarges scrolls
+#if defined(PE_WRAPPED_AU)
+constexpr uint32_t kBottom = 24; // GarageBand puts its own resize target over the bottom center of an AudioUnit's view
+#else
+constexpr uint32_t kBottom = 0;
+#endif
 #if defined(PE_STANDALONE_UI)
 constexpr bool kStandalone = true;
 #else
@@ -91,7 +101,11 @@ public:
     void scaleChanged(double scale) override
     {
         fScale = scale;
+        const WindowSize before = size();
         pe_window_scale(fWindow, scale);
+        const WindowSize s = size();
+        if (fParent != 0 && (s.width != before.width || s.height != before.height) && !fOwner.requestSize(s))
+            setSize(before); // no room: it scrolls
     }
     void idle() override
     {
@@ -99,15 +113,18 @@ public:
         fModel.idle(nowMs());
         played();
         uint32_t w = 0, h = 0;
-        if (pe_window_asks_size(fWindow, &w, &h))
+        if (pe_window_asks_size(fWindow, &w, &h) && fParent != 0)
             fOwner.requestSize({ w, h });
+        const WindowSize now = size();
+        if (now.height != fSeen)
+            fResize.hostResized(fSeen = now.height, nowMs());
         send();
     }
 
     WindowSize size() const override { return measured().size; }
     WindowSize minimumSize() const override
     {
-        const double k = scale() * fZoom / 100.0;
+        const double k = scale();
         return { (uint32_t)(kLeastWidth * k), (uint32_t)(kLeastHeight * k) };
     }
     void setSize(WindowSize s) override { pe_window_resize(fWindow, s.width, s.height); }
@@ -136,8 +153,16 @@ public:
         fVisible = visible;
     }
     bool visible() const override { return fVisible && pe_window_is_open(fWindow); }
-    void setTitle(const char*) override { } // baseview takes one when it makes the window, none later
-    void setTransient(uintptr_t) override { } // nor does it have this
+    void setTitle(const char* title) override
+    {
+        fTitle = title;
+        pe_window_title(fWindow, title);
+    }
+    void setTransient(uintptr_t window) override
+    {
+        fTransient = window;
+        pe_window_owner(fWindow, window);
+    }
 
     void run() override
     {
@@ -161,13 +186,16 @@ private:
     {
         const double k = fZoom / 100.0;
         const auto at = [k](uint32_t x) { return (uint32_t)std::lround(x * k); };
-        const PeWindowSetup s = { PE_PLUGIN_NAME, fParent, fScale, at(PE_UI_DEFAULT_WIDTH), at(PE_UI_DEFAULT_HEIGHT), at(kLeastWidth),
-            at(kLeastHeight), WindowModel::ids(),
+        const PeWindowSetup s = { fTitle.c_str(), PE_PLUGIN_BRAND "-" PE_PLUGIN_NAME, kStandalone, kPeWindowIcon, std::size(kPeWindowIcon), fParent,
+            fScale, at(PE_UI_DEFAULT_WIDTH), at(PE_UI_DEFAULT_HEIGHT + kBottom), kLeastWidth, kLeastHeight, kBottom, WindowModel::ids(),
             [](uint32_t id, float value, char* out, size_t size) { std::snprintf(out, size, "%s", id < kParamCount ? formatValue(id, value).c_str() : ""); },
             reader() };
         fWindow = pe_window_open(&s);
         if (fWindow == nullptr)
             return;
+        if (fTransient != 0)
+            pe_window_owner(fWindow, fTransient);
+        fSeen = size().height;
         fFresh = true;
         send();
         if (fParent != 0)
@@ -240,19 +268,27 @@ private:
     }
     void zoomed(int percent) override
     {
-        const double k = (double)percent / fZoom;
+        const uint64_t now = nowMs();
+        const WindowSize least = minimumSize();
+        const uint32_t width = fResize.pending(now) ? fAsked : size().width; // the host may not have answered the last one yet
+        fAsked = std::max(least.width, (uint32_t)std::lround(width * (double)percent / fZoom));
+        const WindowSize s = { fAsked, fResize.zoomed(size().height, fZoom, percent, least.height, now) };
         fZoom = percent;
-        const WindowSize now = size();
-        const WindowSize s = { (uint32_t)std::lround(now.width * k), (uint32_t)std::lround(now.height * k) };
         if (fParent == 0 || fOwner.requestSize(s))
             setSize(s);
+        else
+            fResize = {}; // refused: as large as it was
     }
 
     WindowOwner& fOwner;
     const uintptr_t fParent;
     double fScale;
+    std::string fTitle = PE_PLUGIN_NAME;
+    uintptr_t fTransient = 0;
     WindowModel fModel;
     int fZoom;
+    WindowResizeTracker fResize;
+    uint32_t fAsked = 0, fSeen = 0; // the width asked for last; the height the window had last
     PeWindow* fWindow = nullptr;
     TelemetryClient fNotes, fPanel;
     bool fFresh = true, fVisible = false, fQuit = false;
@@ -264,7 +300,10 @@ WindowSize Window::defaultSize() { return { PE_UI_DEFAULT_WIDTH, PE_UI_DEFAULT_H
 std::unique_ptr<Window> Window::open(WindowOwner& owner, uintptr_t parent, double scale)
 {
     auto w = std::make_unique<EguiWindow>(owner, parent, scale);
-    return w->good() ? std::move(w) : nullptr;
+    if (w->good())
+        return w;
+    reportMissingOpenGl(kKind);
+    return nullptr;
 }
 
 } // namespace pe::host

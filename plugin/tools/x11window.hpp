@@ -54,6 +54,29 @@ struct X11Window {
         const ::Window c = child();
         return c != 0 && XGetWindowAttributes(d, c, &a) ? std::to_string(a.width) + "x" + std::to_string(a.height) : std::string("none");
     }
+    /// the shown top window of this name: whether it stays above this one
+    std::string named(const std::string& title) const
+    {
+        ::Window root, parent, *kids = nullptr, over = 0;
+        unsigned n = 0;
+        std::string found = "none";
+        XQueryTree(d, DefaultRootWindow(d), &root, &parent, &kids, &n);
+        for (unsigned i = 0; i < n; ++i) {
+            Atom type = 0;
+            int format = 0;
+            unsigned long count = 0, rest = 0;
+            unsigned char* name = nullptr;
+            XWindowAttributes a {};
+            if (XGetWindowProperty(d, kids[i], XInternAtom(d, "_NET_WM_NAME", False), 0, 256, False, AnyPropertyType, &type, &format, &count, &rest, &name) != Success || name == nullptr)
+                continue;
+            if (title == (const char*)name && XGetWindowAttributes(d, kids[i], &a) && a.map_state == IsViewable)
+                found = XGetTransientForHint(d, kids[i], &over) && over == w ? "above the host's" : "shown";
+            XFree(name);
+        }
+        if (kids != nullptr)
+            XFree(kids);
+        return found;
+    }
     void click(int x, int y)
     {
         const auto now = [] { return (Time)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); };

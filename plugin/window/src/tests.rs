@@ -998,7 +998,7 @@ fn closing_while_a_key_is_down_releases_it() {
     b.button(p, true, Modifiers::NONE);
     let page = std::mem::replace(b.h.state_mut(), Page::new(db, IDS));
     b.edits();
-    drop(crate::App { ctx: None, shared: b.out.clone(), page });
+    drop(crate::App { ctx: None, zoom: 1.0, shared: b.out.clone(), page });
     assert_eq!(b.edits(), [Edit::Note(60, 0.0)]);
 }
 
@@ -1131,7 +1131,7 @@ fn the_engine_writes_only_while_a_panel_is_open() {
     b.h.step();
     assert_eq!(e.take().calls, [77, 0, 78]);
     let page = std::mem::replace(b.h.state_mut(), Page::new(db, IDS));
-    drop(crate::App { ctx: None, shared: b.out.clone(), page });
+    drop(crate::App { ctx: None, zoom: 1.0, shared: b.out.clone(), page });
     assert_eq!(e.borrow().calls, [0], "the window is closed");
 }
 
@@ -1276,5 +1276,69 @@ fn a_panel_leaves_the_controls_their_room() {
         b.h.get_by_role_and_label(egui::accesskit::Role::Slider, "Bass").scroll_to_me();
         b.h.run_steps(20);
         assert!(b.at("Bass").bottom() <= r.top(), "{w} x {h}");
+    }
+}
+
+// ---- the window's edges and files
+
+fn ask() -> crate::data::Ask {
+    crate::data::Ask { id: 12, title: "Choose a Scala scale (.scl)".into(), path: "/tunings/".into(), fresh: true }
+}
+
+#[test]
+fn a_path_is_typed_where_there_is_no_dialog() {
+    for (keys, want) in [(Key::Enter, "/tunings/x.scl"), (Key::Escape, "")] {
+        let mut b = Bench::new(vec![slider(7, "Bass")]);
+        b.h.state_mut().ask = Some(ask());
+        b.h.run_steps(3);
+        b.h.event(Event::Text("x.scl".into()));
+        b.h.run_steps(2);
+        assert_eq!(b.edits(), []);
+        b.h.key_press(keys);
+        b.h.run_steps(3);
+        assert_eq!(b.edits(), [Edit::File(12, want.into())]);
+        assert!(b.h.state().ask.is_none());
+    }
+    for (button, want) in [("Open", "/tunings/"), ("Cancel", "")] {
+        let mut b = Bench::new(vec![slider(7, "Bass")]);
+        b.h.state_mut().ask = Some(ask());
+        b.h.run_steps(3);
+        b.h.get_by_label(button).click();
+        b.h.run_steps(3);
+        assert_eq!(b.edits(), [Edit::File(12, want.into())]);
+    }
+}
+
+#[test]
+fn a_typed_path_may_begin_at_home() {
+    let mut b = Bench::new(vec![slider(7, "Bass")]);
+    b.h.state_mut().ask = Some(crate::data::Ask { path: "~/".into(), ..ask() });
+    b.h.run_steps(3);
+    b.h.event(Event::Text("x.scl ".into()));
+    b.h.run_steps(2);
+    b.h.key_press(Key::Enter);
+    b.h.run_steps(3);
+    let home = std::env::var("HOME").unwrap();
+    assert_eq!(b.edits(), [Edit::File(12, format!("{home}/x.scl"))]);
+}
+
+#[test]
+fn a_host_s_handle_has_the_bottom_free() {
+    let mut b = Bench::sized(vec![slider(7, "Bass")], analysis(), 900.0, 620.0);
+    b.h.step();
+    let before = b.h.get_by_label("Analysis").rect().bottom();
+    b.h.state_mut().bottom = 24.0;
+    b.h.run_steps(2);
+    assert_eq!(b.h.get_by_label("Analysis").rect().bottom(), before - 24.0);
+}
+
+#[test]
+fn the_smallest_window_at_the_largest_zoom_draws() {
+    for (w, h) in [(115.0, 80.0), (40.0, 20.0)] {
+        for diag in 0..5 {
+            let mut b = Bench::sized(vec![slider(7, "Bass")], Scene { diag, ..analysis() }, w, h);
+            b.h.state_mut().ask = Some(ask());
+            b.h.run_steps(3);
+        }
     }
 }

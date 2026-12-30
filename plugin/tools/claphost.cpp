@@ -383,7 +383,7 @@ struct WindowHost : X11Window {
     std::map<clap_id, uint32_t> timers;
     clap_id nextTimer = 1;
     int flushes = 0;
-    bool playing = false, deaf = false; // deaf: comes for no flush
+    bool playing = false, deaf = false, full = false; // deaf: comes for no flush; full: no room for a larger window
     int knob = -1; // a MIDI knob's next position (CC 21, the brass's growl)
     struct Out { uint16_t type; clap_id id; double value; };
     std::vector<Out> out;
@@ -395,7 +395,10 @@ struct WindowHost : X11Window {
         static const clap_host_gui_t hostGui = { [](const clap_host_t*) {},
             [](const clap_host_t* h, uint32_t x, uint32_t y) {
                 WindowHost& s = self(h);
+                if (s.full)
+                    return false;
                 XResizeWindow(s.d, s.w, x, y);
+                s.gui->set_size(s.p, x, y);
                 return true;
             },
             [](const clap_host_t*) { return true; }, [](const clap_host_t*) { return true; }, [](const clap_host_t*, bool) {} };
@@ -464,9 +467,9 @@ struct WindowHost : X11Window {
             XSync(d, False);
         }
     }
-    void open(uint32_t& x, uint32_t& y)
+    void open(uint32_t& x, uint32_t& y, double scale = 0)
     {
-        if (!gui->create(p, CLAP_WINDOW_API_X11, false) || !gui->get_size(p, &x, &y))
+        if (!gui->create(p, CLAP_WINDOW_API_X11, false) || (scale > 0 && !gui->set_scale(p, scale)) || !gui->get_size(p, &x, &y))
             fail("the window was not created");
         make(x, y);
         clap_window_t cw {};
@@ -567,6 +570,35 @@ void windowed(const clap_plugin_factory_t* factory, const char* id, const std::s
     h.close();
     h.open(cx, cy);
     XSync(h.d, False);
+    h.close();
+    h.open(cx, cy, 1.5);
+    h.run(1);
+    say("at 150 %", std::to_string(cx) + "x" + std::to_string(cy) + ", inside " + h.place());
+    writeFile(prefix + "-4.ppm", h.picture());
+    h.gui->set_scale(h.p, 1);
+    h.run(0.5);
+    say("back at 100 %", h.place());
+    h.full = true;
+    h.gui->set_scale(h.p, 2);
+    h.run(0.5);
+    say("at 200 % without room", h.place());
+    h.close();
+    h.make(300, 200);
+    clap_window_t over {};
+    over.api = CLAP_WINDOW_API_X11;
+    over.x11 = h.w;
+    const char* const title = "Track 1: K\xc3\xb6nig";
+    if (!h.gui->create(h.p, CLAP_WINDOW_API_X11, true) || !h.gui->set_transient(h.p, &over))
+        fail("the window of its own was not created");
+    h.gui->suggest_title(h.p, title);
+    h.gui->show(h.p);
+    h.run(0.5);
+    say("on its own", h.named(title));
+    h.gui->hide(h.p);
+    h.gui->show(h.p);
+    h.gui->suggest_title(h.p, "Track 2");
+    h.run(0.5);
+    say("renamed", h.named("Track 2"));
     say("timers, destroyed with its window open", std::to_string(h.end()));
 }
 #endif

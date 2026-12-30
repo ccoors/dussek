@@ -4,7 +4,7 @@
 use crate::mics::Pair;
 use dussek::ffi::{PeBellPose, PeFeltKeys, PeMicSetup};
 use dussek::telemetry::Frame;
-use std::ffi::{CStr, c_char, c_void};
+use std::ffi::{CStr, c_char, c_ulong, c_void};
 
 type Text = *const c_char;
 
@@ -152,12 +152,17 @@ unsafe impl Send for PeReader {} // the window's thread alone calls it
 #[repr(C)]
 pub struct PeWindowSetup {
     pub title: Text,
+    pub class_name: Text,
+    pub program: bool,
+    pub icon: *const c_ulong,
+    pub icon_count: usize,
     pub parent: usize,
     pub scale: f64,
     pub width: u32,
     pub height: u32,
     pub min_width: u32,
     pub min_height: u32,
+    pub bottom: u32,
     pub ids: PeIds,
     pub format: Format,
     pub reader: PeReader,
@@ -187,6 +192,14 @@ pub fn written(write: impl Fn(*mut c_char, usize) -> usize) -> String {
     let n = write(b.as_mut_ptr() as _, b.len());
     b.truncate(n);
     String::from_utf8_lossy(&b).into_owned()
+}
+
+/// a path to type
+pub struct Ask {
+    pub id: u32,
+    pub title: String,
+    pub path: String,
+    pub fresh: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Default)]

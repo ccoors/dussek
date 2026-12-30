@@ -103,6 +103,8 @@ def peak(wav: Path) -> float:
 
 # a slider in the window as it opens, and its parameter's ID and symbol
 SLIDER = {"dussek": ("740,122", 8, "hammer_hardness"), "weidinger": ("650,36", 0, "volume")}
+if os.environ.get("PE_EGUI"):  # a build with the window in egui
+    SLIDER = {"dussek": ("740,141", 8, "hammer_hardness"), "weidinger": ("450,23", 0, "volume")}
 
 
 def said_in_a_window(b, plugin: str, fmt: str) -> dict[str, str]:
@@ -131,7 +133,8 @@ def window(b, plugin: str, fmt: str) -> list[str]:
     if fmt == "clap":
         edit = rf" begin {slider} set {slider}=\S+ end {slider}"
         want = {"opened": "900x624, inside 900x624, timers 1", "a click, not active": edit, "a click before the host comes": "saved",
-                "a click, playing": edit, "resized": "1100x800", "timers hidden, shown twice": "0, 1", "timers closed": "0", "timers, destroyed with its window open": "0", "again": "900x624"}
+                "a click, playing": edit, "resized": "1100x800", "timers hidden, shown twice": "0, 1", "timers closed": "0", "timers, destroyed with its window open": "0", "again": "900x624",
+                "at 150 %": "1350x936, inside 1350x936", "back at 100 %": "900x624", "at 200 % without room": "900x624", "on its own": "above the host's", "renamed": "above the host's"}
     elif fmt == "vst3":
         edit = rf" begin {slider + s.VST3_FIRST} set {slider + s.VST3_FIRST}=\S+ end {slider + s.VST3_FIRST}"
         want = {"opened": "900x624, inside 900x624, timers 16", "a click, not active": edit, "a click, playing": edit, "resized": "1100x800",
@@ -146,6 +149,16 @@ def window(b, plugin: str, fmt: str) -> list[str]:
     if len(set(picture[20:])) < 20:
         wrong.append("the window is empty")
     return wrong
+
+
+def zoomed(b, plugin: str) -> list[str]:
+    """opened at a saved zoom the window fills the host's, and no more"""
+    (b.work / "config" / "dussek").mkdir(parents=True)  # both plugins'
+    (b.work / "config" / "dussek" / "window.txt").write_text("zoom=150\n")
+    b.env = {**b.env, "XDG_CONFIG_HOME": b.work / "config"}
+    got = said_in_a_window(b, plugin, "clap")
+    want = {"opened": "1350x936, inside 1350x936, timers 1", "again": "1350x936", "back at 100 %": "1350x936"}
+    return [f"{k}: {got.get(k)!r}" for k, v in want.items() if got.get(k) != v] + [v for k, v in got.items() if k == "exit"]
 
 
 def same_samples(b, plugin: str) -> list[str]:
@@ -297,6 +310,8 @@ def jobs(folder: Path, formats: list[str], work: Path, locales: list[str]):
                 yield f"{plugin} standalone {says}", lambda b=bundle(), plugin=plugin, case=case: standalone(b, plugin, case)
         for fmt in (f for f in ("clap", "lv2", "vst3") if f in formats and windowed(f)):
             yield f"{plugin} {fmt} its window", lambda b=bundle(), plugin=plugin, fmt=fmt: window(b, plugin, fmt)
+        if "clap" in formats and windowed("clap"):
+            yield f"{plugin} its window at a saved zoom", lambda b=bundle(), plugin=plugin: zoomed(b, plugin)
 
         for fmt in formats:
             newest = max((p for p in HERE.iterdir() if re.match(r"\d", p.name)), key=lambda p: [int(x) for x in p.name.split(".")])

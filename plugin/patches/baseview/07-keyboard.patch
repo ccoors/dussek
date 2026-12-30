@@ -1,0 +1,128 @@
+X11's keyboard: what is held and the layout come from each key's event, the map is read again when it changes and when the
+window gets the keyboard. Counted from the window's own keys, a Shift let go elsewhere stayed held and a switched layout was
+missed. The key between Shift and Y (< on a German keyboard) typed a backslash in every layout.
+
+diff -ru a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml	2026-12-30 10:06:01.388133194 +0100
++++ b/Cargo.toml	2026-12-30 10:06:01.390584688 +0100
+@@ -97,6 +97,7 @@
+     "dri3",
+     "present",
+     "resource_manager",
++    "xkb",
+     "allow-unsafe-code",
+     "dl-libxcb",
+ ]
+diff -ru a/src/platform/x11/event_loop.rs b/src/platform/x11/event_loop.rs
+--- a/src/platform/x11/event_loop.rs	2026-12-30 10:06:01.402709184 +0100
++++ b/src/platform/x11/event_loop.rs	2026-12-30 10:06:01.390164535 +0100
+@@ -87,6 +87,8 @@
+             .insert_source(request_receiver, |e, _, l| l.handle_main_thread_request(e))
+             .map_err(|e| e.error)?;
+ 
++        XkbcommonState::watch(&window.connection);
++
+         Ok(Self {
+             loop_signal: inner.get_signal(),
+             loop_handle,
+@@ -316,8 +318,13 @@
+                 )));
+             }
+ 
++            XEvent::XkbNewKeyboardNotify(_) | XEvent::XkbMapNotify(_) => {
++                self.xkb_state = XkbcommonState::new(&self.shared.connection);
++            }
++
+             XEvent::FocusIn(event) if event.event == self.shared.raw_id() => {
+                 self.shared.is_focused.set(true);
++                self.xkb_state = XkbcommonState::new(&self.shared.connection); // the layout may be another by now
+                 self.handler.on_event(Event::Window(WindowEvent::Focused));
+             }
+ 
+diff -ru a/src/platform/x11/keyboard.rs b/src/platform/x11/keyboard.rs
+--- a/src/platform/x11/keyboard.rs	2026-12-30 10:06:01.387347142 +0100
++++ b/src/platform/x11/keyboard.rs	2026-12-30 10:06:01.390147853 +0100
+@@ -149,11 +149,11 @@
+         Code::NumpadSubtract => a("-"),
+         Code::NumpadAdd => a("+"),
+         Code::NumpadDecimal => n(m, Key::Named(NamedKey::Delete), "."),
+-        Code::IntlBackslash => s(m, "\\", "|"),
++        Code::IntlBackslash => k(m, "\\", "|", hw_code, xkb_state),
+         Code::F11 => Key::Named(NamedKey::F11),
+         Code::F12 => Key::Named(NamedKey::F12),
+         // This mapping is based on the picture in the w3c spec.
+-        Code::IntlRo => a("\\"),
++        Code::IntlRo => k(m, "\\", "_", hw_code, xkb_state),
+         Code::Convert => Key::Named(NamedKey::Convert),
+         Code::KanaMode => Key::Named(NamedKey::KanaMode),
+         Code::NonConvert => Key::Named(NamedKey::NonConvert),
+@@ -406,7 +406,7 @@
+     // Update the xkbc state
+     let hw_code = hw_keycode.into();
+     if let Some(state) = state {
+-        state.update_key_down(hw_code);
++        state.update(key_press.state.into());
+     }
+ 
+     let code = hardware_keycode_to_code(hw_keycode.into());
+@@ -426,7 +426,7 @@
+     // Update the xkbc state
+     let hw_code = hw_keycode.into();
+     if let Some(state) = state {
+-        state.update_key_up(hw_code);
++        state.update(key_release.state.into());
+     }
+ 
+     let code = hardware_keycode_to_code(hw_keycode.into());
+diff -ru a/src/wrappers/xkbcommon.rs b/src/wrappers/xkbcommon.rs
+--- a/src/wrappers/xkbcommon.rs	2026-12-30 10:06:01.397690154 +0100
++++ b/src/wrappers/xkbcommon.rs	2026-12-30 10:06:01.389746727 +0100
+@@ -9,6 +9,23 @@
+ }
+ 
+ impl XkbcommonState {
++    /// the events of a changed map: Xlib's connection speaks XKB, so no MappingNotify comes
++    pub fn watch(connection: &X11Connection) {
++        use x11rb::connection::RequestConnection;
++        use x11rb::protocol::xkb::{ConnectionExt, EventType, MapPart, SelectEventsAux, ID};
++        let conn = &connection.conn;
++        if !matches!(conn.extension_information(x11rb::protocol::xkb::X11_EXTENSION_NAME), Ok(Some(_))) {
++            return;
++        }
++        let which = EventType::NEW_KEYBOARD_NOTIFY | EventType::MAP_NOTIFY;
++        let all = MapPart::from(0xffu16);
++        let none = EventType::from(0u16);
++        let done = conn.xkb_select_events(ID::USE_CORE_KBD.into(), none, which, all, all, &SelectEventsAux::new());
++        if let Err(e) = done {
++            crate::warn!("Failed to ask for the keyboard's changes: {}", e);
++        }
++    }
++
+     pub fn new(xcb_connection: &X11Connection) -> Option<Self> {
+         let xkb_common = xkbc::xkbcommon_option()?;
+         let xkb_x11 = xkbc::x11::xkbcommon_x11_option()?;
+@@ -67,19 +84,14 @@
+         }
+     }
+ 
+-    pub fn update_key(&mut self, code: Keycode, dir: xkbc::xkb_key_direction) {
++    /// what the event says is held, and the layout: not counted from the keys seen, those pressed and
++    /// let go in another window are missing there
++    pub fn update(&mut self, event_state: u16) {
++        let (held, layout) = (u32::from(event_state & 0xff), u32::from(event_state >> 13 & 3));
+         unsafe {
+-            (self.xkb_common.xkb_state_update_key)(self.state, code, dir);
++            (self.xkb_common.xkb_state_update_mask)(self.state, held, 0, 0, 0, 0, layout);
+         }
+     }
+-
+-    pub fn update_key_down(&mut self, code: Keycode) {
+-        self.update_key(code, xkbc::xkb_key_direction::XKB_KEY_DOWN)
+-    }
+-
+-    pub fn update_key_up(&mut self, code: Keycode) {
+-        self.update_key(code, xkbc::xkb_key_direction::XKB_KEY_UP)
+-    }
+ }
+ 
+ impl Drop for XkbcommonState {
