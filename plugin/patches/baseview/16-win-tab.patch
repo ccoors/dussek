@@ -1,0 +1,97 @@
+Windows: a host's Tab leads into the window as into any other control (WS_TABSTOP), and past the last control on to the host's next one
+(WindowContext::entered_by_tab, leave_by_tab).
+
+diff -ru a/src/context.rs b/src/context.rs
+--- a/src/context.rs	2026-12-30 19:10:29.698540892 +0100
++++ b/src/context.rs	2026-12-30 19:10:29.666755944 +0100
+@@ -69,6 +69,25 @@
+         let _ = wanted;
+     }
+ 
++    /// If a Tab of the host's brought the keyboard here (Windows) since the last call: whether it goes backward.
++    pub fn entered_by_tab(&self) -> Option<bool> {
++        #[cfg(target_os = "windows")]
++        return self.inner.entered_by_tab.take();
++        #[cfg(not(target_os = "windows"))]
++        None
++    }
++
++    /// Gives the keyboard to the host's next control, or the one before. `false`: there is none.
++    pub fn leave_by_tab(&self, back: bool) -> bool {
++        #[cfg(target_os = "windows")]
++        return self.inner.leave_by_tab(back);
++        #[cfg(not(target_os = "windows"))]
++        {
++            let _ = back;
++            false
++        }
++    }
++
+     /// Resizes this window to the given `size`.
+     ///
+     /// The given `size` can either be in [physical](dpi::PhysicalSize) or
+diff -ru a/src/platform/win/window.rs b/src/platform/win/window.rs
+--- a/src/platform/win/window.rs	2026-12-30 19:10:29.703330121 +0100
++++ b/src/platform/win/window.rs	2026-12-30 19:10:29.666351661 +0100
+@@ -701,6 +701,13 @@
+             }
+         }
+         WM_SETFOCUS => {
++            // a Tab of the host's, still down; Alt+Tab is the system's
++            use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_MENU, VK_SHIFT, VK_TAB};
++            let down = |key: u16| unsafe { GetKeyState(key.into()) } < 0;
++            if window_state.shared.parented.get() && down(VK_TAB) && !down(VK_MENU) {
++                window_state.entered_by_tab.set(Some(down(VK_SHIFT)));
++                window_state.keys_wanted.set(true);
++            }
+             window_bv.handle_event(Event::Window(WindowEvent::Focused));
+ 
+             None
+diff -ru a/src/platform/win/window_state.rs b/src/platform/win/window_state.rs
+--- a/src/platform/win/window_state.rs	2026-12-30 19:10:29.698574797 +0100
++++ b/src/platform/win/window_state.rs	2026-12-30 19:10:29.666333236 +0100
+@@ -31,6 +31,7 @@
+     pub hwnd: HWnd,
+     pub keyboard_state: RefCell<KeyboardState>,
+     pub keys_wanted: Cell<bool>,
++    pub entered_by_tab: Cell<Option<bool>>,
+     pub mouse_button_counter: Cell<usize>,
+     pub mouse_was_outside_window: Cell<bool>,
+     pub cursor_icon: Cell<MouseCursor>,
+@@ -52,6 +53,7 @@
+             hwnd,
+             keyboard_state: RefCell::new(KeyboardState::new()),
+             keys_wanted: Cell::new(true),
++            entered_by_tab: Cell::new(None),
+             mouse_button_counter: Cell::new(0),
+             mouse_was_outside_window: true.into(),
+             cursor_icon: Cell::new(MouseCursor::Default),
+@@ -87,6 +89,16 @@
+         HWnd::get_focused_window() == self.hwnd.as_raw()
+     }
+ 
++    pub fn leave_by_tab(&self, back: bool) -> bool {
++        use windows_sys::Win32::UI::Input::KeyboardAndMouse::SetFocus;
++        use windows_sys::Win32::UI::WindowsAndMessaging::{GetAncestor, GetNextDlgTabItem, GA_ROOT};
++        let own = self.hwnd.as_raw();
++        unsafe {
++            let next = GetNextDlgTabItem(GetAncestor(own, GA_ROOT), own, back.into());
++            !next.is_null() && next != own && !SetFocus(next).is_null()
++        }
++    }
++
+     pub fn focus(&self) -> Result<(), super::PlatformError> {
+         self.hwnd.set_focus()?;
+         Ok(())
+diff -ru a/src/wrappers/win32/style.rs b/src/wrappers/win32/style.rs
+--- a/src/wrappers/win32/style.rs	2026-12-30 19:10:29.663745673 +0100
++++ b/src/wrappers/win32/style.rs	2026-12-30 19:10:29.665258163 +0100
+@@ -10,7 +10,7 @@
+ impl WindowStyle {
+     pub fn from_settings(settings: &WindowSettings) -> Self {
+         if settings.parent.is_some() || settings.wait_for_parent {
+-            return Self { style: WS_CHILD, style_ex: 0 };
++            return Self { style: WS_CHILD | WS_TABSTOP, style_ex: 0 };
+         }
+ 
+         let mut style = Self {

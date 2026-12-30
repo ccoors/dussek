@@ -60,6 +60,7 @@ void WindowModel::choose(uint32_t id, int32_t code, const std::string& typed)
             for (const Preset* p : offered(row))
                 if (p->name == what && p->shipped == (verb[0] == 's')) {
                     const Preset chosen = *p;
+                    fLastPreset[row] = { chosen.name, chosen.shipped };
                     return applyPreset(chosen);
                 }
         } else if (verb == "save" + scope) {
@@ -136,16 +137,22 @@ std::vector<const Preset*> WindowModel::offered(uint32_t row) const
 }
 
 /// the preset the controls still have (a full one: the instrument too), -1: none; the user's before the shipped (saved under
-/// a name, the row shows that name)
+/// a name, the row shows that name), and of several alike the one chosen or saved last
 int WindowModel::currentPreset(uint32_t row) const
 {
     const std::vector<const Preset*> o = offered(row);
+    const auto last = fLastPreset.find(row);
+    int found = -1;
     for (const bool shipped : { false, true })
         for (size_t k = 0; k < o.size(); ++k)
             if (o[k]->shipped == shipped && matchingPreset(fSetup.kind, { o[k] }, fValues) == 0
-                && (row != kPresetRow || presetInstrument(*o[k]) == fChoice.id))
-                return (int)k;
-    return -1;
+                && (row != kPresetRow || presetInstrument(*o[k]) == fChoice.id)) {
+                if (last != fLastPreset.end() && last->second == std::pair(o[k]->name, shipped))
+                    return (int)k;
+                if (found < 0)
+                    found = (int)k;
+            }
+    return found;
 }
 
 /// the instrument a full preset chooses: its own, else (Default, a user's preset without one) the menu's first
@@ -241,6 +248,7 @@ void WindowModel::savePreset(uint32_t row, const std::string& typed)
         return;
     }
     fUserPresets = loadUserPresets(fSetup.kind, fSetup.presets);
+    fLastPreset[row] = { name, false };
     std::string kind = bodyName(body);
     std::replace(kind.begin(), kind.end(), '_', ' ');
     fPort.note("Saved", "“" + name + "” is among the presets" + (row == kMicPresetRow ? " of every " + kind + "." : std::string(".")), shownRow(row), 1500);

@@ -10,6 +10,7 @@ what holds it in place, and how a change to it is made.
 |---|---|---|
 | a DAW session's parameters | the parameter's symbol (LV2, and the VST3's and CLAP's session, one text); its index for automation (VST3, CLAP) | the parameter lock |
 | the plugin's state | its keys (`_state_version`, `ui`, `instrument`, `velocity_curve`, `morph`, `felt`, `scale_file`; both plugins) | the state's version and its migrations |
+| the plugin window's size | `window_size` in the VST3's and CLAP's session (width, height, the scaling they are at) | left out: the default, or the size the host tells |
 | the instrument chosen | the instrument's folder name | instrument aliases |
 | an instrument's files | `instrument.json` (its `format`), `data.bin` | the frozen formats |
 | presets, MIDI maps | their files | a version in each file |

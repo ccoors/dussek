@@ -189,9 +189,20 @@ impl egui_baseview::App for App {
         if let Some(t) = lock(&self.shared.copied).take() {
             ui.ctx().copy_text(t);
         }
+        if self.page.edges
+            && let Some(back) = frame.baseview_window().entered_by_tab()
+        {
+            self.page.go = Some(back);
+        }
         let now = ui.input(|i| i.time);
         self.page.played(now, lock(&self.shared.played).drain(..).map(|(v, t)| (v, t.elapsed().as_secs_f64())));
         self.page.show(ui, &items, &scene, &self.shared);
+        if let Some(back) = self.page.leaves.take()
+            && !frame.baseview_window().leave_by_tab(back)
+        {
+            self.page.go = Some(back); // nowhere to go: round
+            ui.ctx().request_repaint();
+        }
         let keys = self.page.wants_keys(ui.ctx());
         frame.set_key_capture(if keys { KeyCapture::CaptureAll } else { KeyCapture::IgnoreAll });
         frame.baseview_window().want_keys(keys);
@@ -279,6 +290,7 @@ pub unsafe extern "C" fn pe_window_open(s: *const PeWindowSetup) -> *mut PeWindo
         let mut page = page::Page::new(s.format, s.ids);
         page.panels.reader = Some(s.reader);
         page.bottom = s.bottom as f32;
+        page.edges = cfg!(windows) && s.parent != 0;
         let app = App { ctx: None, zoom: 1.0, size: egui::Vec2::ZERO, shared: shared.clone(), page };
         let asked = Rc::new(Cell::new(None));
         let host = Host::new().with_main_thread(Woken).with_callbacks(Sizes(asked.clone()));
@@ -466,6 +478,7 @@ pub unsafe extern "C" fn pe_window_size(w: *const PeWindow, width: *mut u32, hei
 pub unsafe extern "C" fn pe_window_resize(w: *mut PeWindow, width: u32, height: u32) {
     let Some(w) = (unsafe { w.as_ref() }) else { return };
     safely((), || {
+        w.asked.take(); // what it asked for before (Windows, on opening: its first size at the screen's scale)
         let _ = w.window.resize(PhysicalSize::new(width, height));
     });
 }

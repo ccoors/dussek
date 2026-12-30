@@ -135,6 +135,7 @@ def window(b, plugin: str, fmt: str) -> list[str]:
                 "a click, playing": edit, "resized": "1100x800", "timers hidden, shown twice": "0, 1", "timers closed": "0", "timers, destroyed with its window open": "0", "again": "1100x800",
                 "a host's late echo": "the hand's value stays", "at the size its host knows": "900x640, inside 900x640",
                 "a size, then the scale": "1000x700, 1500x1050, 1536x1050",
+                "a session's size": "1050x720, 2100x1440",
                 "at 150 %": f"{LARGE}, inside {LARGE}", "back at 100 %": SIZE, "at 200 % without room": SIZE, "on its own": "above the host's", "renamed": "above the host's"}
     elif fmt == "vst3":
         edit = rf" begin {slider + s.VST3_FIRST} set {slider + s.VST3_FIRST}=\S+ end {slider + s.VST3_FIRST}"

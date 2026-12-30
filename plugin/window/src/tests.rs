@@ -1647,3 +1647,99 @@ fn a_reader_hears_a_menu_s_state_and_where_an_entry_stands() {
     assert_eq!(list.and_then(|l| l.data().size_of_set()), Some(2));
     b.h.get_by_role_and_label(Role::MenuItem, "Save as…");
 }
+
+#[test]
+fn keys_within_the_frame_of_the_click_are_typed() {
+    // the click and the keys after it, all before the next frame
+    for (late, want) in [("5", vec![Edit::Text(7, 0, "5".into())]), ("", vec![])] {
+        let mut b = Bench::new(vec![slider(7, "Bass")]);
+        let p = b.h.get_by_label("Bass: 2.0 dB, type a value").rect().center();
+        b.h.hover_at(p);
+        b.h.step();
+        let mut events: Vec<Event> =
+            [true, false].map(|pressed| Event::PointerButton { pos: p, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE }).into();
+        events.extend((!late.is_empty()).then(|| Event::Text(late.into())));
+        events.push(Event::Key { key: Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE });
+        b.h.input_mut().events.extend(events);
+        b.h.run_steps(5);
+        assert_eq!(b.edits(), want); // the shown text again is no edit: it is rounded
+        assert!(b.h.state().typing.is_none());
+    }
+}
+
+#[test]
+fn tab_goes_on_from_a_value_typed_after_a_click() {
+    let mut b = Bench::new(vec![slider(7, "Bass"), slider(8, "Treble")]);
+    let p = b.h.get_by_label("Treble: 2.0 dB, type a value").rect().center();
+    b.button(p, true, Modifiers::NONE);
+    b.button(p, false, Modifiers::NONE);
+    b.h.event(Event::Text("5".into()));
+    b.h.key_press(Key::Enter);
+    b.h.run_steps(3);
+    assert!(!b.h.state().wants_keys(&b.h.ctx), "the host's");
+    b.h.key_press_modifiers(Modifiers::SHIFT, Key::Tab);
+    b.h.run_steps(3);
+    assert!(b.h.get_by_role_and_label(egui::accesskit::Role::Slider, "Treble").is_focused());
+}
+
+#[test]
+fn tab_leaves_at_both_ends_and_comes_in_there() {
+    let mut b = Bench::new(vec![slider(7, "Bass"), slider(8, "Treble")]);
+    b.h.state_mut().edges = true;
+    b.h.run_steps(2);
+    for back in [false, true] {
+        b.h.state_mut().go = Some(back); // the host's Tab came to the window
+        b.h.run_steps(3);
+        let first = b.h.ctx.memory(|m| m.focused()).expect("a control has it");
+        assert!(b.h.state().wants_keys(&b.h.ctx));
+        let mut seen = vec![first];
+        for _ in 0..40 {
+            b.h.key_press_modifiers(if back { Modifiers::SHIFT } else { Modifiers::NONE }, Key::Tab);
+            b.h.run_steps(3);
+            if b.h.state().leaves.is_some() {
+                break;
+            }
+            seen.extend(b.h.ctx.memory(|m| m.focused()));
+        }
+        assert_eq!(b.h.state_mut().leaves.take(), Some(back));
+        let n = seen.len();
+        seen.sort_by_key(|i| i.value());
+        seen.dedup();
+        assert!(n >= 4 && seen.len() == n, "each once: {n}");
+        assert!(!b.h.state().wants_keys(&b.h.ctx));
+    }
+    // the arrow keys do not come to an edge
+    b.h.state_mut().go = Some(false);
+    b.h.run_steps(3);
+    for key in [Key::ArrowUp, Key::ArrowLeft, Key::ArrowDown, Key::ArrowRight].repeat(6) {
+        b.h.key_press(key);
+        b.h.run_steps(3);
+        assert!(b.h.state().leaves.is_none() && b.h.ctx.memory(|m| m.focused()).is_some(), "{key:?}");
+    }
+    let p = b.at("Bass").center();
+    b.button(p, true, Modifiers::NONE);
+    b.button(p, false, Modifiers::NONE);
+    b.h.key_press(Key::Escape);
+    b.h.run_steps(3);
+    // a first Tab goes to a control, not out
+    b.h.key_press(Key::Tab);
+    b.h.run_steps(3);
+    assert!(b.h.state().leaves.is_none() && b.h.ctx.memory(|m| m.focused()).is_some());
+}
+
+#[test]
+fn home_and_end_go_through_an_open_menu() {
+    use egui::accesskit::Role;
+    let mut b = Bench::new(vec![menu(8, "Preset", &[("Soft", None, 1), ("Middle", None, 2), ("Hard", None, 3)])]);
+    b.h.get_by_role_and_label(Role::ComboBox, "Preset").focus();
+    b.h.run_steps(3);
+    b.h.key_press(Key::Enter);
+    b.h.run_steps(5);
+    b.h.key_press(Key::ArrowDown);
+    b.h.run_steps(3);
+    for (key, name) in [(Key::End, "Hard"), (Key::Home, "Soft")] {
+        b.h.key_press(key);
+        b.h.run_steps(3);
+        assert!(b.h.get_by_label(name).is_focused(), "{name}");
+    }
+}

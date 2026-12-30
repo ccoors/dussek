@@ -430,6 +430,21 @@ TEST(delete_asks_twice_within_3_s)
     CHECK(loadUserPresets(K, b.dir + "/presets").empty());
 }
 
+TEST(of_presets_alike_the_one_chosen_or_saved_last_is_shown)
+{
+    // else its row would offer to delete the other one
+    Bench b;
+    b.model->idle(1000);
+    b.take(PE_EDIT_VALUE, kConcertPitch, 431);
+    b.pick(kPresetRow, "Save as…", "Café");
+    b.pick(kPresetRow, "Save as…", "Cafü");
+    CHECK(b.shown(kPresetRow) == "Cafü" && b.choice(kPresetRow, "Delete “Cafü”…") != -1);
+    b.pick(kPresetRow, "Café");
+    CHECK(b.shown(kPresetRow) == "Café");
+    b.take(PE_EDIT_VALUE, kConcertPitch, 432);
+    CHECK(b.shown(kPresetRow) == "None");
+}
+
 TEST(reset_asks_twice_and_keeps_zoom_tab_and_detail)
 {
     Bench b;

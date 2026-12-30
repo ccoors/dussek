@@ -45,7 +45,10 @@ pub struct Typing {
     pub id: u32,
     code: i32,
     text: String,
-    fresh: bool,
+    /// as it was: left so, it is no edit
+    was: String,
+    /// not drawn yet
+    pub fresh: bool,
 }
 
 /// for a reader: whether what this opens is open, and that it may ask for it
@@ -291,13 +294,16 @@ impl Page {
             self.typed = None;
             b.request_focus();
         }
+        if let Some((_, at)) = self.back.as_mut().filter(|(id, _)| *id == i.id) {
+            *at = Some(b.id);
+        }
         if b.clicked() {
             self.type_into(i.id, 0, shown.to_owned());
         }
     }
 
     pub fn type_into(&mut self, id: u32, code: i32, text: String) {
-        self.typing = Some(Typing { id, code, text, fresh: true });
+        self.typing = Some(Typing { id, code, was: text.clone(), text, fresh: true });
     }
 
     /// the item's open text field, if it has one
@@ -318,12 +324,13 @@ impl Page {
         if e.lost_focus() {
             let (enter, escape) = ui.input(|n| (n.key_pressed(Key::Enter), n.key_pressed(Key::Escape)));
             // what a choice asked for is meant only with Enter; a value also by a click elsewhere
-            if enter || !escape && t.code == 0 {
+            if t.code != 0 && enter || t.code == 0 && !escape && t.text != t.was {
                 out.edit(Edit::Text(i.id, t.code, std::mem::take(&mut t.text)));
             }
             // Tab has moved on already; after Enter and Escape the value keeps the keyboard, if that came to it: a click's
             // goes back to the host
             self.typed = (self.by_keys && (enter || escape)).then_some(i.id);
+            self.back = (!self.by_keys && (enter || escape)).then_some((i.id, None));
             self.typing = None;
         }
         true
@@ -472,6 +479,7 @@ impl Page {
             // for a reader: a list, and where in it an entry stands
             let values = choices.iter().filter(|c| c.steps).count();
             let mut at = 0;
+            let (mut ends, mut inside) = (None, false); // the first and the last entry; whether the keyboard is on one
             if values > 0 {
                 ui.ctx().accesskit_node_builder(ui.unique_id(), |n| {
                     n.set_role(Role::ListBox);
@@ -498,6 +506,8 @@ impl Page {
                     }
                 });
                 at += c.steps as usize;
+                ends = Some((ends.as_ref().map_or_else(|| s.clone(), |(first, _): &(Response, Response)| first.clone()), s.clone()));
+                inside |= s.has_focus();
                 if c.chosen && ui.is_sizing_pass() {
                     s.scroll_to_me(Some(Align::Center));
                 }
@@ -511,6 +521,14 @@ impl Page {
                         // the keyboard goes back to the menu it came from
                         self.typed = (self.by_keys && c.asks.is_none()).then_some(i.id);
                         Popup::close_all(ui.ctx());
+                    }
+                }
+            }
+            if let (true, Some((first, last))) = (inside, ends) {
+                for (key, to) in [(Key::Home, first), (Key::End, last)] {
+                    if ui.input(|n| n.key_pressed(key)) {
+                        to.request_focus();
+                        to.scroll_to_me(None);
                     }
                 }
             }

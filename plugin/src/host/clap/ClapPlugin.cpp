@@ -171,6 +171,9 @@ private:
     bool hide();
     void refreshWindow();
     /// the host's units: points on macOS, pixels elsewhere
+    static constexpr const char* kSizeKey = "window_size"; // the session's, no state of the plugin's
+    std::string windowSize() const;
+    void setWindowSize(const std::string& text);
     double unit() const
     {
 #ifdef __APPLE__
@@ -513,6 +516,10 @@ bool ClapPlugin::save(const clap_ostream_t& to) const
     for (uint32_t i = 0; i < fParams.size(); ++i)
         if (const ParamDesc& p = fParams[i]; !p.output)
             s.params.emplace_back(p.symbol, p.integer ? std::to_string(std::lround(value(i))) : formatValue(value(i)));
+#ifdef PE_CLAP_UI
+    if (const std::string size = windowSize(); !size.empty())
+        s.states.emplace_back(kSizeKey, size);
+#endif
     const std::string text = formatSession(s);
     for (size_t at = 0; at < text.size();) {
         const int64_t n = to.write(&to, text.data() + at, text.size() - at);
@@ -536,9 +543,14 @@ bool ClapPlugin::load(const clap_istream_t& from)
     // the program first: a parameter an older session does not know gets the program's value, its default
     if (s.program >= 0 && (uint32_t)s.program < counts().programs)
         setProgram((uint32_t)s.program);
-    for (const auto& [k, v] : s.states)
+    for (const auto& [k, v] : s.states) {
         if (std::binary_search(fStates.begin(), fStates.end(), k))
             fPlugin->setState(k.c_str(), v.c_str());
+#ifdef PE_CLAP_UI
+        else if (k == kSizeKey)
+            setWindowSize(v);
+#endif
+    }
     for (const auto& [symbol, text] : s.params)
         for (uint32_t i = 0; i < fParams.size(); ++i)
             if (float v; !fParams[i].output && fParams[i].symbol == symbol && parseFloat(text.data(), text.data() + text.size(), v) != nullptr) {
@@ -660,6 +672,42 @@ void ClapPlugin::destroyWindow()
     fGui = false;
 }
 
+/// for the session: a host may not keep it (REAPER, for a VST3). Empty: the default
+std::string ClapPlugin::windowSize() const
+{
+    WindowSize s = fSize;
+    double scale = fSizeScale;
+    if (fWindow != nullptr && !fFloating) {
+        s = fWindow->size();
+        s = { (uint32_t)(s.width / unit()), (uint32_t)(s.height / unit()) };
+        scale = fScale > 0 ? fScale : fWindow->scale();
+    }
+    if (scale <= 0)
+        scale = 1;
+    const double k = scale / unit();
+    const WindowSize d = Window::defaultSize();
+    if (s.width == 0 || (s.width == (uint32_t)std::lround(d.width * k) && s.height == (uint32_t)std::lround(d.height * k)))
+        return {};
+    return std::to_string(s.width) + " " + std::to_string(s.height) + " " + formatValue((float)scale);
+}
+
+/// an open window stays as it is
+void ClapPlugin::setWindowSize(const std::string& text)
+{
+    const char *at = text.data(), *const end = at + text.size();
+    float v[3] {}; // width, height, the scale they are at
+    for (float& x : v) {
+        while (at != nullptr && at < end && *at == ' ')
+            ++at;
+        if (at == nullptr || (at = parseFloat(at, end, x)) == nullptr)
+            return;
+    }
+    if (fWindow != nullptr || !(v[0] >= 2 && v[0] <= 16384 && v[1] >= 2 && v[1] <= 16384 && v[2] >= 0.1f && v[2] <= 16))
+        return;
+    fSize = { (uint32_t)v[0], (uint32_t)v[1] };
+    fSizeScale = v[2];
+}
+
 bool ClapPlugin::openWindow()
 {
     if (fWindow != nullptr)
@@ -669,6 +717,13 @@ bool ClapPlugin::openWindow()
     fWindow = Window::open(*this, fParent, fScale);
     if (fWindow == nullptr)
         return false;
+#ifndef __APPLE__ // points there, whatever the screen
+    // a host that tells no scale: a session's size may be of another screen's
+    if (const double k = fWindow->scale() / fSizeScale; !fFloating && fSize.width != 0 && fScale <= 0 && fSizeScale > 0 && std::fabs(k - 1) > 1e-3) {
+        fSize = { (uint32_t)std::lround(fSize.width * k), (uint32_t)std::lround(fSize.height * k) };
+        fHostGui->request_resize(fHost, fSize.width, fSize.height);
+    }
+#endif
     if (!fFloating && fSize.width != 0)
         fWindow->setSize({ (uint32_t)(fSize.width * unit()), (uint32_t)(fSize.height * unit()) });
     refreshWindow();

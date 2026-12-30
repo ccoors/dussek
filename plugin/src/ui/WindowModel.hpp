@@ -18,6 +18,7 @@
 
 #include <deque>
 #include <functional>
+#include <map>
 #include <memory>
 #include <set>
 #include <string>
@@ -227,6 +228,7 @@ private:
     WorkingIndicator fWorking;
 
     std::vector<Preset> fUserPresets;
+    std::map<uint32_t, std::pair<std::string, bool>> fLastPreset; // by row, chosen or saved: its name, shipped
     uint64_t fDeleteArmed = 0, fResetArmed = 0; // when they fall back, 0: not armed
     uint32_t fDeleteRow = 0;
     std::string fDeleteName;

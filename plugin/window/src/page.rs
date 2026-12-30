@@ -33,6 +33,17 @@ pub struct Page {
     pub ask: Option<Ask>,
     /// kept free at the bottom
     pub bottom: f32,
+    /// in a host's window that Tab leads into and out of
+    pub edges: bool,
+    /// the keyboard comes in, at the end if back
+    pub go: Option<bool>,
+    /// it went past the last control, or back past the first
+    pub leaves: Option<bool>,
+    coming: bool,
+    /// keys in the frame of the click that opened a text: the text's, in the next
+    late: Vec<egui::Event>,
+    /// the value typed last and what shows it: a Tab goes on from there
+    pub back: Option<(u32, Option<egui::Id>)>,
     /// the names' column
     names: f32,
     pub rects: HashMap<u32, Rect>,
@@ -69,6 +80,12 @@ impl Page {
             note: None,
             ask: None,
             bottom: 0.0,
+            edges: false,
+            go: None,
+            leaves: None,
+            coming: false,
+            late: Vec::new(),
+            back: None,
             names: look::NAME,
             rects: HashMap::new(),
             touch: Touch::default(),
@@ -87,6 +104,7 @@ impl Page {
 
     pub fn show(&mut self, ui: &mut Ui, items: &[Item], scene: &Scene, out: &Shared) {
         ui.painter().rect_filled(ui.max_rect(), 0.0, look::BACK); // the parts leave some of it free
+        self.come(ui);
         self.follow(ui, out);
         self.wait(ui, items, out);
         if self.bottom > 0.0 {
@@ -122,6 +140,96 @@ impl Page {
         self.pad.done(&self.ids, out);
         self.message(ui);
         self.path(ui, out);
+        self.leave(ui);
+        self.keep_late(ui);
+    }
+
+    fn edge(ui: &Ui, end: bool) -> egui::Id {
+        let id = egui::Id::unique(("edge", end));
+        // nowhere: the arrow keys do not come to it
+        ui.interact(Rect::from_min_size(egui::Pos2::new(f32::INFINITY, f32::INFINITY), egui::Vec2::ZERO), id, egui::Sense::focusable_noninteractive());
+        ui.ctx().accesskit_node_builder(id, |n| n.set_hidden());
+        id
+    }
+
+    /// where the keyboard goes on from, before anything is drawn
+    fn come(&mut self, ui: &Ui) {
+        let late = std::mem::take(&mut self.late);
+        let fresh = self.typing.as_ref().is_some_and(|t| t.fresh);
+        ui.input_mut(|i| {
+            i.events.splice(0..0, late).for_each(drop);
+            // a text can only be left a frame after it has got the keyboard: what ends it waits
+            let ends = |e: &egui::Event| matches!(e, egui::Event::Key { key: Key::Enter, pressed: true, .. });
+            if let Some(at) = i.events.iter().position(ends).filter(|_| fresh) {
+                self.late = i.events.split_off(at);
+            }
+        });
+        if !self.late.is_empty() {
+            ui.ctx().request_repaint();
+        }
+        let tab = ui.input(|i| {
+            i.events.iter().find_map(|e| match e {
+                egui::Event::Key { key: Key::Tab, pressed: true, modifiers, .. } => Some(modifiers.shift),
+                _ => None,
+            })
+        });
+        let none = ui.memory(|m| m.focused().is_none());
+        let (start, end) = (egui::Id::unique(("edge", false)), egui::Id::unique(("edge", true)));
+        if let Some(back) = self.go.take() {
+            (self.by_keys, self.coming) = (true, back);
+            let way = if back { egui::FocusDirection::Previous } else { egui::FocusDirection::Next };
+            ui.memory_mut(|m| {
+                m.request_focus(if back { end } else { start });
+                m.move_focus(way);
+            });
+        } else if let Some(back) = tab.filter(|_| none) {
+            if let Some((_, Some(id))) = self.back.take() {
+                ui.memory_mut(|m| m.request_focus(id));
+            } else if self.edges {
+                self.coming = back;
+                ui.memory_mut(|m| m.request_focus(if back { end } else { start }));
+            }
+        }
+        if self.edges {
+            Self::edge(ui, false);
+        }
+    }
+
+    fn leave(&mut self, ui: &Ui) {
+        if !self.edges {
+            return;
+        }
+        let end = Self::edge(ui, true);
+        let start = egui::Id::unique(("edge", false));
+        let at = ui.memory(|m| m.focused());
+        // backward on its way in it stands there for a frame
+        if !std::mem::take(&mut self.coming) && (at == Some(end) || at == Some(start)) {
+            ui.memory_mut(|m| m.stop_text_input());
+            self.leaves = Some(at == Some(start));
+            self.by_keys = false;
+        }
+    }
+
+    fn keep_late(&mut self, ui: &Ui) {
+        if !self.typing.as_ref().is_some_and(|t| t.fresh) {
+            return;
+        }
+        // Escape: at once
+        if ui.input(|i| i.key_pressed(Key::Escape)) {
+            self.typing = None;
+            return;
+        }
+        ui.input(|i| {
+            let release = i.events.iter().rposition(|e| matches!(e, egui::Event::PointerButton { pressed: false, .. }));
+            let key = || i.events.iter().position(|e| matches!(e, egui::Event::Key { key: Key::Enter | Key::Space, pressed: true, .. }));
+            if let Some(at) = release.or_else(key) {
+                let keys = i.events[at + 1..].iter().filter(|e| matches!(e, egui::Event::Text(_) | egui::Event::Key { .. }));
+                self.late = keys.cloned().collect();
+            }
+        });
+        if !self.late.is_empty() {
+            ui.ctx().request_repaint();
+        }
     }
 
     fn path(&mut self, ui: &Ui, out: &Shared) {
@@ -163,7 +271,7 @@ impl Page {
         ui.input(|i| {
             for e in &i.events {
                 match e {
-                    egui::Event::PointerButton { pressed: true, .. } => self.by_keys = false,
+                    egui::Event::PointerButton { pressed: true, .. } => (self.by_keys, self.back) = (false, None),
                     egui::Event::Key { key: Key::Tab | Key::ArrowUp | Key::ArrowDown | Key::ArrowLeft | Key::ArrowRight, pressed: true, .. }
                     | egui::Event::AccessKitActionRequest(_) => self.by_keys = true,
                     _ => (),

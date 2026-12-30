@@ -515,6 +515,19 @@ struct WindowHost : HostWindow {
         ((const clap_plugin_state_t*)p->get_extension(p, CLAP_EXT_STATE))->save(p, &s);
         return bytes;
     }
+    void load(const std::string& bytes)
+    {
+        struct Reader { const std::string& b; size_t at; } r { bytes, 0 };
+        const clap_istream_t s = { &r, [](const clap_istream_t* s, void* to, uint64_t n) -> int64_t {
+            Reader& r = *(Reader*)s->ctx;
+            const size_t k = std::min((size_t)n, r.b.size() - r.at);
+            std::memcpy(to, r.b.data() + r.at, k);
+            r.at += k;
+            return (int64_t)k;
+        } };
+        if (!((const clap_plugin_state_t*)p->get_extension(p, CLAP_EXT_STATE))->load(p, &s))
+            fail("the session was refused");
+    }
     std::string edits()
     {
         std::ostringstream t;
@@ -716,7 +729,28 @@ void windowed(const clap_plugin_factory_t* factory, const char* id, const std::s
     h.run(0.3);
     h.close();
     say("a size, then the scale", size(1000, 700, 1.5) + ", " + size(1500, 1050, 3) + ", " + size(first.first, first.second, 1.5));
+    // a session keeps the size (REAPER does for a CLAP, not for a VST3); one of another screen's scaling is sized anew
+    h.want = {};
     h.late = 0;
+    const auto opened = [&](double scale) {
+        h.open(cx, cy, scale);
+        h.run(0.3);
+        const std::string s = h.place();
+        h.close();
+        return s;
+    };
+    h.open(cx, cy, 1.5);
+    h.size(1050, 720);
+    h.gui->set_size(h.p, 1050, 720);
+    h.run(0.3);
+    const std::string kept = h.session(); // with its window open
+    h.gui->set_size(h.p, 1200, 900);
+    h.run(0.3);
+    h.close();
+    h.load(kept);
+    const std::string there = opened(1.5);
+    h.load(kept);
+    say("a session's size", there + ", " + opened(3));
     h.want = first;
     h.open(cx, cy);
     h.want = {};

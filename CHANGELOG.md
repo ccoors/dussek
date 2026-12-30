@@ -14,6 +14,7 @@ break is allowed but listed under "Breaking" (`docs/compatibility.md`).
   under 100 % the bottom bar shows it. `render --param` takes it as `detail` (0 … 1).
   Suggested by [@datyoma](https://github.com/datyoma).
 
+- A project keeps the plugin window's size (VST3 and CLAP).
 - The window works with a keyboard alone, and every control has a name and a value for screen readers (tried on Linux and,
   with NVDA, on Windows; on macOS not yet).
 - The portable archive's plugins find the instruments beside them: unpack its folder where your host looks for plugins, and

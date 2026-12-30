@@ -5562,7 +5562,7 @@ applies to an instrument, the limits, the labels) stayed where they were tested,
 the felt, the morph's pad, the strip, the two panels) are the crate's; the spectrogram's and the visualization's numbers were compared with the old code's
 before it went. A plugin holds one Rust library, with the engine in it: two would each bring their own standard library.
 
-**What it took outside our code**: fifteen patches to baseview (`plugin/patches/baseview/`, each with its reason: a host's resize, the
+**What it took outside our code**: sixteen patches to baseview (`plugin/patches/baseview/`, each with its reason: a host's resize, the
 keyboard's modifiers, closing without a crash when the driver goes with the file on Ubuntu 22.04, GLX where there is no EGL, a panic that closes the window and not the host, …) and three more to clap-wrapper (twelve there).
 
 **What changes for a player.** Inter instead of DejaVu Sans, 1024 × 700 instead of 900 × 624, rows with more room, their name, slider and value on
@@ -5592,6 +5592,14 @@ a window's size before its scale, and the size was dropped with the scale. Prese
 a preset now goes over the one of its name only. After a choice by keyboard the focus stays on its menu, keys typed right after a click on a value are the value's, and
 a reader hears whether a menu is open and which entry of how many it is on. Page Up and Down move a slider by a tenth, Home and End to its ends.
 
-**Checked**: `ui_tests` (281; about 120 tests of the old layout's pixels went with it), the crate's 144 without a display, the session checks with windows opened, resized
+**And the third.** The values and the presets held. At 150 % the size was still lost: the window opened as it should, then handed the host a wish
+from its making, the default at the screen's scale; a size told since then now drops that wish. At 100 % the VST3 lost it with REAPER's restart, which
+keeps a CLAP's size but not a VST3's: the session holds it now (`window_size`, with the scale it is at). A digit typed within the frame of the click went nowhere, the text being
+there only in the next: it waits for it. Tab went round in the window and never came from REAPER's own controls: it leads in as into any
+control now, and at the last one on to the host's next (Windows). A text left as it was is no edit (Enter rounded 4.44 to 4.40), Tab after a value typed by mouse goes on
+from that value, Home and End go through an open menu, and of presets alike the one saved or chosen last is shown, whose name Delete takes. Not explained: with one
+tool that sends keys, the open text missed some in the VST3.
+
+**Checked**: `ui_tests` (282; about 120 tests of the old layout's pixels went with it), the crate's 148 without a display, the session checks with windows opened, resized
 and closed in every format on Linux, also on Ubuntu 22.04; the Windows program's tests in CI. By hand on Windows 11 (REAPER, over Remote Desktop), and with NVDA by the reporter of issue 17. Not checked: a screen reader on macOS, the window by hand on a Mac.
 What a project keeps still carries DPF's names (step 288), and the standalone's `NativeDriver.cpp`, begun as a file of DPF's, its author's notice.
