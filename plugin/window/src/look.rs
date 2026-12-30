@@ -1,4 +1,4 @@
-//! Colors and sizes: today's (`plugin/src/ui/Theme.hpp`) with more room than egui's defaults.
+//! Colors and sizes: one dark theme, with more room than egui's defaults.
 
 use egui::{Color32, CornerRadius, FontFamily, FontId, Stroke, TextStyle, vec2};
 
@@ -8,15 +8,33 @@ pub const LINE: Color32 = Color32::from_rgb(51, 54, 59);
 pub const TEXT: Color32 = Color32::from_rgb(216, 218, 221);
 pub const DIM: Color32 = Color32::from_rgb(154, 160, 166);
 pub const ACCENT: Color32 = Color32::from_rgb(91, 154, 194);
+pub const ACCENT_TEXT: Color32 = Color32::from_rgb(156, 204, 228);
 
-pub const ROW: f32 = 34.0;
-pub const NAME: f32 = 150.0;
-pub const VALUE: f32 = 108.0;
+pub const ROW: f32 = 30.0;
+pub const NAME: f32 = 130.0; // at least, where there is room
+pub const KNOB: f32 = 8.0;
+pub const TIP: f32 = 380.0;
+pub const PAD: i8 = 16;
+/// under this height everything scrolls, the header too
+pub const LOW: f32 = 260.0;
+/// from this width on the drawing stands beside the tabs, with this share
+pub const WIDE: f32 = 760.0;
+pub const SHARE: f32 = 0.46;
 /// a column's least width: two fit from twice this on
 pub const COLUMN: f32 = 400.0;
 
+/// a value's room: less where the window is as small as it gets
+pub fn value(ctx: &egui::Context) -> f32 {
+    if ctx.content_rect().width() < 300.0 { 60.0 } else { 116.0 }
+}
+
 pub fn apply(ctx: &egui::Context) {
     ctx.set_theme(egui::Theme::Dark);
+    // the arrows and the ⋯ are in the second font alone
+    let mut fonts = egui::FontDefinitions::default();
+    let second = fonts.families[&FontFamily::Monospace].clone();
+    fonts.families.entry(FontFamily::Proportional).or_default().extend(second);
+    ctx.set_fonts(fonts);
     ctx.all_styles_mut(|s| {
         s.text_styles = [
             (TextStyle::Heading, 19.0),
@@ -27,7 +45,7 @@ pub fn apply(ctx: &egui::Context) {
         .map(|(t, size)| (t, FontId::new(size, FontFamily::Proportional)))
         .into();
         s.text_styles.insert(TextStyle::Monospace, FontId::new(13.5, FontFamily::Monospace));
-        s.spacing.item_spacing = vec2(10.0, 6.0);
+        s.spacing.item_spacing = vec2(10.0, 4.0);
         s.spacing.button_padding = vec2(10.0, 5.0);
         s.spacing.interact_size = vec2(44.0, 26.0);
         s.spacing.slider_rail_height = 5.0;

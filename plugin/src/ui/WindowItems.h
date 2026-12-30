@@ -27,7 +27,7 @@ typedef struct PeItem {
     const char *name, *title, *tip, *gestures; /* title, tip and gestures: the tooltip's three parts, or null */
     const char *text;          /* shown as the value (a menu's always, a slider's where the formatted one does not do), or null */
     const char *tag;           /* a tied control's "CC 7", or null */
-    float value, min, max, def; /* PE_ITEM_TEXT: value is a PeTextStyle */
+    float value, min, max, def; /* PE_ITEM_TEXT: value is a PeTextStyle; with a text it is a name and a value */
     bool integer, waiting;     /* waiting: for MIDI learn */
     const PeChoice* choices;   /* a menu's, the chips'; a PE_ITEM_BUTTON with some is a row, they its buttons */
     uint32_t choice_count;

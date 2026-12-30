@@ -1,0 +1,482 @@
+//! The page without a window (egui_kittest): what the hand does and which edits come of it.
+
+use crate::Shared;
+use crate::data::{Choice, Edit, Item, Kind, PeIds, Place, Scene};
+use crate::page::Page;
+use egui::{Event, Key, Modifiers, PointerButton, Pos2, pos2, vec2};
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT, Queryable};
+use std::ffi::c_char;
+use std::sync::Arc;
+
+extern "C" fn db(_: u32, value: f32, out: *mut c_char, size: usize) {
+    for (i, b) in format!("{value:.1} dB\0").bytes().enumerate().take(size) {
+        unsafe { *out.add(i) = b as _ };
+    }
+}
+
+fn slider(id: u32, name: &str) -> Item {
+    Item { id, name: name.into(), value: 2.0, min: -10.0, max: 10.0, def: 1.0, ..Default::default() }
+}
+
+fn menu(id: u32, name: &str, choices: &[(&str, Option<&str>, i32)]) -> Item {
+    let choices = choices.iter().map(|(t, g, code)| Choice { text: (*t).into(), group: g.map(Into::into), code: *code, ..Default::default() }).collect();
+    Item { id, kind: Kind::Menu, name: name.into(), text: Some("now".into()), choices, ..Default::default() }
+}
+
+const IDS: PeIds = PeIds { instrument: 500, menu: 501, panic: 502, tab_mics: 4, ..EMPTY };
+const EMPTY: PeIds = unsafe { std::mem::zeroed() };
+
+struct Bench {
+    h: Harness<'static, Page>,
+    out: Arc<Shared>,
+}
+
+impl Bench {
+    fn sized(items: Vec<Item>, scene: Scene, w: f32, h: f32) -> Self {
+        let out = Arc::new(Shared::default());
+        out.show(items);
+        let shared = out.clone();
+        let look = std::sync::Once::new();
+        let harness = Harness::builder().with_size(vec2(w, h)).with_step_dt(1.0 / 60.0).build_ui_state(
+            move |ui, page: &mut Page| {
+                look.call_once(|| crate::look::apply(ui.ctx()));
+                let items = crate::lock(&shared.items).clone();
+                page.show(ui, &items, &scene, &shared);
+            },
+            Page::new(db, IDS),
+        );
+        Self { h: harness, out }
+    }
+    fn new(items: Vec<Item>) -> Self {
+        Self::sized(items, Scene::default(), 700.0, 500.0)
+    }
+    fn edits(&self) -> Vec<Edit> {
+        std::iter::from_fn(|| self.out.next()).collect()
+    }
+    fn at(&self, name: &str) -> egui::Rect {
+        self.h.get_by_role_and_label(egui::accesskit::Role::Slider, name).rect()
+    }
+    fn button(&mut self, p: Pos2, pressed: bool, modifiers: Modifiers) {
+        self.h.hover_at(p);
+        self.h.event(Event::ModifiersChanged(modifiers));
+        self.h.event(Event::PointerButton { pos: p, button: PointerButton::Primary, pressed, modifiers });
+        self.h.step();
+    }
+    fn slider_value(&self, name: &str) -> String {
+        self.h.get_by_role_and_label(egui::accesskit::Role::Slider, name).accesskit_node().value().unwrap_or_default()
+    }
+}
+
+fn values(e: &[Edit]) -> Vec<f32> {
+    e.iter().filter_map(|e| if let Edit::Value(_, v) = e { Some(*v) } else { None }).collect()
+}
+
+/// begun once, ended once, in this order, with nothing outside
+fn bracketed(e: &[Edit], id: u32) -> bool {
+    e.first() == Some(&Edit::Begin(id))
+        && e.last() == Some(&Edit::End(id))
+        && e[1..e.len() - 1].iter().all(|e| matches!(e, Edit::Value(i, _) if *i == id))
+}
+
+#[test]
+fn a_reader_hears_a_slider_s_name_and_value() {
+    let b = Bench::new(vec![slider(7, "Bass level")]);
+    assert_eq!(b.slider_value("Bass level"), "2.0 dB");
+}
+
+#[test]
+fn a_click_on_the_track_sets_and_brackets() {
+    let mut b = Bench::new(vec![slider(7, "Bass")]);
+    let r = b.at("Bass");
+    b.button(r.center(), true, Modifiers::NONE);
+    b.button(r.center(), false, Modifiers::NONE);
+    let e = b.edits();
+    assert!(bracketed(&e, 7), "{e:?}");
+    assert!(values(&e).last().unwrap().abs() < 0.2, "{e:?}");
+    // down and up between two frames
+    let mut b = Bench::new(vec![slider(7, "Bass")]);
+    b.h.get_by_role_and_label(egui::accesskit::Role::Slider, "Bass").click();
+    b.h.step();
+    let e = b.edits();
+    assert!(bracketed(&e, 7) && values(&e).len() == 1, "{e:?}");
+}
+
+#[test]
+fn a_drag_reaches_the_ends_and_an_integer_is_whole() {
+    let mut b = Bench::new(vec![Item { integer: true, ..slider(7, "Bass") }]);
+    let r = b.at("Bass");
+    b.button(r.center(), true, Modifiers::NONE);
+    for x in [r.right() - 60.0, r.right() + 90.0] {
+        b.h.hover_at(pos2(x, r.center().y + 200.0)); // off the row: still in hand
+        b.h.step();
+    }
+    b.button(pos2(r.right() + 90.0, r.center().y), false, Modifiers::NONE);
+    let e = b.edits();
+    assert!(bracketed(&e, 7) && values(&e).iter().all(|v| v.fract() == 0.0), "{e:?}");
+    assert_eq!(values(&e).last(), Some(&10.0));
+}
+
+#[test]
+fn shift_moves_a_tenth() {
+    let mut b = Bench::new(vec![slider(7, "Bass")]);
+    let r = b.at("Bass");
+    b.button(r.center(), true, Modifiers::SHIFT);
+    let w = r.width() - 2.0 * crate::look::KNOB;
+    b.h.hover_at(r.center() + vec2(w / 4.0, 0.0));
+    b.h.step();
+    b.button(r.center() + vec2(w / 4.0, 0.0), false, Modifiers::SHIFT);
+    let v = *values(&b.edits()).last().unwrap();
+    assert!((v - 2.5).abs() < 0.02, "a quarter of 20 dB, a tenth of that: {v}");
+}
+
+#[test]
+fn the_label_drags_from_the_value() {
+    let mut b = Bench::new(vec![slider(7, "Bass")]);
+    let (r, name) = (b.at("Bass"), b.h.get_by_role_and_label(egui::accesskit::Role::Label, "Bass").rect().center());
+    let w = r.width() - 2.0 * crate::look::KNOB;
+    b.button(name, true, Modifiers::NONE);
+    assert_eq!(b.edits(), [Edit::Begin(7)]); // the press alone changes nothing
+    b.h.hover_at(name + vec2(w / 10.0, 0.0));
+    b.h.step();
+    b.button(name + vec2(w / 10.0, 0.0), false, Modifiers::NONE);
+    let v = *values(&b.edits()).last().unwrap();
+    assert!((v - 4.0).abs() < 0.1, "{v}");
+}
+
+#[test]
+fn a_double_click_gives_the_default_once() {
+    let mut b = Bench::new(vec![slider(7, "Bass")]);
+    let p = b.at("Bass").center();
+    for _ in 0..2 {
+        b.button(p, true, Modifiers::NONE);
+        b.button(p, false, Modifiers::NONE);
+    }
+    let e = b.edits();
+    assert_eq!(e[e.len() - 3..], [Edit::Begin(7), Edit::Value(7, 1.0), Edit::End(7)]);
+    assert_eq!(e.iter().filter(|e| matches!(e, Edit::Begin(_))).count(), 2);
+    assert_eq!(e.iter().filter(|e| matches!(e, Edit::End(_))).count(), 2);
+}
+
+#[test]
+fn the_wheel_never_changes_a_control() {
+    let mut b = Bench::sized((0..30).map(|i| slider(i, &format!("Row {i}"))).collect(), Scene::default(), 500.0, 320.0);
+    let before = b.at("Row 2");
+    b.h.hover_at(before.center());
+    for _ in 0..3 {
+        b.h.event(Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: vec2(0.0, -40.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: Modifiers::NONE,
+        });
+        b.h.run_steps(8);
+    }
+    assert!(b.edits().is_empty());
+    assert!(b.at("Row 2").top() < before.top(), "it scrolls");
+}
+
+#[test]
+fn enter_keeps_escape_drops_a_typed_value() {
+    for (key, want) in [(Key::Enter, vec![Edit::Text(7, 0, "5".into())]), (Key::Escape, vec![])] {
+        let mut b = Bench::new(vec![slider(7, "Bass")]);
+        b.h.get_by_label("Bass: 2.0 dB, type a value").click();
+        b.h.run_steps(3);
+        b.h.event(Event::Text("5".into())); // the old one is selected
+        b.h.step();
+        b.h.key_press(key);
+        b.h.run_steps(3);
+        assert_eq!(b.edits(), want);
+        assert!(b.h.get_by_label("Bass: 2.0 dB, type a value").is_focused());
+    }
+}
+
+#[test]
+fn arrows_move_a_focused_fader_and_bracket() {
+    let mut b = Bench::new(vec![slider(7, "Bass"), slider(8, "Treble")]);
+    b.h.get_by_role_and_label(egui::accesskit::Role::Slider, "Bass").focus();
+    b.h.run_steps(3);
+    b.h.key_press(Key::ArrowRight);
+    b.h.run_steps(2);
+    b.h.key_press(Key::ArrowLeft);
+    b.h.run_steps(2);
+    let e = b.edits();
+    assert_eq!(e.len(), 6, "{e:?}");
+    assert!(bracketed(&e[..3], 7) && bracketed(&e[3..], 7));
+    assert!((values(&e)[0] - 2.2).abs() < 1e-4 && (values(&e)[1] - 2.0).abs() < 1e-4);
+}
+
+#[test]
+fn a_right_click_offers_learn() {
+    let learn = vec![Choice { text: "Learn MIDI".into(), code: 28, ..Default::default() }];
+    let mut b = Bench::new(vec![Item { learn, ..slider(7, "Bass") }]);
+    b.h.get_by_role_and_label(egui::accesskit::Role::Slider, "Bass").click_secondary();
+    b.h.run_steps(3);
+    assert!(b.edits().is_empty(), "a right-click moves nothing");
+    b.h.get_by_label("Learn MIDI").click();
+    b.h.run_steps(3);
+    assert_eq!(b.edits(), [Edit::Learn(7, 28)]);
+    assert!(b.h.query_by_label("Learn MIDI").is_none());
+}
+
+#[test]
+fn a_wait_ends_with_escape_or_a_click_elsewhere() {
+    let mut b = Bench::new(vec![Item { waiting: true, ..slider(7, "Bass") }, slider(8, "Treble")]);
+    b.h.get_by_label("waiting for MIDI…");
+    b.h.key_press(Key::Escape);
+    b.h.step();
+    assert_eq!(b.edits(), [Edit::Learn(7, -1)]);
+    b.h.get_by_role_and_label(egui::accesskit::Role::Slider, "Treble").click();
+    b.h.step();
+    let e = b.edits();
+    assert!(e[0] == Edit::Learn(7, -1) && bracketed(&e[1..], 8), "{e:?}");
+    // the waiting row's own button ends it by itself
+    let again = Choice { text: "learning…".into(), code: 9, ..Default::default() };
+    let mut b = Bench::new(vec![Item { id: 7, kind: Kind::Button, name: "Next".into(), waiting: true, choices: vec![again], ..Default::default() }]);
+    b.h.get_by_label("Next: learning…").click();
+    b.h.step();
+    assert_eq!(b.edits(), [Edit::Choice(7, 9)]);
+}
+
+#[test]
+fn an_unused_space_is_not_taken() {
+    let mut b = Bench::new(vec![slider(7, "Bass"), Item { id: 8, kind: Kind::Switch, name: "Lid".into(), max: 1.0, ..Default::default() }]);
+    let p = b.at("Bass").center();
+    b.button(p, true, Modifiers::NONE);
+    b.button(p, false, Modifiers::NONE);
+    b.h.get_by_role_and_label(egui::accesskit::Role::Switch, "Lid").click();
+    b.h.run_steps(2);
+    assert!(!b.h.ctx.egui_wants_keyboard_input()); // the host's: it starts its transport with it
+}
+
+#[test]
+fn a_switch_s_two_sides() {
+    let mut b = Bench::new(vec![Item { id: 8, kind: Kind::Switch, name: "Lid".into(), max: 1.0, ..Default::default() }]);
+    for v in [1.0, 0.0] {
+        b.h.get_by_role_and_label(egui::accesskit::Role::Switch, "Lid").click();
+        b.h.run_steps(2);
+        assert_eq!(b.edits(), [Edit::Begin(8), Edit::Value(8, v), Edit::End(8)]);
+    }
+}
+
+#[test]
+fn the_instrument_menu_opens_by_group() {
+    let i = menu(500, "Instrument", &[("Grand A", Some("Grands"), 1), ("Grand B", Some("Grands"), 2), ("Harp", Some("Harps"), 3), ("Open…", None, 4)]);
+    let mut b = Bench::new(vec![Item { place: Place::Header, ..i }]);
+    b.h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Instrument").click();
+    b.h.run_steps(4);
+    assert!(b.h.query_by_label("Grand B").is_none());
+    b.h.get_by_label("Open…");
+    b.h.get_by_label_contains("Grands").click();
+    b.h.run_steps(4);
+    b.h.get_by_label("Grand B").click();
+    b.h.run_steps(4);
+    assert_eq!(b.edits(), [Edit::Choice(500, 2)]);
+    assert!(b.h.query_by_label("Open…").is_none() && b.h.query_by_label("Grand B").is_none());
+}
+
+#[test]
+fn a_choice_that_stays_open_does() {
+    let mut i = menu(9, "Preset", &[("One", None, 1), ("Delete…", None, 2)]);
+    i.choices[1].stays_open = true;
+    let mut b = Bench::new(vec![i.clone()]);
+    b.h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Preset").click();
+    b.h.run_steps(4);
+    b.h.get_by_label("Delete…").click();
+    b.h.run_steps(4);
+    assert_eq!(b.edits(), [Edit::Choice(9, 2)]);
+    // it asks again, in the open menu
+    i.choices[1] = Choice { text: "Delete: click again".into(), code: 2, ..Default::default() };
+    b.out.show(vec![i]);
+    b.h.run_steps(2);
+    b.h.get_by_label("Delete: click again").click();
+    b.h.run_steps(4);
+    assert_eq!(b.edits(), [Edit::Choice(9, 2)]);
+    assert!(b.h.query_by_label("One").is_none());
+}
+
+#[test]
+fn a_choice_that_asks_is_typed() {
+    let mut i = menu(9, "Preset", &[("Save as…", None, 3)]);
+    i.choices[0].asks = Some("Old".into());
+    for (key, want) in [(Key::Enter, vec![Edit::Text(9, 3, "New".into())]), (Key::Escape, vec![])] {
+        let mut b = Bench::new(vec![i.clone()]);
+        b.h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Preset").click();
+        b.h.run_steps(4);
+        b.h.get_by_label("Save as…").click();
+        b.h.run_steps(4);
+        b.h.event(Event::Text("New".into()));
+        b.h.step();
+        b.h.key_press(key);
+        b.h.run_steps(3);
+        assert_eq!(b.edits(), want);
+    }
+}
+
+#[test]
+fn the_hand_wins_over_the_host() {
+    let mut b = Bench::new(vec![slider(7, "Bass")]);
+    let r = b.at("Bass");
+    b.button(r.center(), true, Modifiers::NONE);
+    b.edits(); // the plugin has seen them
+    let held = b.slider_value("Bass");
+    b.out.show(vec![Item { value: 9.0, ..slider(7, "Bass") }]);
+    b.h.run_steps(2);
+    assert_eq!(b.slider_value("Bass"), held);
+    b.button(r.center(), false, Modifiers::NONE);
+    b.h.step();
+    assert_eq!(b.slider_value("Bass"), "9.0 dB");
+    // an edit the plugin has not seen yet is not undone by what it showed before
+    b.out.edit(Edit::Value(7, -3.0));
+    b.out.show(vec![slider(7, "Bass")]);
+    b.h.run_steps(2);
+    assert_eq!(b.slider_value("Bass"), "-3.0 dB");
+}
+
+#[test]
+fn a_fader_gone_while_held_ends() {
+    let mut b = Bench::new(vec![slider(7, "Bass")]);
+    let p = b.at("Bass").center();
+    b.button(p, true, Modifiers::NONE);
+    b.out.show(vec![slider(8, "Treble")]);
+    b.h.step();
+    b.button(p, false, Modifiers::NONE);
+    let e = b.edits();
+    assert!(bracketed(&e, 7), "{e:?}");
+}
+
+#[test]
+fn a_list_changed_while_open_sends_no_wrong_code() {
+    let mut b = Bench::new(vec![menu(9, "Mallet", &[("Soft", None, 11), ("Hard", None, 12)])]);
+    b.h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Mallet").click();
+    b.h.run_steps(4);
+    let p = b.h.get_by_label("Soft").rect().center();
+    b.h.hover_at(p);
+    b.h.event(Event::PointerButton { pos: p, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    b.h.step();
+    b.out.show(vec![menu(9, "Mallet", &[("Wood", None, 13), ("Soft", None, 11), ("Hard", None, 12)])]);
+    b.h.step();
+    b.h.event(Event::PointerButton { pos: p, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    b.h.run_steps(3);
+    let e = b.edits();
+    assert!(e.is_empty() || e == [Edit::Choice(9, 11)], "{e:?}");
+}
+
+#[test]
+fn a_long_name_is_cut_not_wider() {
+    let long = "Đàn tranh à cordes très longues et ﷽ encore"; // the font lacks one
+    let header = Item { place: Place::Header, text: Some(long.into()), ..menu(500, "Instrument", &[(long, Some(long), 1)]) };
+    let mut row = menu(9, long, &[(long, None, 1)]);
+    row.text = Some(long.into());
+    let button = Item { id: 10, kind: Kind::Button, name: long.into(), text: Some(long.repeat(3)), choices: row.choices.clone(), ..Default::default() };
+    let tagged = Item { tag: Some("CC 119".into()), ..slider(11, long) };
+    let mut b = Bench::sized(vec![], Scene::default(), 460.0, 320.0);
+    b.out.show(vec![header, row, button, tagged]);
+    b.h.ctx.set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu); // a window's; the tests' own panics
+    b.h.run_steps(3);
+    let all = egui::Rect::from_min_size(Pos2::ZERO, vec2(460.0, 320.0));
+    for n in b.h.query_all(egui_kittest::kittest::By::new().predicate(|_| true)) {
+        let Some(r) = n.accesskit_node().bounding_box() else { continue };
+        assert!(r.x1 <= all.right() as f64 + 0.5, "{r:?}");
+    }
+}
+
+#[test]
+fn edits_keep_their_order_without_idle() {
+    let mut b = Bench::new(vec![slider(7, "Bass")]);
+    let r = b.at("Bass");
+    b.button(r.left_center() + vec2(10.0, 0.0), true, Modifiers::NONE);
+    for i in 1..=200 {
+        b.h.hover_at(r.left_center() + vec2(10.0 + i as f32 * (r.width() - 20.0) / 200.0, 0.0));
+        b.h.step();
+    }
+    b.button(r.right_center() - vec2(10.0, 0.0), false, Modifiers::NONE);
+    let e = b.edits();
+    assert!(bracketed(&e, 7));
+    let v = values(&e);
+    assert!(v.len() > 150 && v.windows(2).all(|w| w[0] < w[1]));
+}
+
+fn everything() -> (Vec<Item>, Scene) {
+    let mut items = vec![
+        Item { place: Place::Header, ..menu(500, "Instrument", &[("Grand A", Some("Grands"), 1)]) },
+        Item { id: 503, kind: Kind::Switch, place: Place::Header, name: "Sustain".into(), ..Default::default() },
+        Item { place: Place::Header, ..slider(504, "Volume") },
+        Item { id: 502, kind: Kind::Button, place: Place::Header, name: "Panic".into(), ..Default::default() },
+        Item { place: Place::Header, ..menu(501, "Menu", &[]) },
+        Item { place: Place::Drawing, ..slider(40, "Distance") },
+    ];
+    items.extend((0..12).map(|i| slider(i, &format!("Row {i}"))));
+    let tabs = ["Sound", "Morph", "Touch", "Felt", "Mics", "Tuning", "Condition", "Extras", "MIDI", "About"];
+    let tabs = tabs.iter().enumerate().map(|(i, t)| (i as u32, t.to_string())).collect();
+    (items, Scene { tab: 0, tabs, ..Default::default() })
+}
+
+#[test]
+fn one_column_below_760() {
+    let (items, scene) = everything();
+    let b = Bench::sized(items.clone(), scene.clone(), 800.0, 600.0);
+    let (d, r) = (b.at("Distance"), b.at("Row 0"));
+    assert!(d.right() < r.left());
+    let b = Bench::sized(items.clone(), scene.clone(), 740.0, 600.0);
+    assert!(b.h.query_by_role_and_label(egui::accesskit::Role::Slider, "Distance").is_none());
+    let b = Bench::sized(items, Scene { tab: 4, ..scene }, 740.0, 600.0); // it heads the Mics tab
+    assert!(b.at("Distance").bottom() <= b.at("Row 0").top());
+}
+
+#[test]
+fn no_row_is_cut_at_460_by_320() {
+    for zoom in [0.5, 1.0, 2.0] {
+        let (items, scene) = everything();
+        let mut b = Bench::sized(items, scene, 460.0, 320.0);
+        b.h.ctx.set_zoom_factor(zoom);
+        b.h.run_steps(3);
+        let all = b.h.ctx.content_rect();
+        for n in b.h.query_all(egui_kittest::kittest::By::new().predicate(|_| true)) {
+            let Some(r) = n.accesskit_node().bounding_box() else { continue };
+            assert!(r.x1 <= all.right() as f64 * zoom as f64 + 0.5, "zoom {zoom}: {:?} {r:?}", n.accesskit_node().label());
+        }
+        for i in 0..12 {
+            let name = format!("Row {i}");
+            b.h.get_by_role_and_label(egui::accesskit::Role::Slider, &name).scroll_to_me();
+            b.h.run_steps(20);
+            let r = b.at(&name);
+            assert!(all.contains_rect(r) && r.width() >= 40.0, "zoom {zoom}, row {i}: {r:?} in {all:?}");
+        }
+    }
+}
+
+fn button_at(pos: Pos2, pressed: bool) -> Event {
+    Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE }
+}
+
+/// what comes within one frame of a slow machine
+#[test]
+fn a_release_counts_where_it_was() {
+    let bench = || Bench::new(vec![slider(7, "Bass"), slider(8, "Treble")]);
+    let mut b = bench();
+    let (r, other) = (b.at("Bass"), b.at("Treble"));
+    b.button(r.center(), true, Modifiers::NONE);
+    b.edits();
+    let up = r.center() + vec2(20.0, 0.0);
+    b.h.input_mut().events.extend([Event::PointerMoved(up), button_at(up, false), Event::PointerMoved(other.right_center())]);
+    b.h.step();
+    let e = b.edits();
+    assert!(*values(&e).last().unwrap() < 4.0 && e.last() == Some(&Edit::End(7)), "the way after it is not the hand's: {e:?}");
+    // let go and pressed elsewhere in the same frame: the first fader is not reset by it
+    let mut b = bench();
+    b.button(r.center(), true, Modifiers::NONE);
+    b.edits();
+    b.h.input_mut().events.extend([button_at(r.center(), false), Event::PointerMoved(other.center()), button_at(other.center(), true)]);
+    b.h.step();
+    b.button(other.center(), false, Modifiers::NONE);
+    let e = b.edits();
+    assert!(e[0] == Edit::End(7) && !e[1..].contains(&Edit::Begin(7)), "{e:?}");
+    // down, up and away
+    let mut b = bench();
+    b.h.input_mut().events.extend([Event::PointerMoved(r.center()), button_at(r.center(), true), button_at(r.center(), false), Event::PointerMoved(r.right_center())]);
+    b.h.step();
+    let e = b.edits();
+    assert!(bracketed(&e, 7) && values(&e).iter().all(|v| v.abs() < 0.2), "{e:?}");
+}

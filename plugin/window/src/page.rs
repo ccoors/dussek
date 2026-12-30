@@ -1,0 +1,291 @@
+//! What the window shows and where: the header, the drawing with its rows at the left, the tabs at the right; in one column
+//! where there is no room for two.
+
+use crate::data::{Edit, Format, Item, Kind, Note, PeIds, Place, Scene};
+use crate::widgets::{Hold, Typing, elsewhere};
+use crate::{Shared, look};
+use egui::{Align, Key, Label, Layout, Margin, Panel, Rect, RichText, Ui, vec2};
+use std::collections::HashMap;
+
+pub struct Page {
+    pub format: Format,
+    pub ids: PeIds,
+    pub hold: Option<Hold>,
+    /// the fader pressed last, and when
+    pub pressed: Option<(u32, f64)>,
+    pub typing: Option<Typing>,
+    /// the item whose text was typed: the keyboard goes back to it
+    pub typed: Option<u32>,
+    /// the buttons of an item that waits for MIDI, as drawn last
+    pub waits: Vec<Rect>,
+    note: Option<(Note, f64)>,
+    /// the names' column
+    names: f32,
+    pub rects: HashMap<u32, Rect>,
+}
+
+fn bar(name: &str, fill: egui::Color32, y: i8) -> Panel {
+    Panel::top(name.to_owned()).show_separator_line(false).frame(egui::Frame::new().fill(fill).inner_margin(Margin::symmetric(look::PAD, y)))
+}
+
+fn name_width(ui: &Ui, i: &Item) -> f32 {
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let tag = if i.tag.is_some() { 60.0 } else { 0.0 };
+    ui.painter().layout_no_wrap(i.name.clone(), font, look::TEXT).size().x.ceil() + 2.0 + tag
+}
+
+impl Page {
+    pub fn new(format: Format, ids: PeIds) -> Self {
+        Self {
+            format,
+            ids,
+            hold: None,
+            pressed: None,
+            typing: None,
+            typed: None,
+            waits: Vec::new(),
+            note: None,
+            names: look::NAME,
+            rects: HashMap::new(),
+        }
+    }
+
+    pub fn note(&mut self, ctx: &egui::Context, n: Note) {
+        let end = ctx.input(|i| i.time) + n.seconds;
+        self.note = Some((n, end));
+    }
+
+    pub fn show(&mut self, ui: &mut Ui, items: &[Item], scene: &Scene, out: &Shared) {
+        self.follow(ui, out);
+        self.wait(ui, items, out);
+        self.rects.clear();
+        if self.typing.as_ref().is_some_and(|t| !items.iter().any(|i| i.id == t.id)) {
+            self.typing = None; // its row is gone
+        }
+        if ui.available_height() < look::LOW {
+            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| self.low(ui, items, scene, out));
+        } else {
+            self.parts(ui, items, scene, out);
+        }
+        self.message(ui);
+    }
+
+    fn parts(&mut self, ui: &mut Ui, items: &[Item], scene: &Scene, out: &Shared) {
+        let wide = ui.available_width() >= look::WIDE;
+        bar("header", look::PANEL, 10).show(ui, |ui| self.header(ui, items, out));
+        if wide {
+            let w = ((ui.available_width() - 3.0 * look::PAD as f32) * look::SHARE).floor() + 2.0 * look::PAD as f32;
+            let frame = egui::Frame::new().fill(look::BACK).inner_margin(Margin { left: look::PAD, right: look::PAD, top: 14, bottom: 8 });
+            Panel::left("drawing").exact_size(w).resizable(false).show_separator_line(false).frame(frame).show(ui, |ui| {
+                egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| self.side(ui, items, out));
+            });
+        }
+        bar("tabs", look::BACK, 8).show(ui, |ui| self.tabs(ui, scene, out));
+        let frame = egui::Frame::new().fill(look::BACK).inner_margin(Margin { left: look::PAD, right: 6, top: 2, bottom: 8 });
+        egui::CentralPanel::default().frame(frame).show(ui, |ui| {
+            egui::ScrollArea::vertical().id_salt(scene.tab).auto_shrink(false).show(ui, |ui| {
+                ui.set_max_width((ui.available_width() - 10.0).max(1.0)); // beside the scroll bar
+                self.tab(ui, items, scene, wide, out);
+            });
+        });
+    }
+
+    /// hardly any height: all of it under one scroll bar
+    fn low(&mut self, ui: &mut Ui, items: &[Item], scene: &Scene, out: &Shared) {
+        egui::Frame::new().fill(look::PANEL).inner_margin(Margin::symmetric(look::PAD, 10)).show(ui, |ui| self.header(ui, items, out));
+        egui::Frame::new().inner_margin(Margin::symmetric(look::PAD, 8)).show(ui, |ui| {
+            self.tabs(ui, scene, out);
+            self.tab(ui, items, scene, false, out);
+        });
+    }
+
+    fn tab(&mut self, ui: &mut Ui, items: &[Item], scene: &Scene, wide: bool, out: &Shared) {
+        if !wide && scene.tab == self.ids.tab_mics {
+            self.side(ui, items, out);
+            ui.add_space(10.0);
+        }
+        let rows: Vec<&Item> = items.iter().filter(|i| i.place == Place::Tab).collect();
+        self.rows(ui, &rows, out);
+    }
+
+    /// a wait for MIDI ends with Escape or a click elsewhere, which goes on as a click
+    fn wait(&mut self, ui: &Ui, items: &[Item], out: &Shared) {
+        let own = std::mem::take(&mut self.waits);
+        let Some(i) = items.iter().find(|i| i.waiting) else { return };
+        let ends = ui.input(|n| {
+            n.key_pressed(Key::Escape) || n.pointer.any_pressed() && n.pointer.interact_pos().is_some_and(|p| elsewhere(p, &own))
+        });
+        if ends {
+            out.edit(Edit::Learn(i.id, -1));
+        }
+    }
+
+    fn header(&mut self, ui: &mut Ui, items: &[Item], out: &Shared) {
+        let at_end = |i: &Item| i.id == self.ids.menu || i.id == self.ids.panic;
+        let (end, rest): (Vec<&Item>, Vec<&Item>) = items.iter().filter(|i| i.place == Place::Header).partition(|i| at_end(i));
+        if ui.available_width() < 300.0 {
+            ui.horizontal_wrapped(|ui| rest.iter().chain(&end).for_each(|i| self.head(ui, i, out)));
+            return;
+        }
+        ui.allocate_ui_with_layout(vec2(ui.available_width(), 0.0), Layout::right_to_left(Align::Min), |ui| {
+            end.iter().rev().for_each(|i| self.head(ui, i, out));
+            ui.with_layout(Layout::left_to_right(Align::Min).with_main_wrap(true), |ui| rest.iter().for_each(|i| self.head(ui, i, out)));
+        });
+    }
+
+    fn head(&mut self, ui: &mut Ui, i: &Item, out: &Shared) {
+        let room = ui.max_rect().width();
+        match i.kind {
+            Kind::Menu => self.menu(ui, i, if i.id == self.ids.menu { 34.0 } else { room.min(230.0) }, out),
+            Kind::Switch => self.switch(ui, i, true, out),
+            Kind::Button => self.press(ui, i, out),
+            _ => {
+                let fixed = 52.0 + 60.0 + 16.0;
+                let track = (room - fixed).clamp(40.0, 150.0);
+                ui.allocate_ui_with_layout(vec2(fixed + track, 26.0), Layout::left_to_right(Align::Center), |ui| {
+                    ui.set_max_height(26.0);
+                    self.slider(ui, i, 52.0, track, 60.0, out);
+                });
+            }
+        }
+    }
+
+    fn slider(&mut self, ui: &mut Ui, i: &Item, name: f32, width: f32, value: f32, out: &Shared) {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        let start = ui.cursor().min + vec2(name + 8.0, 0.0);
+        self.name(ui, i, name, Some(Rect::from_min_size(start, vec2(width, 26.0))), out);
+        self.fader(ui, i, width, value, out);
+    }
+
+    fn tabs(&mut self, ui: &mut Ui, scene: &Scene, out: &Shared) {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
+            ui.spacing_mut().button_padding = vec2(4.0, 4.0);
+            for (id, name) in &scene.tabs {
+                let now = *id == scene.tab;
+                let t = RichText::new(name).size(13.0).color(if now { look::TEXT } else { look::DIM });
+                let s = ui.add(egui::Button::new(t).fill(egui::Color32::TRANSPARENT).frame_when_inactive(false));
+                if now {
+                    ui.painter().hline(s.rect.shrink(4.0).x_range(), s.rect.bottom(), egui::Stroke::new(2.0, look::ACCENT));
+                }
+                s.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, *id == scene.tab, name));
+                if s.clicked() && *id != scene.tab {
+                    out.edit(Edit::Tab(*id));
+                }
+            }
+        });
+    }
+
+    /// the drawing and its rows
+    fn side(&mut self, ui: &mut Ui, items: &[Item], out: &Shared) {
+        let mine = || items.iter().filter(|i| i.place == Place::Drawing);
+        self.measure(ui, mine());
+        for i in mine() {
+            self.row(ui, i, out);
+        }
+    }
+
+    fn rows(&mut self, ui: &mut Ui, items: &[&Item], out: &Shared) {
+        self.measure(ui, items.iter().copied());
+        let texts = items.iter().any(|i| matches!(i.kind, Kind::Text | Kind::Drawing | Kind::Button));
+        if texts || ui.available_width() < 2.0 * look::COLUMN + 30.0 {
+            for i in items {
+                self.row(ui, i, out);
+            }
+            return;
+        }
+        // two columns: cut in the middle, before a heading where one is near
+        let half = items.len().div_ceil(2);
+        let near = |k: &usize| k.abs_diff(half);
+        let cut = (1..items.len()).filter(|&k| items[k].kind == Kind::Heading).min_by_key(near).filter(|k| near(k) <= items.len() / 5).unwrap_or(half);
+        ui.spacing_mut().item_spacing.x = 30.0;
+        ui.columns(2, |ui| {
+            for (ui, part) in ui.iter_mut().zip([&items[..cut], &items[cut..]]) {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                for i in part {
+                    self.row(ui, i, out);
+                }
+            }
+        });
+    }
+
+    /// the rows' names all in full, where half the width does for them
+    fn measure<'a>(&mut self, ui: &Ui, items: impl Iterator<Item = &'a Item>) {
+        let least = (ui.available_width() * 0.34).min(look::NAME);
+        self.names = items.filter(|i| matches!(i.kind, Kind::Slider | Kind::Menu | Kind::Chips)).map(|i| name_width(ui, i)).fold(least, f32::max);
+    }
+
+    fn row(&mut self, ui: &mut Ui, i: &Item, out: &Shared) {
+        match i.kind {
+            Kind::Heading => {
+                ui.add_space(8.0);
+                ui.label(RichText::new(&i.name).strong().color(look::DIM));
+                return;
+            }
+            Kind::Text if i.text.is_none() => {
+                let t = RichText::new(&i.name);
+                ui.add(Label::new(if i.value == 1.0 { t.size(17.0) } else if i.value == 2.0 { t.color(look::DIM) } else { t }).wrap());
+                return;
+            }
+            Kind::Drawing => return,
+            _ => {}
+        }
+        let width = ui.available_width();
+        let name = if i.kind == Kind::Switch { (width - 48.0).min(self.names.max(name_width(ui, i))) } else { self.names.min(width * 0.45) };
+        self.mark(ui, i, |p, ui| {
+            ui.allocate_ui_with_layout(vec2(width, look::ROW), Layout::left_to_right(Align::Center), |ui| {
+                ui.set_min_height(look::ROW);
+                ui.spacing_mut().item_spacing.x = 8.0;
+                let room = (width - name - 8.0).max(1.0);
+                match i.kind {
+                    Kind::Slider => {
+                        let value = look::value(ui.ctx());
+                        p.slider(ui, i, name, (room - value - 8.0).max(40.0), value, out);
+                    }
+                    Kind::Button if i.choices.is_empty() => {
+                        p.press(ui, i, out);
+                        ui.add(Label::new(RichText::new(i.text.as_deref().unwrap_or("")).color(look::ACCENT_TEXT)).truncate());
+                    }
+                    Kind::Button | Kind::Text => {
+                        p.name(ui, i, (width * 0.45).max(name), None, out);
+                        p.buttons(ui, i, out);
+                    }
+                    _ => {
+                        p.name(ui, i, name, None, out);
+                        match i.kind {
+                            Kind::Switch => p.switch(ui, i, false, out),
+                            Kind::Menu => p.menu(ui, i, room.min(340.0), out),
+                            _ => p.chips(ui, i, out),
+                        }
+                    }
+                }
+            });
+        });
+    }
+
+    /// draws an item and keeps where
+    fn mark(&mut self, ui: &mut Ui, i: &Item, draw: impl FnOnce(&mut Self, &mut Ui)) {
+        let r = ui.scope(|ui| draw(self, ui)).response.rect;
+        self.rects.insert(i.id, r);
+    }
+
+    fn message(&mut self, ui: &Ui) {
+        let Some((n, end)) = &self.note else { return };
+        let left = end - ui.input(|i| i.time);
+        if left <= 0.0 {
+            self.note = None;
+            return;
+        }
+        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(left));
+        let all = ui.ctx().content_rect();
+        let at = self.rects.get(&n.item).map_or(all.center_top() + vec2(-150.0, 60.0), |r| r.left_bottom() + vec2(0.0, 4.0));
+        let area = egui::Area::new(egui::Id::unique("note")).order(egui::Order::Tooltip).interactable(false).fixed_pos(at).constrain_to(all.shrink(6.0));
+        area.show(ui.ctx(), |ui| {
+            egui::Frame::popup(ui.style()).stroke(egui::Stroke::new(1.0, look::ACCENT)).show(ui, |ui| {
+                ui.set_max_width(320.0_f32.min(all.width() - 40.0));
+                ui.strong(&n.title);
+                ui.label(&n.body);
+            });
+        });
+    }
+}

@@ -7,6 +7,9 @@
 #include "Ports.hpp"
 #include "SharedRegion.hpp"
 #include "StandaloneAudio.hpp"
+#ifdef PE_HAS_WINDOW
+#include "Window.h"
+#endif
 #include "WindowModel.hpp"
 #include "../tools/hostcommon.hpp"
 
@@ -792,3 +795,14 @@ TEST(the_items_are_the_table_s_rows)
         CHECK(wrong == 0);
     }
 }
+
+#ifdef PE_HAS_WINDOW
+TEST(the_two_sides_agree_on_the_structs)
+{
+    const size_t here[] = { sizeof(PeChoice), sizeof(PeItem), sizeof(PeScene), sizeof(PeIds), sizeof(PeEdit), sizeof(PeWindowSetup) };
+    size_t there[6] = {};
+    CHECK(pe_window_struct_sizes(there, 6) == 6);
+    for (int i = 0; i < 6; ++i)
+        CHECK(here[i] == there[i]);
+}
+#endif

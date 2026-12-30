@@ -280,8 +280,8 @@ void WindowModel::addMenu(Writer& w) const
     std::vector<PeChoice> c;
     for (const int z : kZoomSteps)
         c.push_back(w.choice(w.keep(std::to_string(z) + " %"), code("zoom:" + std::to_string(z)), z == fState.zoom, "Zoom"));
-    c.push_back(w.choice("Copy CLI", code("copy"), false, "Settings"));
-    c.push_back(w.choice(fResetArmed != 0 ? "Reset: click again to confirm" : "Reset…", code("reset"), false, "Settings"));
+    c.push_back(w.choice("Copy CLI", code("copy")));
+    c.push_back(w.choice(fResetArmed != 0 ? "Reset: click again to confirm" : "Reset…", code("reset")));
     c.back().stays_open = fResetArmed == 0;
     w.choices(i, std::move(c));
 }

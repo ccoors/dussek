@@ -1,0 +1,438 @@
+//! The controls: a fader with its value, a switch, a menu, chips, a row with buttons. Each says what the hand did as edits.
+
+use crate::data::{Choice, Edit, Item, formatted};
+use crate::page::Page;
+use crate::{Shared, look};
+use egui::accesskit::{Action, ActionData};
+use egui::{Align, Button, Id, Key, Label, Layout, Popup, PopupCloseBehavior, Pos2, Rect, Response, RichText, Sense, Ui, pos2, vec2};
+
+/// a fader in hand: its value is the hand's until it lets go
+pub struct Hold {
+    pub id: u32,
+    pub value: f32,
+    range: (f32, f32),
+    integer: bool,
+    track: Rect,
+    /// a tenth of the way with Shift
+    fine: bool,
+    /// from the value where the hand took it (the label, Shift), else the value is under the pointer
+    relative: bool,
+    from: (f32, f32),
+}
+
+impl Hold {
+    fn norm(&self) -> f32 {
+        (self.value - self.range.0) / (self.range.1 - self.range.0).max(f32::MIN_POSITIVE)
+    }
+    fn at(&self, x: f32) -> f32 {
+        let n = if self.relative {
+            self.from.1 + (x - self.from.0) / self.track.width() * if self.fine { 0.1 } else { 1.0 }
+        } else {
+            (x - self.track.left()) / self.track.width()
+        };
+        let v = self.range.0 + n.clamp(0.0, 1.0) * (self.range.1 - self.range.0);
+        if self.integer { v.round() } else { v }
+    }
+}
+
+/// a text being typed: a value, or what a choice asks for
+pub struct Typing {
+    pub id: u32,
+    code: i32,
+    text: String,
+    fresh: bool,
+}
+
+/// three lines at most: what it is, what it does, how to use it
+pub fn tip(s: Response, i: &Item) -> Response {
+    if i.tip.is_empty() {
+        return s;
+    }
+    s.on_hover_ui(|ui| {
+        ui.set_max_width(look::TIP);
+        if !i.title.is_empty() {
+            ui.strong(&i.title);
+        }
+        ui.label(&i.tip);
+        if !i.gestures.is_empty() {
+            ui.label(RichText::new(&i.gestures).small().color(look::DIM));
+        }
+    })
+}
+
+/// where the first button went down (or up) in this frame
+fn button(i: &egui::InputState, down: bool) -> Option<egui::Pos2> {
+    i.events.iter().find_map(|e| match e {
+        egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, .. } if *pressed == down => Some(*pos),
+        _ => None,
+    })
+}
+
+impl Page {
+    /// the hand on its fader, before anything is drawn: the fader may be gone from the page by now
+    pub fn follow(&mut self, ui: &Ui, out: &Shared) {
+        let Some(h) = &mut self.hold else { return };
+        // let go where the button came up: what follows in the same frame is another's
+        let (up, last, shift, down) =
+            ui.input(|i| (button(i, false), i.pointer.interact_pos(), i.modifiers.shift, i.pointer.primary_down()));
+        let (pos, down) = (up.or(last), down && up.is_none());
+        if let Some(p) = pos {
+            if shift != h.fine {
+                (h.fine, h.relative, h.from) = (shift, true, (p.x, h.norm())); // go on from here
+            }
+            let v = h.at(p.x);
+            if v != h.value {
+                h.value = v;
+                out.edit(Edit::Value(h.id, v));
+            }
+        }
+        if !down {
+            out.edit(Edit::End(h.id));
+            self.hold = None;
+        }
+    }
+
+    /// a control's whole edit
+    pub fn set(&self, id: u32, value: f32, out: &Shared) {
+        out.edit(Edit::Begin(id));
+        out.edit(Edit::Value(id, value));
+        out.edit(Edit::End(id));
+    }
+
+    /// the button goes down on a fader's track or its label
+    fn take(&mut self, ui: &Ui, s: &Response, i: &Item, track: Rect, label: bool, out: &Shared) {
+        let (pressed, down, shift, now) = ui.input(|n| (n.pointer.primary_pressed(), n.pointer.primary_down(), n.modifiers.shift, n.time));
+        // down and up within one frame is a click alone
+        if !pressed || !(s.is_pointer_button_down_on() || s.clicked()) {
+            return;
+        }
+        let Some(p) = ui.input(|n| button(n, true).or(n.pointer.interact_pos())) else { return };
+        if !s.interact_rect.contains(p) {
+            return; // let go and pressed elsewhere in one frame: egui still counts it as this one's
+        }
+        if self.pressed.is_some_and(|(id, at)| id == i.id && now - at < 0.4) {
+            self.pressed = None;
+            return self.set(i.id, i.def, out);
+        }
+        self.pressed = Some((i.id, now));
+        let mut h = Hold {
+            id: i.id,
+            value: i.value,
+            range: (i.min, i.max),
+            integer: i.integer,
+            track,
+            fine: shift,
+            relative: label || shift,
+            from: (p.x, 0.0),
+        };
+        h.from.1 = h.norm();
+        out.edit(Edit::Begin(i.id));
+        let v = h.at(p.x);
+        if v != h.value {
+            h.value = v;
+            out.edit(Edit::Value(i.id, v));
+        }
+        if down { self.hold = Some(h) } else { out.edit(Edit::End(i.id)) }
+    }
+
+    /// what a control's right-click offers
+    fn learn(&self, s: &Response, i: &Item, out: &Shared) {
+        if i.learn.is_empty() {
+            return;
+        }
+        Popup::context_menu(s).id(s.id.with("learn")).show(|ui| {
+            for c in &i.learn {
+                if ui.button(&c.text).clicked() {
+                    out.edit(Edit::Learn(i.id, c.code));
+                }
+            }
+        });
+    }
+
+    /// a control's name, cut to its room, with its tied CC
+    pub fn name(&mut self, ui: &mut Ui, i: &Item, width: f32, track: Option<Rect>, out: &Shared) {
+        let (rect, _) = ui.allocate_exact_size(vec2(width, ui.available_height().min(look::ROW)), Sense::hover());
+        let mut u = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(Layout::left_to_right(Align::Center)));
+        u.spacing_mut().item_spacing.x = 6.0;
+        let tag = if i.waiting { Some("waiting for MIDI…") } else { i.tag.as_deref() };
+        if let Some(t) = tag {
+            u.with_layout(Layout::right_to_left(Align::Center), |u| {
+                u.add(Label::new(RichText::new(t).small().color(look::ACCENT_TEXT)).truncate());
+                u.with_layout(Layout::left_to_right(Align::Center), |u| u.add(Label::new(&i.name).truncate()));
+            });
+        } else {
+            u.add(Label::new(&i.name).truncate());
+        }
+        let sense = if track.is_some() { Sense::CLICK | Sense::DRAG } else { Sense::CLICK }; // no stop for the Tab key
+        let s = tip(ui.interact(rect, Id::unique(("name", i.id)), sense), i);
+        self.learn(&s, i, out);
+        if let Some(t) = track {
+            self.take(ui, &s, i, t, true, out);
+        }
+    }
+
+    pub fn fader(&mut self, ui: &mut Ui, i: &Item, width: f32, value: f32, out: &Shared) {
+        let (rect, _) = ui.allocate_exact_size(vec2(width, 26.0), Sense::hover());
+        let track = rect.shrink2(vec2(look::KNOB, 0.0));
+        let s = ui.interact(rect, Id::unique(("fader", i.id)), Sense::click_and_drag());
+        self.take(ui, &s, i, track, false, out);
+        let shown = self.hold.as_ref().filter(|h| h.id == i.id).map_or(i.value, |h| h.value);
+        let words = i.text.clone().unwrap_or_else(|| formatted(self.format, i.id, shown));
+
+        let range = i.max - i.min;
+        let focus = s.has_focus(); // not within ui.input: both lock the context
+        if focus {
+            ui.memory_mut(|m| m.set_focus_lock_filter(s.id, egui::EventFilter { horizontal_arrows: true, ..Default::default() }));
+        }
+        let (steps, shift, asked) = ui.input(|n| {
+            let count = |k, a| n.num_accesskit_action_requests(s.id, a) + if focus { n.num_presses(k) } else { 0 };
+            let asked = n.accesskit_action_requests(s.id, Action::SetValue).filter_map(|r| match r.data {
+                Some(ActionData::NumericValue(v)) => Some(v as f32),
+                _ => None,
+            });
+            (count(Key::ArrowRight, Action::Increment) as f32 - count(Key::ArrowLeft, Action::Decrement) as f32, n.modifiers.shift, asked.last())
+        });
+        let step = if i.integer { 1.0 } else { range / if shift { 1000.0 } else { 100.0 } };
+        let v = asked.unwrap_or(shown + steps * step).clamp(i.min, i.max);
+        if v != shown && self.hold.is_none() {
+            self.set(i.id, if i.integer { v.round() } else { v }, out);
+        }
+
+        s.widget_info(|| egui::WidgetInfo::slider(true, shown as f64, &i.name));
+        ui.ctx().accesskit_node_builder(s.id, |n| {
+            n.set_value(words.as_str());
+            n.set_description(i.tip.as_str());
+            n.set_min_numeric_value(i.min as f64);
+            n.set_max_numeric_value(i.max as f64);
+            n.set_numeric_value_step(step as f64);
+            for a in [Action::SetValue, Action::Increment, Action::Decrement] {
+                n.add_action(a);
+            }
+        });
+        let hot = s.contains_pointer() || s.has_focus() || self.hold.as_ref().is_some_and(|h| h.id == i.id);
+        let x = egui::lerp(track.x_range(), ((shown - i.min) / range.max(f32::MIN_POSITIVE)).clamp(0.0, 1.0));
+        let y = track.center().y;
+        let p = ui.painter();
+        let rail = Rect::from_x_y_ranges(rect.x_range(), y - 2.0..=y + 2.0);
+        p.rect_filled(rail, 2.0, look::LINE);
+        p.rect_filled(rail.with_max_x(x), 2.0, look::ACCENT);
+        p.circle_filled(pos2(x, y), if hot { look::KNOB } else { look::KNOB - 1.0 }, if hot { look::ACCENT_TEXT } else { look::ACCENT });
+        if s.has_focus() {
+            p.circle_stroke(pos2(x, y), look::KNOB + 3.0, egui::Stroke::new(1.5, look::ACCENT_TEXT));
+        }
+        let s = tip(s, i);
+        self.learn(&s, i, out);
+        self.value(ui, i, &words, value, out);
+    }
+
+    /// the value as text: a click opens it for typing
+    fn value(&mut self, ui: &mut Ui, i: &Item, shown: &str, width: f32, out: &Shared) {
+        let size = vec2(width, 24.0);
+        if self.typed_here(ui, i, size, out) {
+            return;
+        }
+        let b = ui
+            .allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
+                ui.set_min_width(size.x);
+                ui.spacing_mut().button_padding.x = 4.0;
+                ui.add(Button::new(RichText::new(shown).color(look::DIM)).frame_when_inactive(false).truncate())
+            })
+            .inner;
+        ui.ctx().accesskit_node_builder(b.id, |n| n.set_label(format!("{}: {shown}, type a value", i.name)));
+        if self.typed == Some(i.id) {
+            self.typed = None;
+            b.request_focus();
+        }
+        if b.clicked() {
+            self.type_into(i.id, 0, shown.to_owned());
+        }
+    }
+
+    pub fn type_into(&mut self, id: u32, code: i32, text: String) {
+        self.typing = Some(Typing { id, code, text, fresh: true });
+    }
+
+    /// the item's open text field, if it has one
+    fn typed_here(&mut self, ui: &mut Ui, i: &Item, size: egui::Vec2, out: &Shared) -> bool {
+        let Some(t) = self.typing.as_mut().filter(|t| t.id == i.id) else { return false };
+        let e = ui.add_sized(size, egui::TextEdit::singleline(&mut t.text).id_salt(("typing", i.id)));
+        ui.ctx().accesskit_node_builder(e.id, |n| n.set_label(i.name.as_str()));
+        if t.fresh {
+            e.request_focus();
+            if let Some(mut s) = egui::TextEdit::load_state(ui.ctx(), e.id) {
+                let end = egui::text::CCursor::new(t.text.chars().count());
+                s.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::default(), end)));
+                s.store(ui.ctx(), e.id);
+            }
+            t.fresh = false;
+        } else if e.lost_focus() {
+            let (enter, escape) = ui.input(|n| (n.key_pressed(Key::Enter), n.key_pressed(Key::Escape)));
+            // what a choice asked for is meant only with Enter; a value also by a click elsewhere
+            if enter || !escape && t.code == 0 {
+                out.edit(Edit::Text(i.id, t.code, std::mem::take(&mut t.text)));
+            }
+            // Tab has moved on already; after Enter and Escape the value keeps the keyboard
+            self.typed = (enter || escape).then_some(i.id);
+            self.typing = None;
+        }
+        true
+    }
+
+    /// `label`: a button with it, else a switch beside its name
+    pub fn switch(&mut self, ui: &mut Ui, i: &Item, label: bool, out: &Shared) {
+        let on = i.value >= 0.5;
+        let s = if label {
+            let text = if i.waiting { "waiting for MIDI…".into() } else { i.tag.as_ref().map_or(i.name.clone(), |t| format!("{} · {t}", i.name)) };
+            ui.add(Button::new(text).selected(on)) // no scope of its own: it could not wrap
+        } else {
+            let (rect, _) = ui.allocate_exact_size(vec2(40.0, 22.0), Sense::hover());
+            let s = ui.interact(rect, Id::unique(("switch", i.id)), Sense::click());
+            let t = ui.ctx().animate_bool_responsive(s.id, on);
+            let p = ui.painter();
+            p.rect_filled(rect, 11.0, egui::lerp(egui::Rgba::from(look::LINE)..=egui::Rgba::from(look::ACCENT), t));
+            p.circle_filled(pos2(egui::lerp(rect.left() + 11.0..=rect.right() - 11.0, t), rect.center().y), 8.0, look::TEXT);
+            if s.has_focus() {
+                p.rect_stroke(rect.expand(2.0), 13.0, egui::Stroke::new(1.5, look::ACCENT_TEXT), egui::StrokeKind::Outside);
+            }
+            s
+        };
+        s.widget_info(|| egui::WidgetInfo::selected(egui::Role::Switch, true, on, &i.name));
+        ui.ctx().accesskit_node_builder(s.id, |n| n.set_description(i.tip.as_str()));
+        if s.clicked() {
+            self.set(i.id, if on { 0.0 } else { 1.0 }, out);
+        }
+        self.learn(&tip(s, i), i, out);
+    }
+
+    pub fn menu(&mut self, ui: &mut Ui, i: &Item, width: f32, out: &Shared) {
+        if self.typed_here(ui, i, vec2(width, 26.0), out) {
+            return;
+        }
+        let shown = i.text.as_deref().unwrap_or("");
+        let b = Button::new(shown).truncate().min_size(vec2(width, 26.0));
+        // the arrow at the right; the text cut before it
+        let b = if width > 60.0 { b.right_text(RichText::new("▾").small().color(look::DIM)) } else { b };
+        let layout = Layout::left_to_right(Align::Center);
+        let b = ui.allocate_ui_with_layout(vec2(width, 26.0), layout, |ui| ui.push_id(i.id, |ui| ui.add(b)).inner).inner;
+        self.rects.insert(i.id, b.rect);
+        if self.typed == Some(i.id) {
+            self.typed = None;
+            b.request_focus();
+        }
+        b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, &i.name));
+        ui.ctx().accesskit_node_builder(b.id, |n| {
+            n.set_value(shown);
+            n.set_description(i.tip.as_str());
+        });
+        let nested = [self.ids.instrument, self.ids.morph_add, self.ids.menu].contains(&i.id);
+        // what is picked closes it, unless it asks again
+        Popup::menu(&b).close_behavior(PopupCloseBehavior::CloseOnClickOutside).gap(4.0).show(|ui| {
+            ui.set_min_width(width.max(180.0));
+            if nested { self.groups(ui, i, out) } else { self.list(ui, i, &i.choices, true, out) }
+        });
+        if !Popup::is_any_open(ui.ctx()) {
+            self.learn(&tip(b, i), i, out);
+        } else {
+            self.learn(&b, i, out);
+        }
+    }
+
+    /// a long menu: its groups first, each a menu of its own
+    fn groups(&mut self, ui: &mut Ui, i: &Item, out: &Shared) {
+        for part in i.choices.chunk_by(|a, b| a.group == b.group) {
+            match &part[0].group {
+                None => self.list(ui, i, part, false, out),
+                Some(g) => {
+                    let now = part.iter().any(|c| c.chosen);
+                    ui.menu_button(if now { RichText::new(g).color(look::ACCENT_TEXT) } else { RichText::new(g) }, |ui| {
+                        ui.set_min_width(180.0);
+                        self.list(ui, i, part, false, out);
+                    });
+                }
+            }
+        }
+    }
+
+    fn list(&mut self, ui: &mut Ui, i: &Item, choices: &[Choice], headings: bool, out: &Shared) {
+        let room = (ui.ctx().content_rect().height() - 60.0).max(120.0);
+        egui::ScrollArea::vertical().max_height(room).show(ui, |ui| {
+            let mut group = &None;
+            for c in choices {
+                if headings && c.group != *group {
+                    group = &c.group;
+                    ui.add_space(4.0);
+                    ui.label(RichText::new(group.as_deref().unwrap_or("")).small().color(look::DIM));
+                }
+                let s = ui.push_id(c.code, |ui| ui.selectable_label(c.chosen, &c.text)).inner;
+                if c.chosen && ui.is_sizing_pass() {
+                    s.scroll_to_me(Some(Align::Center));
+                }
+                if s.clicked() {
+                    self.pick(i, c, out);
+                    if !c.stays_open {
+                        Popup::close_all(ui.ctx());
+                    }
+                }
+            }
+        });
+    }
+
+    fn pick(&mut self, i: &Item, c: &Choice, out: &Shared) {
+        match &c.asks {
+            Some(start) => self.type_into(i.id, c.code, start.clone()),
+            None => out.edit(Edit::Choice(i.id, c.code)),
+        }
+    }
+
+    pub fn chips(&mut self, ui: &mut Ui, i: &Item, out: &Shared) {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        ui.horizontal_wrapped(|ui| {
+            for c in &i.choices {
+                let s = ui.add(Button::new(&c.text).selected(c.chosen));
+                ui.ctx().accesskit_node_builder(s.id, |n| n.set_label(format!("{}: {}", i.name, c.text)));
+                if s.clicked() {
+                    self.pick(i, c, out);
+                }
+                self.learn(&tip(s, i), i, out);
+            }
+        });
+    }
+
+    /// a row's own small buttons, at its right end after its text
+    pub fn buttons(&mut self, ui: &mut Ui, i: &Item, out: &Shared) {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            for c in i.choices.iter().rev() {
+                let mut s = ui.push_id((i.id, c.code), |ui| ui.add(Button::new(&c.text))).inner;
+                ui.ctx().accesskit_node_builder(s.id, |n| n.set_label(format!("{}: {}", i.name, c.tip.as_ref().unwrap_or(&c.text))));
+                if i.waiting {
+                    self.waits.push(s.rect);
+                }
+                if s.clicked() {
+                    self.pick(i, c, out);
+                }
+                if let Some(t) = &c.tip {
+                    s = s.on_hover_text(t);
+                }
+                let _ = s;
+            }
+            ui.add_space(6.0);
+            ui.add(Label::new(RichText::new(i.text.as_deref().unwrap_or("")).color(look::DIM)).truncate());
+        });
+    }
+
+    /// a button that is pressed
+    pub fn press(&mut self, ui: &mut Ui, i: &Item, out: &Shared) {
+        let s = ui.button(&i.name);
+        ui.ctx().accesskit_node_builder(s.id, |n| n.set_description(i.tip.as_str()));
+        if s.clicked() {
+            out.edit(Edit::Press(i.id));
+        }
+        self.learn(&tip(s, i), i, out);
+    }
+}
+
+/// a waiting control's own buttons were not pressed
+pub fn elsewhere(p: Pos2, own: &[Rect]) -> bool {
+    !own.iter().any(|r| r.contains(p))
+}

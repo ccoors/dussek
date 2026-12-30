@@ -238,7 +238,7 @@ void WindowModel::addMorph(Writer& w) const
     const std::vector<std::string> names = morphNames(), ps = partners();
     const std::vector<float> share = morphWeights((uint32_t)names.size(), fValues[kMorphX], fValues[kMorphY]);
     for (size_t k = 0; k < names.size(); ++k) {
-        PeItem& i = w.item(kItemMorphRow + (uint32_t)k, PE_ITEM_BUTTON, PE_AT_TAB, w.keep(names[k]));
+        PeItem& i = w.item(kItemMorphRow + (uint32_t)k, k == 0 ? PE_ITEM_TEXT : PE_ITEM_BUTTON, PE_AT_TAB, w.keep(names[k]));
         w.tip(i, i.name, k == 0 ? kMorphMainDescription : kMorphShareDescription, "");
         i.text = w.keep(std::to_string((int)std::lround(share[k] * 100)) + " %");
         if (k == 0)

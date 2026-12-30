@@ -1,0 +1,4 @@
+# every test to the end; one that hangs (egui's context locked twice) fails after 20 s
+[profile.default]
+fail-fast = false
+slow-timeout = { period = "10s", terminate-after = 2 }
