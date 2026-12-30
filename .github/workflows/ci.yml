@@ -54,6 +54,11 @@ jobs:
         run: just build
       - name: The plugin's UI tests
         run: just test-plugin
+      # the runner has no EGL: the windows above came through GLX; players' systems have EGL
+      - name: The sessions and windows again, through EGL
+        run: |
+          sudo apt-get install -y --no-install-recommends libegl1
+          python3 plugin/tests/sessions/check.py
       - name: The standalone renders as midi2wav does
         run: |
           plugin/build/bin/dussek render instruments/grand_a albums/demos/midi/03-glass-rain.mid render.wav --tail 1

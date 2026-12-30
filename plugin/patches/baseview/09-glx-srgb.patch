@@ -1,0 +1,15 @@
+Without EGL the window falls back to GLX, and asked it for a framebuffer that can do sRGB. egui does not use that,
+and Mesa 25 on a display without DRI3 (Xvfb on Ubuntu 24.04) offers none: no window. GLX may now give either.
+
+diff -ru a/src/wrappers/glx.rs b/src/wrappers/glx.rs
+--- a/src/wrappers/glx.rs	2026-12-30 12:37:42.332540937 +0100
++++ b/src/wrappers/glx.rs	2026-12-30 12:37:42.315581915 +0100
+@@ -47,7 +47,7 @@
+             GLX_DOUBLEBUFFER, 1,
+             GLX_SAMPLE_BUFFERS, config.samples.is_some() as i32,
+             GLX_SAMPLES, config.samples.unwrap_or(0) as i32,
+-            GLX_FRAMEBUFFER_SRGB_CAPABLE_ARB, config.srgb as i32,
++            GLX_FRAMEBUFFER_SRGB_CAPABLE_ARB, GLX_DONT_CARE,
+             0,
+         ];
+ 
