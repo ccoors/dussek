@@ -168,10 +168,11 @@ def au_window(b, plugin: str) -> list[str]:
     at, slider, _ = SLIDER[plugin]
     said = subprocess.run([b.host("au"), "aumu", s.PLUGINS[plugin]["au"], "Ccrs", "--window", at, "--moves", str(slider)],
                           env={**os.environ, **b.env}, capture_output=True, text=True, timeout=120)
-    got = re.findall(r"^(opened|again): (\S+), (\S+) to (\S+)$", said.stdout, re.M)
+    got = re.findall(r"^(opened|again): (\S+), (\S+) to (\S+), the session (.+)$", said.stdout, re.M)
     if said.returncode != 0 or [g[0] for g in got] != ["opened", "again"]:
         return [f"exit {said.returncode}: {said.stdout[-300:]} {said.stderr[-600:]}"]
-    return [f"{what}: the view is {size}, the parameter went from {a} to {z}" for what, size, a, z in got if size != SIZE or a == z]
+    return [f"{what}: the view is {size}, the parameter went from {a} to {z}, the session is {kept}" for what, size, a, z, kept in got
+            if size != "1024x724" or a == z or kept != "changed"]  # 24 below the page: GarageBand's resize target covers them
 
 
 def zoomed(b, plugin: str) -> list[str]:

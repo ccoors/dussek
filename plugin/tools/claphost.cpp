@@ -682,7 +682,14 @@ const clap_plugin_entry_t* openEntry(const std::string& path)
     HMODULE m = LoadLibraryA(path.c_str());
     return m != nullptr ? (const clap_plugin_entry_t*)(void*)GetProcAddress(m, "clap_entry") : nullptr;
 #else
-    void* const m = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
+    std::string file = path;
+#ifdef __APPLE__ // a bundle: the code is in it, under the bundle's name
+    while (file.size() > 1 && file.back() == '/')
+        file.pop_back();
+    const std::string name = file.substr(file.rfind('/') + 1);
+    file += "/Contents/MacOS/" + name.substr(0, name.rfind('.'));
+#endif
+    void* const m = dlopen(file.c_str(), RTLD_NOW | RTLD_LOCAL);
     if (m == nullptr)
         fail(dlerror());
     return (const clap_plugin_entry_t*)dlsym(m, "clap_entry");

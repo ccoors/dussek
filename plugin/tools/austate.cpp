@@ -128,7 +128,8 @@ int main(int argc, char** argv)
                 std::vector<float> l(512), r(512);
                 b.list.mBuffers[0] = { 1, 512 * sizeof(float), l.data() };
                 b.second = { 1, 512 * sizeof(float), r.data() };
-                AudioUnitRender(u, &flags, &at, 0, 512, &b.list);
+                if (const OSStatus e = AudioUnitRender(u, &flags, &at, 0, 512, &b.list); e != noErr)
+                    fail("it does not render", e);
                 time += 512;
             }
         };
@@ -136,6 +137,13 @@ int main(int argc, char** argv)
             AudioUnitParameterValue v = -1;
             AudioUnitGetParameter(u, id, kAudioUnitScope_Global, 0, &v);
             return v;
+        };
+        const auto session = [&] {
+            CFPropertyListRef list = nullptr;
+            UInt32 size = sizeof(list);
+            if (AudioUnitGetProperty(u, kAudioUnitProperty_ClassInfo, kAudioUnitScope_Global, 0, &list, &size) != noErr || list == nullptr)
+                fail("the AudioUnit saved nothing");
+            return list;
         };
         for (const char* const what : { "opened", "again" }) {
             AudioUnitCocoaViewInfo info {};
@@ -149,9 +157,13 @@ int main(int argc, char** argv)
             w.put(view);
             run(3);
             const float before = value();
+            const CFPropertyListRef was = session();
             w.click(x, y);
             run(1);
-            std::printf("%s: %s, %g to %g\n", what, w.place().c_str(), before, value());
+            const CFPropertyListRef is = session();
+            std::printf("%s: %s, %g to %g, the session %s\n", what, w.place().c_str(), before, value(), CFEqual(was, is) ? "the same" : "changed");
+            CFRelease(was);
+            CFRelease(is);
             x -= 60;
             w.unmake();
             run(0.3);
