@@ -25,7 +25,7 @@ include(cmake/PatchedCopy.cmake)
 # the engine, built by cargo. With a UI, the window's crate (window/) with the engine in it: two Rust libraries
 # cannot go into one file
 find_program(CARGO cargo REQUIRED)
-option(PE_EGUI "the window in egui (window/), not DPF's drawing library's: not finished" OFF)
+option(PE_EGUI "the window in egui (window/), not DPF's drawing library's; OFF: today's" ON)
 if(PE_UI)
   pe_patched_copy(baseview ${CMAKE_CURRENT_SOURCE_DIR}/third_party/baseview ${CMAKE_CURRENT_SOURCE_DIR}/window/baseview
     src Cargo.toml LICENSE-MIT LICENSE-APACHE) # beside the crate, whose Cargo.toml names it; every build folder's

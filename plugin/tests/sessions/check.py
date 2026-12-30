@@ -103,7 +103,7 @@ def peak(wav: Path) -> float:
 
 # a slider in the window as it opens, and its parameter's ID and symbol
 SLIDER = {"dussek": ("740,122", 8, "hammer_hardness"), "weidinger": ("650,36", 0, "volume")}
-if os.environ.get("PE_EGUI"):  # a build with the window in egui
+if os.environ.get("PE_EGUI") != "0":  # 0: a build with -DPE_EGUI=OFF
     SLIDER = {"dussek": ("740,141", 8, "hammer_hardness"), "weidinger": ("450,23", 0, "volume")}
 
 
