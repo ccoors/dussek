@@ -240,7 +240,7 @@ def windowed(fmt: str) -> bool:
 
 
 # their samples depend on when the instrument arrives: run after the others, two at a time, on a machine that has quieted down
-ALONE = ("the CLAP's samples", "plays, linked")
+ALONE = ("the CLAP's samples", "plays, linked", "clap an instrument that is not installed")
 
 
 def jobs(folder: Path, formats: list[str], work: Path, locales: list[str]):
