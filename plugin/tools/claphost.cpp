@@ -494,7 +494,7 @@ struct WindowHost : X11Window {
         ((const clap_plugin_state_t*)p->get_extension(p, CLAP_EXT_STATE))->save(p, &s);
         return bytes;
     }
-    std::string edits()
+    std::string edits() override
     {
         std::ostringstream t;
         const auto* const params = (const clap_plugin_params_t*)p->get_extension(p, CLAP_EXT_PARAMS);
@@ -521,26 +521,27 @@ void windowed(const clap_plugin_factory_t* factory, const char* id, const std::s
     writeFile(prefix + "-1.ppm", h.picture());
     h.edits();
     h.click(x, y);
-    say("a click, not active", h.edits());
+    say("a click, not active", h.answer());
     const std::string before = h.session();
     h.deaf = true;
     h.run(1); // no double click
     h.click(x - 60, y); // off the thumb, which a click only grabs
+    const bool saved = h.until([&] { return h.session() != before; });
     h.deaf = false;
-    say("a click before the host comes", h.session() != before ? "saved" : "lost from the session");
+    say("a click before the host comes", saved ? "saved" : "lost from the session");
     h.p->activate(h.p, 48000, 1, 512);
     h.p->start_processing(h.p);
     h.playing = true;
     h.run(1);
     h.edits();
     h.click(x, y);
-    say("a click, playing", h.edits());
+    say("a click, playing", h.answer());
     h.run(2); // a tip that comes is there
     const std::string still = h.picture();
     h.run(0.3);
     const bool quiet = h.picture() == still;
     h.knob = 100;
-    h.run(0.3);
+    h.until([&] { return h.picture() != still; }, 3);
     say("a MIDI knob", !quiet ? "the window moves by itself" : h.picture() != still ? "seen in the window" : "not seen");
     uint32_t sx = 300, sy = 200;
     h.gui->adjust_size(h.p, &sx, &sy);

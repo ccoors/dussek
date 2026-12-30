@@ -542,7 +542,7 @@ struct WindowHost : X11Window {
         ui->cleanup(handle);
         handle = nullptr;
     }
-    std::string edits()
+    std::string edits() override
     {
         const std::string s = said.str();
         said.str("");
@@ -562,13 +562,13 @@ int windowed(World& world, const std::string& prefix, int x, int y, const std::s
     writeFile(prefix + "-1.ppm", h.picture());
     h.edits();
     h.click(x, y);
-    say("a click", h.edits());
+    say("a click", h.answer());
     h.run(2);
     std::string still = h.picture();
     h.run(0.3);
     const bool quiet = h.picture() == still;
     h.plugin.midi(0xB0, 21, 100);
-    h.run(0.3);
+    h.until([&] { return h.picture() != still; }, 3);
     say("a MIDI knob", !quiet ? "the window moves by itself" : h.picture() != still ? "seen in the window" : "not seen");
     if (!state.empty()) {
         h.plugin.load(state.c_str());
@@ -599,11 +599,9 @@ int windowed(World& world, const std::string& prefix, int x, int y, const std::s
     e.xclient = { ClientMessage, 0, True, h.d, own, XInternAtom(h.d, "WM_PROTOCOLS", False), 32, {} };
     e.xclient.data.l[0] = (long)XInternAtom(h.d, "WM_DELETE_WINDOW", False);
     XSendEvent(h.d, own, False, NoEventMask, &e);
-    h.run(0.2);
-    say("closed by the player", h.closed != 0 ? "the host is told" : "the host is not told");
+    say("closed by the player", h.until([&] { return h.closed != 0; }) ? "the host is told" : "the host is not told");
     ((const LV2UI_Show_Interface*)h.ui->extension_data(LV2_UI__showInterface))->show(h.handle);
-    h.run(0.3);
-    say("shown again", h.closed == 0 ? "yes" : "no");
+    say("shown again", h.until([&] { return h.closed == 0; }) ? "yes" : "no");
     h.close();
     return 0;
 }

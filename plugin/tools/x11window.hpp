@@ -25,6 +25,24 @@ struct X11Window {
     virtual ~X11Window() { XCloseDisplay(d); }
     /// the host's loop for a while
     virtual void run(double seconds) = 0;
+    /// what the plugin's window did to the parameters since the last call
+    virtual std::string edits() = 0;
+    /// the loop until `there`, at most `limit` seconds: the window draws and answers on a thread of its own, late on a busy machine
+    template <typename There>
+    bool until(There there, double limit = 8)
+    {
+        for (double t = 0; t < limit && !there(); t += 0.1)
+            run(0.1);
+        return there();
+    }
+    /// a click's edits, to the gesture's end
+    std::string answer()
+    {
+        std::string s;
+        until([&] { return (s += edits()).find(" end ") != std::string::npos; });
+        run(0.1); // nothing may follow
+        return s + edits();
+    }
 
     void make(unsigned width, unsigned height)
     {

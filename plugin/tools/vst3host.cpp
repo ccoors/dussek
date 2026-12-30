@@ -353,7 +353,7 @@ struct WindowHost : X11Window, IPlugFrame, Linux::IRunLoop {
             view = nullptr;
         unmake();
     }
-    std::string edits() { return std::exchange(handler.edits, {}); }
+    std::string edits() override { return std::exchange(handler.edits, {}); }
 };
 
 void windowed(Instance& p, Handler& handler, const std::string& prefix, int x, int y)
@@ -366,19 +366,19 @@ void windowed(Instance& p, Handler& handler, const std::string& prefix, int x, i
     writeFile(prefix + "-1.ppm", h.picture());
     h.edits();
     h.click(x, y);
-    say("a click, not active", h.edits());
+    say("a click, not active", h.answer());
     p.start(48000, 512);
     h.playing = true;
     h.run(1); // no double click
     h.edits();
     h.click(x - 60, y); // off the thumb, which a click only grabs
-    say("a click, playing", h.edits());
+    say("a click, playing", h.answer());
     h.run(2); // a tip that comes is there
     const std::string still = h.picture();
     h.run(0.3);
     const bool quiet = h.picture() == still;
     h.knob = 100;
-    h.run(0.3);
+    h.until([&] { return h.picture() != still; }, 3);
     say("a MIDI knob", !quiet ? "the window moves by itself" : h.picture() != still ? "seen in the window" : "not seen");
     ViewRect s(0, 0, 1100, 800);
     h.view->checkSizeConstraint(&s);
@@ -396,7 +396,7 @@ void windowed(Instance& p, Handler& handler, const std::string& prefix, int x, i
     say("timers there", h.rest());
     h.edits();
     h.click(x - 90, y);
-    say("a click there", h.edits());
+    say("a click there", h.answer());
     h.close(false);
     say("timers closed", h.rest());
     h.playing = false;

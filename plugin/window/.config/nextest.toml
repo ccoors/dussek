@@ -2,3 +2,8 @@
 [profile.default]
 fail-fast = false
 slow-timeout = { period = "10s", terminate-after = 2 }
+
+# through every instrument: 4 s alone, over 20 s on a busy machine
+[[profile.default.overrides]]
+filter = "test(a_reader_hears_every_control_of_every_instrument)"
+slow-timeout = { period = "30s", terminate-after = 3 }
