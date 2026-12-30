@@ -1,0 +1,58 @@
+Windows: the hidden window WGL's functions are asked for on was never destroyed. A host that unloaded the plugin crashed at
+the window's next message (REAPER at its end). And a WM_PAINT without a rectangle was never answered, so it came again at
+once, for ever, and no timer ran.
+
+diff -ru a/src/platform/win/window.rs b/src/platform/win/window.rs
+--- a/src/platform/win/window.rs	2026-12-30 15:53:17.847320679 +0100
++++ b/src/platform/win/window.rs	2026-12-30 15:53:17.850124887 +0100
+@@ -629,7 +629,9 @@
+             Some(0)
+         }
+         WM_PAINT => {
+-            if let Some(rect) = window.get_update_rect() {
++            let rect = window.get_update_rect();
++            window.painted();
++            if let Some(rect) = rect {
+                 window_bv.notify_damage(DamageArea::Rect(rect.into()));
+                 window_bv.handle_draw();
+                 window.validate_rect(rect);
+diff -ru a/src/wrappers/win32/window/handle.rs b/src/wrappers/win32/window/handle.rs
+--- a/src/wrappers/win32/window/handle.rs	2026-12-30 15:53:17.848298327 +0100
++++ b/src/wrappers/win32/window/handle.rs	2026-12-30 15:53:17.849356740 +0100
+@@ -11,7 +11,7 @@
+ use windows_core::{Error, Interface, InterfaceRef, Result, HRESULT};
+ use windows_sys::Win32::Foundation::{SetLastError, FALSE, HWND, LPARAM, POINT, S_OK, WPARAM};
+ use windows_sys::Win32::Graphics::Gdi::{
+-    GetUpdateRect, InvalidateRect, MonitorFromWindow, ScreenToClient, ValidateRect,
++    BeginPaint, EndPaint, GetUpdateRect, InvalidateRect, MonitorFromWindow, ScreenToClient, ValidateRect,
+     MONITOR_DEFAULTTOPRIMARY,
+ };
+ use windows_sys::Win32::System::Ole::{RegisterDragDrop, RevokeDragDrop};
+@@ -325,6 +325,15 @@
+         let _ = unsafe { ValidateRect(self.as_raw(), &rect.0) };
+     }
+ 
++    /// Nothing is left to paint, whatever the update region is.
++    pub fn painted(&self) {
++        let mut paint = unsafe { std::mem::zeroed() };
++        unsafe {
++            BeginPaint(self.as_raw(), &mut paint);
++            EndPaint(self.as_raw(), &paint);
++        }
++    }
++
+     pub fn invalidate_window(&self) {
+         let _ = unsafe { InvalidateRect(self.as_raw(), null_mut(), FALSE) };
+     }
+diff -ru a/src/wrappers/win32/window.rs b/src/wrappers/win32/window.rs
+--- a/src/wrappers/win32/window.rs	2026-12-30 15:53:17.848366357 +0100
++++ b/src/wrappers/win32/window.rs	2026-12-30 15:53:17.849298138 +0100
+@@ -142,5 +142,7 @@
+     // SAFETY: This Hwnd is valid since it came from CreateWindowExW
+     let hwnd = unsafe { HWnd::from_raw(hwnd) };
+ 
+-    handler(hwnd)
++    let result = handler(hwnd);
++    let _ = hwnd.destroy();
++    result
+ }

@@ -74,7 +74,9 @@ The plugin lists every instrument directory it finds in these paths:
 1. `$DUSSEK_INSTRUMENTS`;
 2. the bundle's resources;
 3. the standalone's own folder's `instruments` (an unpacked archive plays without installing; on
-   macOS the folder holding `Dussek.app`), only when the running program is the standalone;
+   macOS the folder holding `Dussek.app`), only when the running program is the standalone; and
+   the `instruments` beside the plugin itself: the portable archive's folder, unpacked where a
+   host looks, is all a plugin needs;
 4. the system folder's `instruments`, where an installer puts them for every user: on Linux
    each entry of `$XDG_DATA_DIRS` + `/dussek`, then `/usr/local/share/dussek` and
    `/usr/share/dussek` where the list leaves them out, on macOS
@@ -191,7 +193,7 @@ Using the controls:
 - Drag a slider (Shift: finer); double-click it for the default; click the value to type it.
 - Right-click a control to tie it to a MIDI CC (MIDI learn, below).
 - Resting the pointer on a control shows what it does.
-- By keyboard: Tab goes through the controls, the arrow keys move a slider (Shift: finer), Enter opens or presses. A screen reader
+- By keyboard: Tab goes through the controls, the arrow keys move a slider (Shift: finer) and choose in a closed menu (Up, Down), Enter opens or presses. After a click the keys are the host's again (its Space plays), also once a value is typed. A screen reader
   finds every control under its name with its value (tried with Linux' accessibility bus; the Windows and macOS sides are built, not tried).
 
 The header's buttons:

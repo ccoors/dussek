@@ -17,6 +17,7 @@ pub struct PeChoice {
     code: i32,
     chosen: bool,
     stays_open: bool,
+    steps: bool,
 }
 
 #[repr(C)]
@@ -232,6 +233,8 @@ pub struct Choice {
     pub code: i32,
     pub chosen: bool,
     pub stays_open: bool,
+    /// an arrow key chooses it on the closed menu
+    pub steps: bool,
 }
 
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -367,6 +370,7 @@ fn choices(p: *const PeChoice, n: u32) -> Vec<Choice> {
             code: c.code,
             chosen: c.chosen,
             stays_open: c.stays_open,
+            steps: c.steps,
         })
         .collect()
 }

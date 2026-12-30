@@ -3,15 +3,18 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <cstring>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
 #elif defined(__APPLE__)
 #include <climits>
+#include <dlfcn.h>
 #include <mach-o/dyld.h>
 #else
 #include <climits>
+#include <dlfcn.h>
 #include <unistd.h>
 #endif
 #include <filesystem>
@@ -125,6 +128,47 @@ std::string executablePath()
     char buf[PATH_MAX];
     const ssize_t n = readlink("/proc/self/exe", buf, sizeof(buf));
     return n > 0 && (size_t)n < sizeof(buf) ? std::string(buf, (size_t)n) : std::string();
+#endif
+}
+
+std::string besidePlugin(const std::string& file)
+{
+    const auto bundle = [](const std::string& dir) {
+        const std::string name = fileNameOf(dir);
+        for (const char* ext : { ".vst3", ".clap", ".lv2", ".component" })
+            if (const size_t n = std::strlen(ext); name.size() > n && name.compare(name.size() - n, n, ext) == 0)
+                return true;
+        return false;
+    };
+    const std::string beside = folderOf(file);
+    std::string dir = beside;
+    for (int up = 0; up < 4 && !dir.empty(); ++up) {
+        if (bundle(dir))
+            return folderOf(dir);
+        const std::string above = folderOf(dir);
+        if (above == dir)
+            break;
+        dir = above;
+    }
+    return beside;
+}
+
+std::string thisFile()
+{
+    static const char here = 0;
+#ifdef _WIN32
+    HMODULE module = nullptr;
+    char name[MAX_PATH] = "";
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, &here, &module) != 0)
+        if (const DWORD n = GetModuleFileNameA(module, name, sizeof(name)); n > 0 && n < sizeof(name))
+            return name;
+    return std::string();
+#else
+    Dl_info info {};
+    char full[PATH_MAX] = "";
+    if (dladdr(&here, &info) == 0 || info.dli_fname == nullptr)
+        return std::string();
+    return realpath(info.dli_fname, full) != nullptr ? full : info.dli_fname;
 #endif
 }
 

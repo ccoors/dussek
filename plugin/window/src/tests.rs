@@ -183,16 +183,127 @@ fn the_wheel_never_changes_a_control() {
 #[test]
 fn enter_keeps_escape_drops_a_typed_value() {
     for (key, want) in [(Key::Enter, vec![Edit::Text(7, 0, "5".into())]), (Key::Escape, vec![])] {
-        let mut b = Bench::new(vec![slider(7, "Bass")]);
-        b.h.get_by_label("Bass: 2.0 dB, type a value").click();
-        b.h.run_steps(3);
-        b.h.event(Event::Text("5".into())); // the old one is selected
-        b.h.step();
-        b.h.key_press(key);
-        b.h.run_steps(3);
-        assert_eq!(b.edits(), want);
-        assert!(b.h.get_by_label("Bass: 2.0 dB, type a value").is_focused());
+        for by_mouse in [true, false] {
+            let mut b = Bench::new(vec![slider(7, "Bass")]);
+            let value = "Bass: 2.0 dB, type a value";
+            if by_mouse {
+                let p = b.h.get_by_label(value).rect().center();
+                b.button(p, true, Modifiers::NONE);
+                b.button(p, false, Modifiers::NONE);
+            } else {
+                b.h.get_by_label(value).focus();
+                b.h.run_steps(3);
+                b.h.key_press(Key::Enter);
+            }
+            b.h.run_steps(3);
+            assert!(b.h.state().wants_keys(&b.h.ctx), "typing");
+            b.h.event(Event::Text("5".into())); // the old one is selected
+            b.h.step();
+            b.h.key_press(key);
+            b.h.run_steps(3);
+            assert_eq!(b.edits(), want);
+            // from the mouse, the keyboard is the host's again (its Space plays); else it goes on from the value
+            assert_eq!(b.h.get_by_label(value).is_focused(), !by_mouse);
+            assert_eq!(b.h.state().wants_keys(&b.h.ctx), !by_mouse);
+        }
     }
+}
+
+#[test]
+fn a_click_leaves_the_keyboard_to_the_host() {
+    let mut b = Bench::new(vec![slider(7, "Bass"), menu(8, "Preset", &[("Soft", None, 1)])]);
+    b.h.key_press(Key::Tab);
+    b.h.run_steps(3);
+    assert!(b.h.state().wants_keys(&b.h.ctx));
+    let p = b.at("Bass").center();
+    b.button(p, true, Modifiers::NONE);
+    b.button(p, false, Modifiers::NONE);
+    b.h.run_steps(2);
+    assert!(!b.h.state().wants_keys(&b.h.ctx));
+    let p = b.h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Preset").rect().center();
+    b.button(p, true, Modifiers::NONE);
+    b.button(p, false, Modifiers::NONE);
+    b.h.run_steps(2);
+    assert!(b.h.state().wants_keys(&b.h.ctx), "an open menu: its Escape");
+}
+
+#[test]
+fn escape_in_a_menu_goes_back_to_it() {
+    let mut b = Bench::new(vec![menu(8, "Preset", &[("Soft", None, 1), ("Hard", None, 2)])]);
+    b.h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Preset").focus();
+    b.h.run_steps(3);
+    b.h.key_press(Key::Enter);
+    b.h.run_steps(3);
+    b.h.key_press(Key::ArrowDown);
+    b.h.run_steps(3);
+    b.h.key_press(Key::Escape);
+    b.h.run_steps(3);
+    assert!(b.h.query_by_label("Hard").is_none(), "closed");
+    assert!(b.h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Preset").is_focused());
+}
+
+#[test]
+fn arrows_choose_on_a_closed_menu() {
+    let choices = [("Soft", 1, true), ("Hard", 2, true), ("Open…", 3, false)];
+    let row = |now: i32| {
+        let choices = choices.iter().map(|(t, code, steps)| Choice { text: (*t).into(), code: *code, steps: *steps, chosen: *code == now, ..Default::default() });
+        vec![Item { choices: choices.collect(), ..menu(8, "Preset", &[]) }]
+    };
+    let mut b = Bench::new(row(1));
+    b.h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Preset").focus();
+    b.h.run_steps(3);
+    let press = |b: &mut Bench, k| {
+        b.h.key_press(k);
+        b.h.run_steps(3);
+        b.edits()
+    };
+    assert_eq!(press(&mut b, Key::ArrowDown), [Edit::Choice(8, 2)]);
+    b.out.show(row(2));
+    assert_eq!(press(&mut b, Key::ArrowDown), []); // no arrow opens a dialog
+    assert_eq!(press(&mut b, Key::ArrowUp), [Edit::Choice(8, 1)]);
+    b.out.show(row(0)); // none chosen: a changed preset
+    assert_eq!(press(&mut b, Key::ArrowDown), [Edit::Choice(8, 1)]);
+    b.out.show(row(2));
+    b.h.run_steps(2);
+    // open, they go through it, from what is chosen
+    assert_eq!(press(&mut b, Key::Enter), []);
+    assert!(b.h.get_by_label("Hard").is_focused());
+    assert_eq!(press(&mut b, Key::ArrowUp), []);
+    assert!(b.h.get_by_label("Soft").is_focused());
+    assert_eq!(press(&mut b, Key::Enter), [Edit::Choice(8, 1)]);
+}
+
+#[test]
+fn the_keyboard_goes_through_the_instruments_groups() {
+    let mut i = menu(IDS.instrument, "Instrument", &[("Grand", Some("Pianos"), 1), ("Upright", Some("Pianos"), 2), ("Harp", Some("Harps"), 3), ("Open…", None, 9)]);
+    i.choices[1].chosen = true;
+    let mut b = Bench::new(vec![i]);
+    let press = |b: &mut Bench, k| {
+        b.h.key_press(k);
+        b.h.run_steps(4);
+    };
+    b.h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Instrument").focus();
+    b.h.run_steps(3);
+    press(&mut b, Key::Enter);
+    assert!(b.h.get_by_label_contains("Pianos").is_focused(), "the group that plays");
+    press(&mut b, Key::Enter);
+    assert!(b.h.get_by_label("Upright").is_focused());
+    press(&mut b, Key::ArrowUp);
+    press(&mut b, Key::Enter);
+    assert_eq!(b.edits(), [Edit::Choice(IDS.instrument, 1)]);
+}
+
+#[test]
+fn chips_wrap_and_never_break_a_word() {
+    let names = ["Open", "Straight", "Cup", "Harmon", "Harmon with stem", "Plunger", "Bucket", "Practice mute"];
+    let choices = names.iter().enumerate().map(|(k, t)| Choice { text: (*t).into(), code: k as i32 + 1, ..Default::default() }).collect();
+    let b = Bench::sized(vec![Item { id: 9, kind: Kind::Chips, name: "Mute".into(), choices, ..Default::default() }], Scene::default(), 420.0, 500.0);
+    let at = |n: &str| b.h.get_by_label(&format!("Mute: {n}")).rect();
+    let high = at("Open").height();
+    for n in names {
+        assert!(at(n).right() <= 420.0 && at(n).height() == high, "{n}: {:?}", at(n));
+    }
+    assert!(at("Practice mute").top() > at("Open").top());
 }
 
 #[test]
@@ -208,6 +319,21 @@ fn arrows_move_a_focused_fader_and_bracket() {
     assert_eq!(e.len(), 6, "{e:?}");
     assert!(bracketed(&e[..3], 7) && bracketed(&e[3..], 7));
     assert!((values(&e)[0] - 2.2).abs() < 1e-4 && (values(&e)[1] - 2.0).abs() < 1e-4);
+}
+
+#[test]
+fn up_and_down_move_a_focused_fader_too() {
+    let mut b = Bench::new(vec![slider(7, "Bass"), slider(8, "Treble")]);
+    b.h.get_by_role_and_label(egui::accesskit::Role::Slider, "Bass").focus();
+    b.h.run_steps(3);
+    b.h.key_press(Key::ArrowUp);
+    b.h.run_steps(2);
+    let v = values(&b.edits());
+    assert!(v.len() == 1 && v[0] > 2.0, "{v:?}");
+    b.h.key_press(Key::ArrowDown);
+    b.h.run_steps(2);
+    let v = values(&b.edits());
+    assert!(v.len() == 1 && (v[0] - 2.0).abs() < 1e-4, "{v:?}");
 }
 
 #[test]
@@ -998,7 +1124,7 @@ fn closing_while_a_key_is_down_releases_it() {
     b.button(p, true, Modifiers::NONE);
     let page = std::mem::replace(b.h.state_mut(), Page::new(db, IDS));
     b.edits();
-    drop(crate::App { ctx: None, zoom: 1.0, shared: b.out.clone(), page });
+    drop(crate::App { ctx: None, zoom: 1.0, size: egui::Vec2::ZERO, shared: b.out.clone(), page });
     assert_eq!(b.edits(), [Edit::Note(60, 0.0)]);
 }
 
@@ -1131,7 +1257,7 @@ fn the_engine_writes_only_while_a_panel_is_open() {
     b.h.step();
     assert_eq!(e.take().calls, [77, 0, 78]);
     let page = std::mem::replace(b.h.state_mut(), Page::new(db, IDS));
-    drop(crate::App { ctx: None, zoom: 1.0, shared: b.out.clone(), page });
+    drop(crate::App { ctx: None, zoom: 1.0, size: egui::Vec2::ZERO, shared: b.out.clone(), page });
     assert_eq!(e.borrow().calls, [0], "the window is closed");
 }
 

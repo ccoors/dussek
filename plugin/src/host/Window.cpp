@@ -13,16 +13,12 @@
 
 #include <algorithm>
 #include <chrono>
-#include <climits>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 #include <iterator>
 #include <thread>
 #ifdef _WIN32
 #include <windows.h>
-#else
-#include <dlfcn.h>
 #endif
 #ifdef __APPLE__
 #include <CoreFoundation/CoreFoundation.h>
@@ -47,27 +43,8 @@ constexpr bool kStandalone = true;
 constexpr bool kStandalone = false;
 #endif
 
-const char gHere = 0; // in this file: which one it is
-
 /// this plugin's file, or the standalone's program
-std::string binary()
-{
-#if defined(PE_STANDALONE_UI)
-    return executablePath();
-#elif defined(_WIN32)
-    HMODULE module = nullptr;
-    char name[MAX_PATH] = "";
-    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, &gHere, &module))
-        GetModuleFileNameA(module, name, sizeof(name));
-    return name;
-#else
-    Dl_info info {};
-    char full[PATH_MAX] = "";
-    if (dladdr(&gHere, &info) == 0 || info.dli_fname == nullptr)
-        return {};
-    return realpath(info.dli_fname, full) != nullptr ? full : info.dli_fname;
-#endif
-}
+std::string binary() { return kStandalone ? executablePath() : thisFile(); }
 
 uint64_t nowMs()
 {
@@ -214,6 +191,12 @@ public:
 private:
     void make()
     {
+#ifdef _WIN32
+        // the plugin stays loaded from here on: a screen reader keeps what it was given of the window
+        static const char here = 0;
+        HMODULE module = nullptr;
+        GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, &here, &module);
+#endif
         const double k = fZoom / 100.0;
         const auto at = [k](uint32_t x) { return (uint32_t)std::lround(x * k); };
         const PeWindowSetup s = { fTitle.c_str(), PE_PLUGIN_BRAND "-" PE_PLUGIN_NAME, kStandalone, kPeWindowIcon, std::size(kPeWindowIcon), fParent,

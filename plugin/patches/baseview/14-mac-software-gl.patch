@@ -1,0 +1,35 @@
+macOS: without a graphics card (a virtual machine) the window draws with the system's own renderer instead of not opening.
+
+diff -ru a/src/platform/macos/gl.rs b/src/platform/macos/gl.rs
+--- a/src/platform/macos/gl.rs	2026-12-30 15:53:17.972397899 +0100
++++ b/src/platform/macos/gl.rs	2026-12-30 15:53:17.976188843 +0100
+@@ -104,15 +104,21 @@
+ 
+         attrs.push(0);
+ 
+-        let Some(attrs) = NonNull::new(attrs.as_mut_ptr()) else {
+-            // PANIC: This cannot panic, as the pointer comes from the vec
+-            unreachable!()
+-        };
+-
+-        // SAFETY: Attribs pointer is valid (coming from the above vec) and null-terminated
+-        let pixel_format =
++        let format = |attrs: &mut Vec<u32>| {
++            let attrs = NonNull::new(attrs.as_mut_ptr())?;
++            // SAFETY: Attribs pointer is valid (coming from the above vec) and null-terminated
+             unsafe { NSOpenGLPixelFormat::initWithAttributes(NSOpenGLPixelFormat::alloc(), attrs) }
+-                .ok_or(GlError::NSOpenGLPixelFormatInitFailed)?;
++        };
++        let pixel_format = match format(&mut attrs) {
++            Some(f) => f,
++            None => {
++                // no graphics card to draw with (a virtual machine): the system's own renderer
++                if let Some(at) = attrs.iter().position(|a| *a == NSOpenGLPFAAccelerated) {
++                    attrs.remove(at);
++                }
++                format(&mut attrs).ok_or(GlError::NSOpenGLPixelFormatInitFailed)?
++            }
++        };
+ 
+         let view = NSOpenGLView::initWithFrame_pixelFormat(
+             NSOpenGLView::alloc(marker),

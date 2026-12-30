@@ -123,7 +123,7 @@ void WindowModel::addInstrument(Writer& w) const
     i.text = w.keep(fChoice.entry != nullptr ? morphLabel(fChoice.entry->name, partnersPlaying()) : missingLabel(*fCatalog, fChoice.id, fSetup.kind));
     std::vector<PeChoice> c;
     for (const InstrumentEntry* e : menu)
-        c.push_back(w.choice(e->name.c_str(), code("instrument:" + e->id), e->id == fChoice.id, e->group.c_str()));
+        c.push_back(w.value(e->name.c_str(), code("instrument:" + e->id), e->id == fChoice.id, e->group.c_str()));
     c.push_back(w.choice(kOpenFolder, code("folder")));
     w.choices(i, std::move(c));
 }
@@ -174,7 +174,7 @@ void WindowModel::addPresets(Writer& w, uint32_t row) const
         i = w.last();
         const uint32_t at = stored(kMicPosition);
         for (uint32_t k = 0; k < paramLabelCount(kMicPosition); ++k)
-            c.push_back(w.choice(labelOf(fSetup.kind, kMicPosition, k), (int32_t)k, now < 0 && k == at));
+            c.push_back(w.value(labelOf(fSetup.kind, kMicPosition, k), (int32_t)k, now < 0 && k == at));
         i->text = w.keep(now >= 0 ? o[(size_t)now]->name : std::string(labelOf(fSetup.kind, kMicPosition, at)));
         group = "Presets";
     } else {
@@ -189,6 +189,7 @@ void WindowModel::addPresets(Writer& w, uint32_t row) const
         const std::string name = now >= 0 ? o[(size_t)now]->name : std::string();
         PeChoice x = w.choice(w.keep(m.items[k]), 0, a >= 0 && a == now, group);
         if (a >= 0) {
+            x.steps = true;
             x.code = code((o[(size_t)a]->shipped ? "shipped" : "user") + scope + o[(size_t)a]->name);
         } else if (a == kPresetSaveAs) {
             x.code = code("save" + scope);

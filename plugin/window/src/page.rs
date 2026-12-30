@@ -22,6 +22,10 @@ pub struct Page {
     pub typing: Option<Typing>,
     /// the item whose text was typed: the keyboard goes back to it
     pub typed: Option<u32>,
+    /// the keyboard moved last, not the mouse: a control it stands on takes the keys
+    pub by_keys: bool,
+    /// a menu the keyboard opened: its chosen entry takes the focus
+    pub entered: Option<u32>,
     /// the buttons of an item that waits for MIDI, as drawn last
     pub waits: Vec<Rect>,
     note: Option<(Note, f64)>,
@@ -59,6 +63,8 @@ impl Page {
             pressed: None,
             typing: None,
             typed: None,
+            by_keys: false,
+            entered: None,
             waits: Vec::new(),
             note: None,
             ask: None,
@@ -92,6 +98,7 @@ impl Page {
         }
         let foot = Panel::bottom("foot").exact_size(Foot::height(scene)).resizable(false).show_separator_line(false).frame(egui::Frame::NONE);
         foot.show(ui, |ui| self.foot.show(ui, &self.ids, self.format, scene, out));
+        self.hands(ui);
         self.panels.follow(ui, scene);
         let high = Panels::height(scene, ui.available_height());
         if high > 0.0 {
@@ -145,6 +152,24 @@ impl Page {
             out.edit(Edit::File(a.id, path));
             self.ask = None;
         }
+    }
+
+    /// the keys are this window's: a text, a menu, or a control the keyboard went to; else the host's (its Space plays)
+    pub fn wants_keys(&self, ctx: &egui::Context) -> bool {
+        self.typing.is_some() || self.ask.is_some() || egui::Popup::is_any_open(ctx) || self.by_keys && ctx.egui_wants_keyboard_input()
+    }
+
+    fn hands(&mut self, ui: &Ui) {
+        ui.input(|i| {
+            for e in &i.events {
+                match e {
+                    egui::Event::PointerButton { pressed: true, .. } => self.by_keys = false,
+                    egui::Event::Key { key: Key::Tab | Key::ArrowUp | Key::ArrowDown | Key::ArrowLeft | Key::ArrowRight, pressed: true, .. }
+                    | egui::Event::AccessKitActionRequest(_) => self.by_keys = true,
+                    _ => (),
+                }
+            }
+        });
     }
 
     /// the window goes: what the hand holds and a wait for MIDI end with it
@@ -275,7 +300,8 @@ impl Page {
                 if now {
                     ui.painter().hline(s.rect.shrink(4.0).x_range(), s.rect.bottom(), egui::Stroke::new(2.0, look::ACCENT));
                 }
-                s.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, *id == scene.tab, name));
+                s.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Tab, true, name));
+                ui.ctx().accesskit_node_builder(s.id, |n| n.set_selected(now));
                 if s.clicked() && *id != scene.tab {
                     out.edit(Edit::Tab(*id));
                 }

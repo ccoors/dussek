@@ -57,7 +57,8 @@ system's audio.
 Built with glibc $glibc: a Linux with glibc $glibc or newer." ;;
     macos)
         how="Install: the release's dussek-$version-macos.pkg does all of this. Without installing,
-Dussek.app and Weidinger.app play the instruments beside them: open them from this folder. By hand, for the plugins:
+Dussek.app and Weidinger.app play the instruments beside them: open them from this folder. For the plugins, put
+this whole folder where your host looks (they find the instruments beside them), or by hand:
 copy the folder \"instruments\" into ~/Library/Application Support/Dussek, the bundles into
 ~/Library/Audio/Plug-Ins/LV2, …/CLAP, …/VST3, …/Components (the AudioUnits, for Logic Pro and
 GarageBand). Not signed: the first time, right-click the app and choose Open, or run
@@ -66,8 +67,9 @@ GarageBand). Not signed: the first time, right-click the app and choose Open, or
 Built for Apple silicon and Intel (one universal build), macOS 13.3 or newer." ;;
     windows)
         how="Install: the release's dussek-$version-windows-setup.exe does all of this. Without installing,
-dussek.exe and weidinger.exe play the instruments beside them: start them from this folder. By hand,
-for the plugins: copy the folder \"instruments\" into %APPDATA%\\Dussek, dussek.vst3 and weidinger.vst3
+dussek.exe and weidinger.exe play the instruments beside them: start them from this folder. For the
+plugins, put this whole folder where your host looks, e.g. into C:\\Program Files\\Common Files\\VST3
+(they find the instruments beside them), or by hand: copy the folder \"instruments\" into %APPDATA%\\Dussek, dussek.vst3 and weidinger.vst3
 into C:\\Program Files\\Common Files\\VST3, dussek.clap and weidinger.clap into
 C:\\Program Files\\Common Files\\CLAP, dussek.lv2 and weidinger.lv2 into %APPDATA%\\LV2.
 Built with MinGW (UCRT): Windows 10 or newer, 64 bit. Not signed: Windows may warn about an

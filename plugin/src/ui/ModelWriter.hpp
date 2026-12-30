@@ -39,7 +39,12 @@ public:
 
     static PeChoice choice(const char* text, int32_t code, bool chosen = false, const char* group = nullptr)
     {
-        return { text, group, nullptr, nullptr, code, chosen, false };
+        return { text, group, nullptr, nullptr, code, chosen, false, false };
+    }
+    /// one of a menu's values, not something it does
+    static PeChoice value(const char* text, int32_t code, bool chosen, const char* group = nullptr)
+    {
+        return { text, group, nullptr, nullptr, code, chosen, false, true };
     }
     void choices(PeItem& i, std::vector<PeChoice> c)
     {

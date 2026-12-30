@@ -1,0 +1,133 @@
+Windows: the hook took every key from a host, a menu and a window sized by the keyboard, whether it was of use here or not.
+Now the plugin's window says whether it wants the keys (WindowContext::want_keys): if not, the host sees them (its Space plays), and one
+it passes on goes to its window. Alt+Space opens the system's menu. A key's characters are the system's own, so
+that dead keys and injected text (dictation, text expanders) arrive.
+
+diff -ru a/src/context.rs b/src/context.rs
+--- a/src/context.rs	2026-12-30 15:53:17.913694052 +0100
++++ b/src/context.rs	2026-12-30 15:53:17.917397549 +0100
+@@ -61,6 +61,14 @@
+         Ok(())
+     }
+ 
++    /// Whether the keys are this window's for now. If not, a host that keeps the keyboard gets them (Windows).
++    pub fn want_keys(&self, wanted: bool) {
++        #[cfg(target_os = "windows")]
++        self.inner.keys_wanted.set(wanted);
++        #[cfg(not(target_os = "windows"))]
++        let _ = wanted;
++    }
++
+     /// Resizes this window to the given `size`.
+     ///
+     /// The given `size` can either be in [physical](dpi::PhysicalSize) or
+diff -ru a/src/platform/win/hook.rs b/src/platform/win/hook.rs
+--- a/src/platform/win/hook.rs	2026-12-30 15:53:17.914070681 +0100
++++ b/src/platform/win/hook.rs	2026-12-30 15:53:17.917112163 +0100
+@@ -11,7 +11,8 @@
+     Foundation::{HWND, LPARAM, POINT, WPARAM},
+     System::{LibraryLoader::GetModuleHandleW, Threading::GetCurrentThreadId},
+     UI::WindowsAndMessaging::{
+-        CallNextHookEx, SetWindowsHookExW, UnhookWindowsHookEx, HC_ACTION, HHOOK, MSG, PM_REMOVE,
++        CallNextHookEx, GetGUIThreadInfo, SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, HC_ACTION, GUITHREADINFO, GUI_INMENUMODE,
++        GUI_INMOVESIZE, GUI_POPUPMENUMODE, GUI_SYSTEMMENUMODE, HHOOK, MSG, PM_REMOVE,
+         WH_GETMESSAGE, WM_CHAR, WM_KEYDOWN, WM_KEYUP, WM_SYSCHAR, WM_SYSKEYDOWN, WM_SYSKEYUP,
+         WM_USER,
+     },
+@@ -117,6 +118,15 @@
+     }
+ }
+ 
++// a menu, or a window moved or sized by the keyboard: a loop of the system's, which reads the keys itself
++fn in_system_loop() -> bool {
++    let mut info: GUITHREADINFO = unsafe { std::mem::zeroed() };
++    info.cbSize = std::mem::size_of::<GUITHREADINFO>() as u32;
++    let known = unsafe { GetGUIThreadInfo(GetCurrentThreadId(), &mut info) };
++    let modal = GUI_INMENUMODE | GUI_INMOVESIZE | GUI_POPUPMENUMODE | GUI_SYSTEMMENUMODE;
++    known != 0 && info.flags & modal != 0
++}
++
+ // check if `msg` is a keyboard message addressed to a window
+ // in KeyboardHookState::open_windows, and intercept it if so
+ unsafe fn offer_message_to_baseview(msg: *mut MSG) -> bool {
+@@ -129,8 +139,14 @@
+         _ => return false,
+     }
+ 
+-    // check if this is one of our windows. if so, intercept it
+-    if HOOK_STATE.read().unwrap().open_windows.contains(&HWNDWrapper(msg.hwnd)) {
++    // check if this is one of our windows. if so, intercept it, unless the host may have the key: it looks at the
++    // message then as at any other child's
++    if HOOK_STATE.read().unwrap().open_windows.contains(&HWNDWrapper(msg.hwnd))
++        && !in_system_loop()
++        && takes_key(msg.hwnd, msg.wParam)
++    {
++        // the loop does not see this one: the characters it makes come next
++        TranslateMessage(msg);
+         let _ = wnd_proc::<BaseviewWindow>(msg.hwnd, msg.message, msg.wParam, msg.lParam);
+ 
+         return true;
+diff -ru a/src/platform/win/window.rs b/src/platform/win/window.rs
+--- a/src/platform/win/window.rs	2026-12-30 15:53:17.944323932 +0100
++++ b/src/platform/win/window.rs	2026-12-30 15:53:17.917055054 +0100
+@@ -487,6 +487,20 @@
+     }
+ }
+ 
++/// Whether a key is this window's: all while it wants them, else Tab alone, which leads into it.
++pub(super) fn takes_key(window: windows_sys::Win32::Foundation::HWND, key: WPARAM) -> bool {
++    const TAB: WPARAM = 0x09; // VK_TAB, and its character
++    let Some(window) = NonNull::new(window) else { return false };
++    let mut wanted = true;
++    // SAFETY: only called for windows of this type
++    unsafe {
++        use_window::<BaseviewWindow>(HWnd::from_raw(window), |w| {
++            wanted = w.window_state.keys_wanted.get();
++        })
++    };
++    wanted || key == TAB
++}
++
+ /// Our custom `wnd_proc` handler. If the result contains a value, then this is returned after
+ /// handling any deferred tasks. otherwise the default window procedure is invoked.
+ #[allow(clippy::unwrap_used, reason = "Refactor this in a later PR")] // TODO
+@@ -670,10 +684,17 @@
+                 window_bv.handle_event(Event::Keyboard(event));
+             }
+ 
+-            if msg != WM_SYSKEYDOWN {
+-                Some(0)
+-            } else {
++            // what is not ours goes on to the host, which may not have looked at it
++            let key = matches!(msg, WM_KEYDOWN | WM_KEYUP);
++            if key && window_state.shared.parented.get() && !takes_key(window.as_raw(), wparam) {
++                unsafe { PostMessageW(GetParent(window.as_raw()), msg, wparam, lparam) };
++            }
++
++            // Alt+Space: the system's menu
++            if msg == WM_SYSKEYDOWN || msg == WM_SYSCHAR && wparam == 0x20 {
+                 None
++            } else {
++                Some(0)
+             }
+         }
+         WM_SETFOCUS => {
+diff -ru a/src/platform/win/window_state.rs b/src/platform/win/window_state.rs
+--- a/src/platform/win/window_state.rs	2026-12-30 15:53:17.914137970 +0100
++++ b/src/platform/win/window_state.rs	2026-12-30 15:53:17.917039625 +0100
+@@ -30,6 +30,7 @@
+     /// The HWND belonging to this window.
+     pub hwnd: HWnd,
+     pub keyboard_state: RefCell<KeyboardState>,
++    pub keys_wanted: Cell<bool>,
+     pub mouse_button_counter: Cell<usize>,
+     pub mouse_was_outside_window: Cell<bool>,
+     pub cursor_icon: Cell<MouseCursor>,
+@@ -50,6 +51,7 @@
+         Self {
+             hwnd,
+             keyboard_state: RefCell::new(KeyboardState::new()),
++            keys_wanted: Cell::new(true),
+             mouse_button_counter: Cell::new(0),
+             mouse_was_outside_window: true.into(),
+             cursor_icon: Cell::new(MouseCursor::Default),

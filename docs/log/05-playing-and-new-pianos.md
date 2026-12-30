@@ -5562,7 +5562,7 @@ applies to an instrument, the limits, the labels) stayed where they were tested,
 the felt, the morph's pad, the strip, the two panels) are the crate's; the spectrogram's and the visualization's numbers were compared with the old code's
 before it went. A plugin holds one Rust library, with the engine in it: two would each bring their own standard library.
 
-**What it took outside our code**: eleven patches to baseview (`plugin/patches/baseview/`, each with its reason: a host's resize, the
+**What it took outside our code**: fourteen patches to baseview (`plugin/patches/baseview/`, each with its reason: a host's resize, the
 keyboard's modifiers, closing without a crash when the driver goes with the file on Ubuntu 22.04, GLX where there is no EGL, a panic that closes the window and not the host, …) and a tenth to clap-wrapper.
 
 **What changes for a player.** Inter instead of DejaVu Sans, 1024 × 700 instead of 900 × 624, rows with more room, their name, slider and value on
@@ -5576,6 +5576,14 @@ A driver that cannot open the window leaves a plugin that plays.
 AudioUnit's wrapper never says "show", which starts it; the standalone took no events and thought its window closed. No check opened a window there. Now the
 test hosts do (`plugin/tools/macwindow.mm`: the CLAP's and the AudioUnit's, clicked, closed, opened again), and CI looks whether the standalone stays open.
 
-**Checked**: `ui_tests` (281; about 120 tests of the old layout's pixels went with it), the crate's 134 without a display, the session checks with windows opened, resized
-and closed in every format on Linux, also on Ubuntu 22.04; the Windows program's tests in CI. Not checked: a screen reader on Windows or macOS, and the window by hand on a Mac or on Windows.
+**What a day on a real Windows found.** REAPER crashed as it closed once the CLAP had been removed: baseview asks for its OpenGL functions
+on a hidden window it never destroyed, and that window's messages went to a file no longer there. Opened in a small window the CLAP froze with its default values
+(a paint message never answered, so no timer ran; and the size a host gives before the parent was dropped). The host's list of the parameters took a minute and 7 GB: our
+diagnostics are numbers of 24 bits, told as steps; they are hidden now, no steps, and no longer told to the host, which took them for the parameter
+touched last. A click left the keyboard with the plugin, so the host's Space did nothing; the hook that takes keys from a host took a menu's too. A value moved shortly after another could show the one before
+(the host's echo, taken for the news). And the mutes no longer wrapped. A tester's wishes: Up and Down choose in a closed menu, and the portable archive's plugin finds the instruments beside it.
+On a Mac without a graphics card (CI's) the window now draws in software.
+
+**Checked**: `ui_tests` (281; about 120 tests of the old layout's pixels went with it), the crate's 140 without a display, the session checks with windows opened, resized
+and closed in every format on Linux, also on Ubuntu 22.04; the Windows program's tests in CI. By hand on Windows 11 (REAPER, over Remote Desktop), and with NVDA by the reporter of issue 17. Not checked: a screen reader on macOS, the window by hand on a Mac, and Windows again after what follows.
 What a project keeps still carries DPF's names (step 288), and the standalone's `NativeDriver.cpp`, begun as a file of DPF's, its author's notice.

@@ -347,7 +347,7 @@ void hostile(const clap_plugin_factory_t* factory, const char* id, const std::st
     p->activate(p, 48000, 1, 4096);
     clap_id wheel = CLAP_INVALID_ID;
     for (uint32_t i = 0; params->get_info(p, i, &info); ++i)
-        if (const std::string m = info.module; m == "air_added" || (m.size() > 10 && m.substr(m.size() - 10) == "/air_added"))
+        if (std::strcmp(info.name, "Air added") == 0)
             wheel = info.id;
     struct Told { clap_id wheel; int times; } told { wheel, 0 };
     const clap_output_events_t listens = { &told, [](const clap_output_events_t* o, const clap_event_header_t* e) {
@@ -394,6 +394,9 @@ struct WindowHost : HostWindow {
     clap_id nextTimer = 1;
     int flushes = 0, closed = 0;
     bool playing = false, deaf = false, full = false; // deaf: comes for no flush; full: no room for a larger window
+    std::pair<uint32_t, uint32_t> want {}; // the size the host knows before the window is there, 0: it asks
+    clap_id echo = CLAP_INVALID_ID; // sent back to the plugin with `echoed`
+    double echoed = 0;
     int knob = -1; // a MIDI knob's next position (CC 21, the brass's growl)
     struct Out { uint16_t type; clap_id id; double value; };
     std::vector<Out> out;
@@ -463,7 +466,11 @@ struct WindowHost : HostWindow {
                 pr.audio_outputs_count = 1;
                 pr.out_events = &o;
                 clap_event_midi_t turn = { { sizeof(turn), 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_MIDI, 0 }, 0, { 0xB0, 21, (uint8_t)knob } };
-                const clap_input_events_t in = { knob < 0 ? nullptr : &turn, [](const clap_input_events_t* i) { return uint32_t(i->ctx != nullptr); },
+                // a host's echo of a value from before, every other block until the hand sets another
+                clap_event_param_value_t late = { { sizeof(late), 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE, 0 }, echo, nullptr, -1, -1, -1, -1, echoed };
+                const bool echoes = echo != CLAP_INVALID_ID && n % 2 != 0
+                    && std::none_of(out.begin(), out.end(), [](const Out& e) { return e.type == CLAP_EVENT_PARAM_VALUE; });
+                const clap_input_events_t in = { echoes ? (void*)&late : knob < 0 ? nullptr : (void*)&turn, [](const clap_input_events_t* i) { return uint32_t(i->ctx != nullptr); },
                     [](const clap_input_events_t* i, uint32_t) { return (const clap_event_header_t*)i->ctx; } };
                 pr.in_events = &in;
                 knob = -1;
@@ -478,7 +485,7 @@ struct WindowHost : HostWindow {
     }
     void open(uint32_t& x, uint32_t& y, double scale = 0)
     {
-        if (!gui->create(p, kWindowApi, false) || (scale > 0 && !gui->set_scale(p, scale)) || !gui->get_size(p, &x, &y))
+        if (!gui->create(p, kWindowApi, false) || (scale > 0 && !gui->set_scale(p, scale)) || (want.first != 0 && !gui->set_size(p, want.first, want.second)) || !gui->get_size(p, &x, &y))
             fail("the window was not created");
         make(x, y);
         clap_window_t cw {};
@@ -542,6 +549,7 @@ void windowed(const clap_plugin_factory_t* factory, const char* id, const std::s
         return s + h.edits();
     };
     h.open(cx, cy);
+    const std::pair<uint32_t, uint32_t> first { cx, cy };
     h.run(3);
     say("opened", std::to_string(cx) + "x" + std::to_string(cy) + ", inside " + h.place());
     say("a click, not active", click(x));
@@ -561,6 +569,9 @@ void windowed(const clap_plugin_factory_t* factory, const char* id, const std::s
     h.open(cx, cy);
     h.run(2);
     say("again", h.place());
+    h.size(first.first, first.second); // where x, y is the slider
+    h.gui->set_size(h.p, first.first, first.second);
+    h.run(0.5);
     say("a click there", click(x));
     h.close();
     if (!h.gui->create(h.p, kWindowApi, true) || !h.gui->show(h.p))
@@ -587,6 +598,7 @@ void windowed(const clap_plugin_factory_t* factory, const char* id, const std::s
     uint32_t cx = 0, cy = 0;
     const auto say = [&](const char* what, const std::string& more) { std::printf("%s: %s\n", what, more.c_str()); };
     h.open(cx, cy);
+    const std::pair<uint32_t, uint32_t> first { cx, cy };
     h.run(3); // the instrument's name and the drawing settle
     say("opened", std::to_string(cx) + "x" + std::to_string(cy) + ", inside " + h.place() + ", timers " + std::to_string(h.timers.size()));
     writeFile(prefix + "-1.ppm", h.picture());
@@ -638,9 +650,58 @@ void windowed(const clap_plugin_factory_t* factory, const char* id, const std::s
     h.open(cx, cy);
     h.run(1.5);
     say("again", h.place());
+    XResizeWindow(h.d, h.w, first.first, first.second); // where x, y is the slider
+    h.gui->set_size(h.p, first.first, first.second);
+    h.run(0.5);
     writeFile(prefix + "-3.ppm", h.picture());
+    // the hand's value stays on show, whatever the host still tells of the one before
+    h.p->activate(h.p, 48000, 1, 512);
+    h.p->start_processing(h.p);
+    h.playing = true;
+    const auto* const params = (const clap_plugin_params_t*)h.p->get_extension(h.p, CLAP_EXT_PARAMS);
+    std::string late = "never late";
+    for (int k = 0; k < 24 && late == "never late"; ++k) {
+        h.edits();
+        h.echo = CLAP_INVALID_ID;
+        h.click(x - (k % 2 != 0 ? 0 : 60), y);
+        std::string set;
+        h.until([&] { set += h.edits(); return set.find(" end ") != std::string::npos; });
+        const size_t at = set.find(" set ");
+        double was = 0, is = 0;
+        if (at == std::string::npos)
+            break; // no slider there
+        const clap_id id = (clap_id)std::atoi(set.c_str() + at + 5);
+        params->get_value(h.p, id, &was);
+        h.run(0.8); // no double click
+        h.echo = id;
+        h.echoed = was;
+        h.click(x - (k % 2 != 0 ? 60 : 0), y);
+        h.until([&] { return std::any_of(h.out.begin(), h.out.end(), [](const auto& e) { return e.type == CLAP_EVENT_PARAM_VALUE; }); });
+        h.echo = CLAP_INVALID_ID;
+        params->get_value(h.p, id, &is);
+        h.run(1);
+        if (is == was)
+            continue; // the echo came last: it counts
+        const std::string shown = h.picture();
+        h.echo = id;
+        h.echoed = is; // now it is told the truth
+        h.edits();
+        h.run(0.5);
+        late = h.picture() == shown ? "the hand's value stays" : "an old value on show";
+    }
+    say("a host's late echo", late);
+    h.echo = CLAP_INVALID_ID;
+    h.playing = false;
+    h.p->stop_processing(h.p);
+    h.p->deactivate(h.p);
     h.close();
+    h.want = { 900, 640 };
     h.open(cx, cy);
+    say("at the size its host knows", std::to_string(cx) + "x" + std::to_string(cy) + ", inside " + h.place());
+    h.close();
+    h.want = first;
+    h.open(cx, cy);
+    h.want = {};
     XSync(h.d, False);
     h.close();
     h.open(cx, cy, 1.5);

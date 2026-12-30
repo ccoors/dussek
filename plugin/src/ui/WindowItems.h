@@ -20,6 +20,7 @@ typedef struct PeChoice {
     const char* asks;               /* not null: a text is typed first, starting with this one, and comes as PE_EDIT_TEXT */
     int32_t code;
     bool chosen, stays_open;        /* stays_open: the menu does, once it is picked */
+    bool steps;                     /* a value: an arrow key chooses it on the closed menu */
 } PeChoice;
 
 typedef struct PeItem {

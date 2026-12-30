@@ -66,6 +66,11 @@ std::string executablePath();
 /// an unpacked archive's folder, when `exe` is a standalone (named dussek or weidinger, .exe on Windows, any
 /// case; on macOS inside Dussek.app/Contents/MacOS: the folder holding the app); empty for any other
 /// program (a host running the plugin). Splits at `/` and `\`.
+/// the folder that holds the plugin's file or its bundle (dussek.vst3/Contents/x86_64-win/dussek.vst3): an archive unpacked
+/// where a host looks has the instruments there
+std::string besidePlugin(const std::string& file);
+/// the file this code is in, empty if unknown
+std::string thisFile();
 std::string portableFolder(const std::string& exe);
 
 /// where the installers put the standalone: Windows %PROGRAMFILES%\Dussek, macOS /Applications

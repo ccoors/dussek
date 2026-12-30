@@ -48,6 +48,9 @@ pub struct Typing {
     fresh: bool,
 }
 
+/// `Page::entered`: a group's own menu
+const IN_GROUP: u32 = u32::MAX;
+
 /// three lines at most: what it is, what it does, how to use it
 pub fn tip(s: Response, i: &Item) -> Response {
     if i.tip.is_empty() {
@@ -212,7 +215,7 @@ impl Page {
         let range = i.max - i.min;
         let focus = s.has_focus(); // not within ui.input: both lock the context
         if focus {
-            ui.memory_mut(|m| m.set_focus_lock_filter(s.id, egui::EventFilter { horizontal_arrows: true, ..Default::default() }));
+            ui.memory_mut(|m| m.set_focus_lock_filter(s.id, egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, ..Default::default() }));
         }
         let (steps, shift, asked) = ui.input(|n| {
             let count = |k, a| n.num_accesskit_action_requests(s.id, a) + if focus { n.num_presses(k) } else { 0 };
@@ -220,7 +223,9 @@ impl Page {
                 Some(ActionData::NumericValue(v)) => Some(v as f32),
                 _ => None,
             });
-            (count(Key::ArrowRight, Action::Increment) as f32 - count(Key::ArrowLeft, Action::Decrement) as f32, n.modifiers.shift, asked.last())
+            let more = count(Key::ArrowRight, Action::Increment) + if focus { n.num_presses(Key::ArrowUp) } else { 0 };
+            let less = count(Key::ArrowLeft, Action::Decrement) + if focus { n.num_presses(Key::ArrowDown) } else { 0 };
+            (more as f32 - less as f32, n.modifiers.shift, asked.last())
         });
         let step = if i.integer { 1.0 } else { range / if shift { 1000.0 } else { 100.0 } };
         let v = asked.unwrap_or(shown + steps * step).clamp(i.min, i.max);
@@ -302,8 +307,9 @@ impl Page {
             if enter || !escape && t.code == 0 {
                 out.edit(Edit::Text(i.id, t.code, std::mem::take(&mut t.text)));
             }
-            // Tab has moved on already; after Enter and Escape the value keeps the keyboard
-            self.typed = (enter || escape).then_some(i.id);
+            // Tab has moved on already; after Enter and Escape the value keeps the keyboard, if that came to it: a click's
+            // goes back to the host
+            self.typed = (self.by_keys && (enter || escape)).then_some(i.id);
             self.typing = None;
         }
         true
@@ -355,12 +361,20 @@ impl Page {
             n.set_value(shown);
             n.set_description(i.tip.as_str());
         });
+        self.arrows(ui, &b, i, out);
+        let open = Popup::is_id_open(ui.ctx(), Popup::default_response_id(&b));
+        if b.clicked() && !open && self.by_keys {
+            self.entered = Some(i.id);
+        }
         let nested = [self.ids.instrument, self.ids.morph_add, self.ids.menu].contains(&i.id);
         // what is picked closes it, unless it asks again
         Popup::menu(&b).close_behavior(PopupCloseBehavior::CloseOnClickOutside).gap(4.0).show(|ui| {
             ui.set_min_width(width.max(180.0));
             if nested { self.groups(ui, i, out) } else { self.list(ui, i, &i.choices, true, out) }
         });
+        if open && self.by_keys && ui.input(|n| n.key_pressed(Key::Escape)) {
+            b.request_focus();
+        }
         if !Popup::is_any_open(ui.ctx()) {
             self.learn(&tip(b, i), i, out);
         } else {
@@ -368,17 +382,51 @@ impl Page {
         }
     }
 
+    /// a closed menu's arrows choose the value before or after
+    fn arrows(&mut self, ui: &Ui, b: &Response, i: &Item, out: &Shared) {
+        if !b.has_focus() || Popup::is_any_open(ui.ctx()) || !i.choices.iter().any(|c| c.steps) {
+            return;
+        }
+        ui.memory_mut(|m| m.set_focus_lock_filter(b.id, egui::EventFilter { vertical_arrows: true, ..Default::default() }));
+        let steps = ui.input(|n| n.num_presses(Key::ArrowDown) as isize - n.num_presses(Key::ArrowUp) as isize);
+        if steps == 0 {
+            return;
+        }
+        let values: Vec<&Choice> = i.choices.iter().filter(|c| c.steps).collect();
+        let last = values.len() as isize - 1;
+        let to = match values.iter().position(|c| c.chosen) {
+            Some(now) => (now as isize + steps).clamp(0, last),
+            None if steps > 0 => 0,
+            None => last,
+        };
+        let c = values[to as usize];
+        if !c.chosen {
+            out.edit(Edit::Choice(i.id, c.code));
+        }
+    }
+
     /// a long menu: its groups first, each a menu of its own
     fn groups(&mut self, ui: &mut Ui, i: &Item, out: &Shared) {
+        let mut enter = self.entered == Some(i.id) && !ui.is_sizing_pass();
+        let any = i.choices.iter().any(|c| c.chosen && c.group.is_some());
         for part in i.choices.chunk_by(|a, b| a.group == b.group) {
             match &part[0].group {
                 None => self.list(ui, i, part, false, out),
                 Some(g) => {
                     let now = part.iter().any(|c| c.chosen);
-                    ui.menu_button(if now { RichText::new(g).color(look::ACCENT_TEXT) } else { RichText::new(g) }, |ui| {
+                    let s = ui.menu_button(if now { RichText::new(g).color(look::ACCENT_TEXT) } else { RichText::new(g) }, |ui| {
                         ui.set_min_width(180.0);
+                        if self.entered == Some(IN_GROUP) && !ui.is_sizing_pass() {
+                            self.entered = Some(i.id); // the list's, now
+                        }
                         self.list(ui, i, part, false, out);
                     });
+                    if enter && (now || !any) {
+                        (enter, self.entered) = (false, None);
+                        s.response.request_focus();
+                    } else if s.response.clicked() && self.by_keys {
+                        self.entered = Some(IN_GROUP);
+                    }
                 }
             }
         }
@@ -397,6 +445,10 @@ impl Page {
                 let s = ui.push_id(c.code, |ui| ui.selectable_label(c.chosen, &c.text)).inner;
                 if c.chosen && ui.is_sizing_pass() {
                     s.scroll_to_me(Some(Align::Center));
+                }
+                if self.entered == Some(i.id) && (i.choices.len() == choices.len() || c.group.is_some()) && !ui.is_sizing_pass() && (c.chosen || !choices.iter().any(|c| c.chosen)) {
+                    self.entered = None;
+                    s.request_focus();
                 }
                 if s.clicked() {
                     self.pick(i, c, out);
@@ -419,7 +471,12 @@ impl Page {
         ui.spacing_mut().item_spacing.x = 4.0;
         ui.horizontal_wrapped(|ui| {
             for c in &i.choices {
-                let s = ui.push_id((i.id, c.code), |ui| ui.add(Button::new(&c.text).selected(c.chosen))).inner; // by what it means, not its place
+                // a scope of its own (its ID by what it means, not its place) does not wrap by itself
+                let text = egui::WidgetText::from(&c.text).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Button);
+                if text.size().x + 2.0 * ui.spacing().button_padding.x > ui.available_size_before_wrap().x {
+                    ui.end_row();
+                }
+                let s = ui.push_id((i.id, c.code), |ui| ui.add(Button::new(text).selected(c.chosen))).inner;
                 ui.ctx().accesskit_node_builder(s.id, |n| n.set_label(format!("{}: {}", i.name, c.text)));
                 if s.clicked() {
                     self.pick(i, c, out);

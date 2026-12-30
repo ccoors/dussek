@@ -101,7 +101,7 @@ private:
     void takeEdits(const clap_output_events_t* out);
     void takeEvent(const clap_event_header_t& e, bool notes, const clap_output_events_t* out);
     void addMidi(uint32_t frame, uint8_t a, uint8_t b, uint8_t c);
-    void sendOutputs(const clap_output_events_t* out, uint32_t frame);
+    void showOutputs();
     void showValue(uint32_t index, float value);
     static void tell(const clap_output_events_t* out, uint16_t type, uint32_t index, float value, uint32_t frame);
 
@@ -185,6 +185,8 @@ private:
     clap_id fTimer = CLAP_INVALID_ID;
     bool fGui = false, fFloating = false, fShownWindow = false;
     double fScale = 0; // the host's; 0: it named none
+    WindowSize fSize { 0, 0 }; // the next window's in the host's units, 0: the default
+    double fSizeScale = 0;     // the host's, then
     uintptr_t fParent = 0, fTransient = 0;
     std::string fTitle;
     std::vector<bool> fGestures; // the ones begun
@@ -361,8 +363,8 @@ void ClapPlugin::takeEvent(const clap_event_header_t& h, bool notes, const clap_
     }
 }
 
-/// the diagnostics' values that changed
-void ClapPlugin::sendOutputs(const clap_output_events_t* out, uint32_t frame)
+/// the diagnostics' values that changed: the window's alone (a host took them for the parameter touched last)
+void ClapPlugin::showOutputs()
 {
     for (uint32_t i = 0; i < fParams.size(); ++i) {
         if (!fParams[i].output)
@@ -371,7 +373,6 @@ void ClapPlugin::sendOutputs(const clap_output_events_t* out, uint32_t frame)
         if (v == fShown[i].value.load(std::memory_order_relaxed))
             continue;
         showValue(i, v);
-        tell(out, CLAP_EVENT_PARAM_VALUE, i, v, frame);
     }
 }
 
@@ -407,7 +408,7 @@ clap_process_status ClapPlugin::process(const clap_process_t& p)
     fOut = p.out_events;
     fPlugin->run(kIn != 0 ? in : nullptr, out, p.frames_count, fEvents.data(), fEventCount);
     fOut = nullptr;
-    sendOutputs(p.out_events, p.frames_count - 1);
+    showOutputs();
     if (fLatency != fToldLatency && !fRestartAsked.exchange(true))
         fHost->request_restart(fHost); // told in activate()
     return CLAP_PROCESS_CONTINUE;
@@ -423,7 +424,7 @@ void ClapPlugin::flush(const clap_input_events_t* in, const clap_output_events_t
         for (uint32_t i = 0, n = in->size(in); i < n; ++i)
             if (const clap_event_header_t* const e = in->get(in, i))
                 takeEvent(*e, false, out);
-    sendOutputs(out, 0);
+    showOutputs();
 }
 
 float ClapPlugin::value(uint32_t index) const
@@ -439,17 +440,17 @@ bool ClapPlugin::paramInfo(uint32_t index, clap_param_info_t& info) const
     const ParamDesc& p = fParams[index];
     info = {};
     info.id = index + kFirstId;
+    // a host lists the steps one by one (REAPER: a number of 24 bits takes a minute and 7 GB): none for a mere number
+    const bool steps = p.boolean || (p.integer && p.max - p.min <= 4096);
     info.flags = (p.output ? CLAP_PARAM_IS_READONLY : p.automatable ? CLAP_PARAM_IS_AUTOMATABLE : 0)
-        | (p.boolean || p.integer ? CLAP_PARAM_IS_STEPPED : 0);
+        | (steps ? CLAP_PARAM_IS_STEPPED : 0) | (p.hidden ? CLAP_PARAM_IS_HIDDEN : 0);
     copyText(info.name, p.name);
-#ifdef PE_WRAPPED
-    // the module becomes the folder a host shows the parameter in
+    // the folder a host shows the parameter in
     if (p.group >= 0)
         copyText(info.module, fPlugin->group((uint32_t)p.group).name);
+#ifdef PE_WRAPPED
     if (!p.labels.empty())
         info.flags |= CLAP_PARAM_IS_ENUM;
-#else
-    copyText(info.module, (p.group >= 0 ? fPlugin->group((uint32_t)p.group).symbol + "/" : "") + p.symbol);
 #endif
     info.min_value = p.min;
     info.max_value = p.max;
@@ -609,7 +610,7 @@ void ClapPlugin::idle()
     fWindow->idle();
     for (uint32_t i = 0; i < fShown.size(); ++i)
         if (fShown[i].changed.exchange(false, std::memory_order_acquire))
-            fWindow->parameterChanged(i, fShown[i].value.load(std::memory_order_relaxed));
+            fWindow->parameterChanged(i, value(i)); // not the one told: the hand may have set another since
     if (fFloating && fShownWindow && !fWindow->visible()) { // the player closed it
         hide();
         fHostGui->closed(fHost, false);
@@ -648,6 +649,11 @@ bool ClapPlugin::createWindow(bool floating)
 void ClapPlugin::destroyWindow()
 {
     hide();
+    if (fWindow != nullptr && !fFloating) { // it opens as large as it was, unless at another scale
+        const WindowSize s = fWindow->size();
+        fSize = { (uint32_t)(s.width / unit()), (uint32_t)(s.height / unit()) };
+        fSizeScale = fScale;
+    }
     fWindow.reset();
     for (uint32_t i = 0; i < fGestures.size(); ++i)
         editParameter(i, false); // a drag the closing cut short
@@ -663,6 +669,8 @@ bool ClapPlugin::openWindow()
     fWindow = Window::open(*this, fParent, fScale);
     if (fWindow == nullptr)
         return false;
+    if (!fFloating && fSize.width != 0)
+        fWindow->setSize({ (uint32_t)(fSize.width * unit()), (uint32_t)(fSize.height * unit()) });
     refreshWindow();
     if (!fTitle.empty())
         fWindow->setTitle(fTitle.c_str());
@@ -724,11 +732,18 @@ const clap_plugin_gui_t* ClapPlugin::gui()
             if (s.fScale != scale && s.fWindow != nullptr)
                 s.fWindow->scaleChanged(scale);
             s.fScale = scale;
+            if (s.fWindow == nullptr && s.fSizeScale != scale)
+                s.fSize = {};
 #endif
             return true;
         },
         [](P p, uint32_t* w, uint32_t* h) {
             const ClapPlugin& s = self(p);
+            if (s.fWindow == nullptr && s.fSize.width != 0) {
+                *w = s.fSize.width;
+                *h = s.fSize.height;
+                return true;
+            }
             const WindowSize size = s.fWindow != nullptr ? s.fWindow->size() : Window::defaultSize();
             const double k = s.fWindow != nullptr ? 1 / s.unit() : s.fScale > 0 ? s.fScale : 1;
             *w = (uint32_t)(size.width * k);
@@ -745,16 +760,21 @@ const clap_plugin_gui_t* ClapPlugin::gui()
         [](P p, uint32_t* w, uint32_t* h) {
             const ClapPlugin& s = self(p);
             if (s.fWindow == nullptr)
-                return false;
+                return true; // set_size() keeps it, and the window makes the best of it
             const WindowSize least = s.fWindow->minimumSize();
             *w = std::max(*w, (uint32_t)(least.width / s.unit()));
             *h = std::max(*h, (uint32_t)(least.height / s.unit()));
             return true;
         },
         [](P p, uint32_t w, uint32_t h) {
-            const ClapPlugin& s = self(p);
-            if (s.fWindow == nullptr || w < 2 || h < 2)
+            ClapPlugin& s = self(p);
+            if (w < 2 || h < 2)
                 return false;
+            if (s.fWindow == nullptr) { // REAPER knows it before the window has a parent
+                s.fSize = { w, h };
+                s.fSizeScale = s.fScale;
+                return true;
+            }
             s.fWindow->setSize({ (uint32_t)(w * s.unit()), (uint32_t)(h * s.unit()) });
             return true;
         },

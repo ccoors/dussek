@@ -661,21 +661,21 @@ void WindowModel::addParam(Writer& w, uint32_t p, uint32_t place, const UiContex
     if (kind == Kind::Chips) {
         const uint32_t now = effectiveMute(e, stored(p));
         for (uint32_t k = 0; k < entryMutes(e); ++k)
-            choices.push_back(w.choice(muteLabel(e, k), (int32_t)muteKind(e, k), k == now));
+            choices.push_back(w.value(muteLabel(e, k), (int32_t)muteKind(e, k), k == now));
     } else if (p == kMallet) {
         const uint32_t now = effectiveMallet(e, stored(p));
         for (uint32_t k = 0; k < entryMallets(e); ++k)
-            choices.push_back(w.choice(w.keep(malletLabel(e, k)), code("mallet:" + std::to_string(k) + ":" + e.id), k == now));
+            choices.push_back(w.value(w.keep(malletLabel(e, k)), code("mallet:" + std::to_string(k) + ":" + e.id), k == now));
     } else if (p == kPrepMode) {
         uint32_t v[5];
         const uint32_t n = entryPreparations(e, v), now = effectivePrep(e, stored(p));
-        choices.push_back(w.choice(paramLabel(p, 0), 0, now == 0));
+        choices.push_back(w.value(paramLabel(p, 0), 0, now == 0));
         for (uint32_t k = 0; k < n; ++k)
-            choices.push_back(w.choice(paramLabel(p, v[k]), (int32_t)v[k], now == v[k]));
+            choices.push_back(w.value(paramLabel(p, v[k]), (int32_t)v[k], now == v[k]));
     } else if (kind == Kind::Dropdown) {
         const uint32_t now = (uint32_t)std::lround(fValues[p] - info.min);
         for (uint32_t k = 0; k < paramLabelCount(p); ++k)
-            choices.push_back(w.choice(labelOf(fSetup.kind, p, k), (int32_t)std::lround(info.min) + (int32_t)k, k == now));
+            choices.push_back(w.value(labelOf(fSetup.kind, p, k), (int32_t)std::lround(info.min) + (int32_t)k, k == now));
     }
     if (choices.empty())
         return;

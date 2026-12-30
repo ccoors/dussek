@@ -35,7 +35,7 @@ pub use dussek::ffi::*;
 
 use baseview::dpi::{LogicalSize, PhysicalSize};
 use baseview::host::{Host, HostCallbacks};
-use egui_baseview::{EguiWindow, EguiWindowSettings, Frame, RepaintNotifier};
+use egui_baseview::{EguiWindow, EguiWindowSettings, Frame, KeyCapture, RepaintNotifier};
 use data::{Ask, Edit, Item, Note, PeEdit, PeIds, PeItem, PeScene, PeWindowSetup, Scene, text};
 use files::Files;
 use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, RawWindowHandle, WindowHandle};
@@ -131,6 +131,7 @@ impl Shared {
 struct App {
     ctx: Option<egui::Context>,
     zoom: f32,
+    size: egui::Vec2,
     shared: Arc<Shared>,
     page: page::Page,
 }
@@ -191,6 +192,14 @@ impl egui_baseview::App for App {
         let now = ui.input(|i| i.time);
         self.page.played(now, lock(&self.shared.played).drain(..).map(|(v, t)| (v, t.elapsed().as_secs_f64())));
         self.page.show(ui, &items, &scene, &self.shared);
+        let keys = self.page.wants_keys(ui.ctx());
+        frame.set_key_capture(if keys { KeyCapture::CaptureAll } else { KeyCapture::IgnoreAll });
+        frame.baseview_window().want_keys(keys);
+        // a new size: what was laid out by the last frame's (the tabs' second row) once more
+        let size = ui.ctx().content_rect().size();
+        if std::mem::replace(&mut self.size, size) != size {
+            ui.ctx().request_repaint();
+        }
     }
 }
 
@@ -270,7 +279,7 @@ pub unsafe extern "C" fn pe_window_open(s: *const PeWindowSetup) -> *mut PeWindo
         let mut page = page::Page::new(s.format, s.ids);
         page.panels.reader = Some(s.reader);
         page.bottom = s.bottom as f32;
-        let app = App { ctx: None, zoom: 1.0, shared: shared.clone(), page };
+        let app = App { ctx: None, zoom: 1.0, size: egui::Vec2::ZERO, shared: shared.clone(), page };
         let asked = Rc::new(Cell::new(None));
         let host = Host::new().with_main_thread(Woken).with_callbacks(Sizes(asked.clone()));
         match EguiWindow::create_with_host(settings, app, Some(host)) {

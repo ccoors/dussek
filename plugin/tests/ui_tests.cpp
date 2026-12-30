@@ -4387,6 +4387,12 @@ TEST(the_standalone_reads_the_instruments_beside_it)
     CHECK(pe::portableFolder("/x/m/Dussek.app/Contents/MacOS/dussek") == "/x/m");
     CHECK(pe::portableFolder("/usr/bin/ardour8").empty());
     CHECK(pe::portableFolder("C:\\Program Files\\REAPER\\reaper.exe").empty());
+    CHECK(pe::besidePlugin("/x/VST3/dussek-1-linux/dussek.vst3/Contents/x86_64-linux/dussek.so") == "/x/VST3/dussek-1-linux");
+    CHECK(pe::besidePlugin("/x/Dussek/dussek.vst3/Contents/MacOS/dussek") == "/x/Dussek");
+    CHECK(pe::besidePlugin("/x/.lv2/dussek.lv2/dussek_dsp.so") == "/x/.lv2");
+    CHECK(pe::besidePlugin("/x/.vst3/dussek.so") == "/x/.vst3"); // a folder's name is no bundle's
+    CHECK(pe::besidePlugin("/x/CLAP/d/dussek.clap") == "/x/CLAP/d");
+    CHECK(pe::besidePlugin("dussek.clap").empty() && pe::besidePlugin("").empty());
     CHECK(pe::portableFolder("dussek").empty() && pe::portableFolder("").empty());
 }
 

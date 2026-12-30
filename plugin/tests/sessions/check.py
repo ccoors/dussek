@@ -28,7 +28,7 @@ import sessions as s  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 COMMA = "de_DE.UTF-8"
-SETTLES = ("1", "4", "16")  # seconds an instrument gets to load: the next where the machine is too busy
+SETTLES = ("1", "4", "16", "40")  # seconds an instrument gets to load: the next where the machine is too busy
 
 
 def compare(fmt: str, before: tuple, after: tuple, lock: list[dict], first: str) -> list[str]:
@@ -132,12 +132,13 @@ def window(b, plugin: str, fmt: str) -> list[str]:
     if fmt == "clap":
         edit = rf" begin {slider} set {slider}=\S+ end {slider}"
         want = {"opened": f"{SIZE}, inside {SIZE}, timers 1", "a click, not active": edit, "a click before the host comes": "saved",
-                "a click, playing": edit, "resized": "1100x800", "timers hidden, shown twice": "0, 1", "timers closed": "0", "timers, destroyed with its window open": "0", "again": SIZE,
+                "a click, playing": edit, "resized": "1100x800", "timers hidden, shown twice": "0, 1", "timers closed": "0", "timers, destroyed with its window open": "0", "again": "1100x800",
+                "a host's late echo": "the hand's value stays", "at the size its host knows": "900x640, inside 900x640",
                 "at 150 %": f"{LARGE}, inside {LARGE}", "back at 100 %": SIZE, "at 200 % without room": SIZE, "on its own": "above the host's", "renamed": "above the host's"}
     elif fmt == "vst3":
         edit = rf" begin {slider + s.VST3_FIRST} set {slider + s.VST3_FIRST}=\S+ end {slider + s.VST3_FIRST}"
         want = {"opened": f"{SIZE}, inside {SIZE}, timers 16", "a click, not active": edit, "a click, playing": edit, "resized": "1100x800",
-                "timers, out of its window": "none", "in another window": "there", "timers there": "16", "a click there": edit, "timers closed": "none", "again": SIZE, "timers again": "16"}
+                "timers, out of its window": "none", "in another window": "there", "timers there": "16", "a click there": edit, "timers closed": "none", "again": "1100x800", "timers again": "16"}
     else:
         want = {"opened": f"{SIZE}, the widget it names", "a click": rf" begin {symbol} set {symbol}=\S+ end {symbol}", "resized": "1100x800", "closed": "none",
                 "on its own": "shown", "closed by the player": "the host is told", "shown again": "yes"}
@@ -157,7 +158,7 @@ def mac_window(b, plugin: str) -> list[str]:
                           env={**os.environ, **b.env}, capture_output=True, text=True, timeout=120)
     got = dict(l.split(": ", 1) for l in said.stdout.splitlines() if ": " in l)
     edit = rf" begin {slider} set {slider}=\S+ end {slider}"
-    want = {"opened": f"{SIZE}, inside {SIZE}", "a click, not active": edit, "a click, playing": edit, "resized": "1100x800", "again": SIZE, "a click there": edit,
+    want = {"opened": f"{SIZE}, inside {SIZE}", "a click, not active": edit, "a click, playing": edit, "resized": "1100x800", "again": "1100x800", "a click there": edit,
             "on its own": "1, closed 0", "closed by the player": "0, closed 1", "shown again": "1", "destroyed": "0"}
     wrong = [f"{k}: {got.get(k)!r}" for k, v in want.items() if not re.fullmatch(v, got.get(k, ""))]
     return wrong + ([f"exit {said.returncode}: {said.stderr[-600:]}"] if said.returncode != 0 or wrong else [])
@@ -181,7 +182,7 @@ def zoomed(b, plugin: str) -> list[str]:
     (b.work / "config" / "dussek" / "window.txt").write_text("zoom=150\n")
     b.env = {**b.env, "XDG_CONFIG_HOME": b.work / "config"}
     got = said_in_a_window(b, plugin, "clap")
-    want = {"opened": f"{LARGE}, inside {LARGE}, timers 1", "again": LARGE, "back at 100 %": LARGE}
+    want = {"opened": f"{LARGE}, inside {LARGE}, timers 1", "again": "1100x800", "back at 100 %": LARGE}
     return [f"{k}: {got.get(k)!r}" for k, v in want.items() if got.get(k) != v] + [v for k, v in got.items() if k == "exit"]
 
 
