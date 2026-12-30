@@ -178,6 +178,7 @@ static const Catalog& committed()
     }();
     return c;
 }
+const Catalog& committedCatalog() { return committed(); } // model_tests.cpp
 /// the entry of an old index (past the list: noInstrument)
 static const InstrumentEntry& entryOf(uint32_t p)
 {

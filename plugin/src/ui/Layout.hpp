@@ -4,6 +4,7 @@
 #pragma once
 #include "About.hpp"
 #include "Instruments.hpp"
+#include "Tabs.hpp"
 
 #include <cstdint>
 #include <string>
@@ -14,14 +15,10 @@ namespace pe {
 struct Rect { float x = 0, y = 0, w = 0, h = 0;
     bool contains(float px, float py) const { return px >= x && px < x + w && py >= y && py < y + h; }
     bool overlaps(const Rect& o) const { return x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h; } };
-enum Tab : uint32_t { kTabSound, kTabMorph, kTabTouch, kTabFelt, kTabMics, kTabTuning, kTabCondition, kTabExtras, kTabMidi, kTabAbout, kTabPlayer, kTabCount };
-enum class Kind { Slider, Toggle, Dropdown, Chips };
 /// a control: its row and the row's parts (the label; the control: a slider's track, a switch, a
 /// menu box; the value text, click to type). Compact rows put them on one line; the header's keep
 /// the old widgets. `scrolls`: in the content area (layout coordinates, shown shifted by the scroll)
 struct Row { uint32_t param; Kind kind; Rect rect, label, control, value; bool compact = false, scrolls = false; };
-/// a tab's group: an optional subheading (nullptr: none) and its parameters
-struct TabGroup { const char* title; std::vector<uint32_t> params; };
 struct Subheading { const char* title; Rect rect; }; // in the content area
 struct TabButton { Tab tab; Rect rect; };
 /// a MIDI tab row: a tie (`tie`: its index in MidiMap::ties()) or an untied Next / Previous
@@ -91,9 +88,6 @@ constexpr float kTagW = 46;         // a tied control's CC tag beside its label 
 /// (it scrolls)
 /// the header menu's items (its button right of Panic): the zoom (its steps in a submenu), Copy CLI,
 /// Reset (armed by a first click, done by the second)
-/// the standalone's buffer sizes on its own audio, in frames
-constexpr int kBufferSizeCount = 4;
-constexpr uint32_t kBufferSizes[kBufferSizeCount] = { 128, 256, 512, 1024 };
 
 enum MenuItem : int { kMenuZoom, kMenuCopy, kMenuReset, kMenuCount };
 std::vector<std::string> menuItems(int zoom, bool resetArmed);
@@ -118,23 +112,8 @@ struct ListBar { Rect track, thumb; };
 ListBar listBar(const Rect& list, uint32_t count, float scroll);
 /// the scroll that puts the thumb's top at window-logical y
 float listScrollAtThumb(const Rect& list, uint32_t count, float thumbTop);
-Kind paramKind(uint32_t param);
-const char* tabName(Tab t);
-/// the tab's groups in order; with the header's and the drawing's controls every parameter is in exactly one
-const std::vector<TabGroup>& tabGroups(Tab t);
-/// the tab applies to the instrument: Morph where it has partners, Felt on the hammer pianos, a tab
-/// of rows (Tuning, Condition, Extras) where one of them is visible; the others always
-bool tabShown(Tab t, const UiContext& c);
 /// the mute buttons of a Chips row, each as wide as its word asks
 std::vector<Rect> muteChips(const Row& r, const InstrumentEntry& e);
-/// the chosen tab if shown, else Sound: the choice itself stays, so a piano returns to its Felt
-Tab shownTab(Tab chosen, const UiContext& c);
-/// the header's controls, in order
-const std::vector<uint32_t>& headerParams();
-/// the three rows under the drawing
-const std::vector<uint32_t>& drawingParams();
-/// Morph X and Y: the Morph tab's pad, never a row
-const std::vector<uint32_t>& morphParams();
 /// a label's width at the theme's font size, estimated (the layout has no font): per character
 float textWidth(const char* s);
 Layout computeLayout(float width, float height, Tab tab, const UiContext& ctx);
