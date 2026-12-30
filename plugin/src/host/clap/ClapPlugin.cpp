@@ -33,7 +33,8 @@
 namespace pe::host {
 namespace {
 
-std::string gPath; // the .clap file, or macOS's bundle (the entry's init); of a VST3 the bundle
+// never freed: a host that ends without destroying its plugins leaves their threads reading it
+std::string& gPath = *new std::string; // the .clap file, or macOS's bundle (the entry's init); of a VST3 the bundle
 
 // a parameter's ID: its host index, after what DPF's VST3 had before it (its own, one for each MIDI controller)
 #if !defined(PE_WRAPPED_VST3)

@@ -167,7 +167,7 @@ const std::vector<uint32_t>& portGroups(PluginKind k)
         std::sort(g.begin(), g.end());
         return g;
     };
-    static const std::vector<uint32_t> keys = groups(PluginKind::Keys), winds = groups(PluginKind::Winds);
+    static const auto &keys = *new auto(groups(PluginKind::Keys)), &winds = *new auto(groups(PluginKind::Winds)); // never freed, as Catalog.cpp's
     return k == PluginKind::Winds ? winds : keys;
 }
 

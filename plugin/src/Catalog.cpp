@@ -234,7 +234,7 @@ const InstrumentEntry* Catalog::outside(const std::string& id)
     if (id.size() < 2 || !std::filesystem::path(id).is_absolute())
         return nullptr;
     static std::mutex mutex;
-    static std::map<std::string, std::unique_ptr<InstrumentEntry>> kept; // never freed: pointers stay valid
+    static auto& kept = *new std::map<std::string, std::unique_ptr<InstrumentEntry>>; // never freed: pointers stay valid, at the process's end too
     std::lock_guard<std::mutex> lock(mutex);
     std::string dir = id;
     while (dir.size() > 1 && std::strchr(seps, dir.back()) != nullptr)
@@ -289,7 +289,7 @@ const InstrumentEntry* Catalog::first(PluginKind k) const
 
 namespace {
 std::mutex gCatalogMutex;
-CatalogPtr gCatalog;
+CatalogPtr& gCatalog = *new CatalogPtr; // never freed: a plugin's thread may still load while the process ends
 } // namespace
 
 CatalogPtr sharedCatalog(const char* resources)
