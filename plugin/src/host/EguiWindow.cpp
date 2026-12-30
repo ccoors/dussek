@@ -3,6 +3,7 @@
 #include "Catalog.hpp"
 #include "Format.hpp"
 #include "PluginTarget.hpp"
+#include "TelemetryClient.hpp"
 #include "Paths.hpp"
 #include "Window.h"
 #include "WindowModel.hpp"
@@ -96,6 +97,7 @@ public:
     {
         take();
         fModel.idle(nowMs());
+        played();
         uint32_t w = 0, h = 0;
         if (pe_window_asks_size(fWindow, &w, &h))
             fOwner.requestSize({ w, h });
@@ -192,10 +194,19 @@ private:
         if (!c.items && !c.scene && !fFresh)
             return;
         const Snapshot s = fModel.snapshot();
+        fNotes.open(s.scene.token, false);
         if (c.items || fFresh)
             pe_window_items(fWindow, s.items.data(), s.items.size());
         pe_window_scene(fWindow, &s.scene);
         fFresh = false;
+    }
+
+    /// the notes for Touch's curve
+    void played()
+    {
+        uint8_t v[64];
+        for (size_t n; (n = fNotes.pollNotes(v, sizeof v)) > 0;)
+            pe_window_played(fWindow, v, n);
     }
 
     // ---- what the model asks of the window
@@ -224,6 +235,7 @@ private:
     WindowModel fModel;
     int fZoom;
     PeWindow* fWindow = nullptr;
+    TelemetryClient fNotes;
     bool fFresh = true, fVisible = false, fQuit = false;
 };
 } // namespace

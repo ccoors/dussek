@@ -24,7 +24,7 @@ fn menu(id: u32, name: &str, choices: &[(&str, Option<&str>, i32)]) -> Item {
     Item { id, kind: Kind::Menu, name: name.into(), text: Some("now".into()), choices, ..Default::default() }
 }
 
-const IDS: PeIds = PeIds { instrument: 500, menu: 501, panic: 502, tab_mics: 4, ..EMPTY };
+const IDS: PeIds = PeIds { instrument: 500, menu: 501, panic: 502, tab_mics: 4, curve: 510, felt: 511, felt_original: 512, ..EMPTY };
 const EMPTY: PeIds = unsafe { std::mem::zeroed() };
 
 struct Bench {
@@ -37,11 +37,12 @@ impl Bench {
         let out = Arc::new(Shared::default());
         out.show(items);
         let shared = out.clone();
+        *crate::lock(&out.scene) = Arc::new(scene);
         let look = std::sync::Once::new();
         let harness = Harness::builder().with_size(vec2(w, h)).with_step_dt(1.0 / 60.0).build_ui_state(
             move |ui, page: &mut Page| {
                 look.call_once(|| crate::look::apply(ui.ctx()));
-                let items = crate::lock(&shared.items).clone();
+                let (items, scene) = (crate::lock(&shared.items).clone(), crate::lock(&shared.scene).clone());
                 page.show(ui, &items, &scene, &shared);
             },
             Page::new(db, IDS),
@@ -479,4 +480,218 @@ fn a_release_counts_where_it_was() {
     b.h.step();
     let e = b.edits();
     assert!(bracketed(&e, 7) && values(&e).iter().all(|v| v.abs() < 0.2), "{e:?}");
+}
+
+fn drawing(id: u32, name: &str) -> Item {
+    Item { id, kind: Kind::Drawing, name: name.into(), ..Default::default() }
+}
+
+fn states(b: &Bench) -> Vec<String> {
+    b.edits().into_iter().map(|e| if let Edit::State(t) = e { t } else { panic!("{e:?}") }).collect()
+}
+
+fn point(b: &Bench, name: &str, k: usize) -> Pos2 {
+    b.h.get_by_label(&format!("{name}, point {k}")).rect().center()
+}
+
+fn curve() -> Bench {
+    let mut b = Bench::new(vec![drawing(510, "Velocity curve")]);
+    b.h.step();
+    b
+}
+
+#[test]
+fn the_curve_is_sent_while_it_is_dragged() {
+    let mut b = curve();
+    let g = b.h.state().touch.graph;
+    b.button(g.center(), true, Modifiers::NONE);
+    assert_eq!(states(&b), ["velocity_curve=1:1,64:64,127:127"]);
+    b.h.hover_at(g.center() - vec2(0.0, g.height() / 6.0));
+    b.h.step();
+    assert_eq!(states(&b), ["velocity_curve=1:1,64:85,127:127"]);
+    b.button(g.center() - vec2(0.0, g.height() / 6.0), false, Modifiers::NONE);
+    b.h.step();
+    assert!(states(&b).is_empty(), "the release has nothing new");
+    // pressed twice: gone
+    b.h.run_steps(40);
+    let p = point(&b, "Velocity curve", 2);
+    for pressed in [true, false, true, false] {
+        b.button(p, pressed, Modifiers::NONE);
+    }
+    assert_eq!(states(&b), ["velocity_curve=1:1,127:127"]);
+}
+
+#[test]
+fn an_echo_does_not_move_the_point_in_hand() {
+    let mut b = curve();
+    let g = b.h.state().touch.graph;
+    let say = |b: &Bench, t: &str| b.out.set(Scene { curve: t.into(), ..Default::default() });
+    b.button(g.center(), true, Modifiers::NONE);
+    states(&b);
+    say(&b, "1:1,64:20,127:127"); // the host's word for something older
+    b.h.step();
+    assert_eq!(b.h.state().touch.curve.text(), "1:1,64:64,127:127");
+    b.button(g.center(), false, Modifiers::NONE);
+    say(&b, "1:1,64:20,127:127");
+    b.h.step();
+    assert_eq!(b.h.state().touch.curve.text(), "1:1,64:20,127:127", "in nobody's hand");
+}
+
+#[test]
+fn an_edit_not_yet_taken_outlives_an_older_scene() {
+    let out = Shared::default();
+    out.edit(Edit::State("velocity_curve=1:1,127:90".into()));
+    out.edit(Edit::State("felt=s:60=3;p:;c:;d:".into()));
+    out.set(Scene { curve: "1:1,127:127".into(), ..Default::default() });
+    let s = crate::lock(&out.scene).clone();
+    assert_eq!((&s.curve[..], &s.felt[..]), ("1:1,127:90", "s:60=3;p:;c:;d:"));
+    while out.next().is_some() {}
+    assert!(out.set(Scene::default()));
+}
+
+#[test]
+fn points_answer_to_the_keyboard() {
+    let mut b = curve();
+    b.out.set(Scene { curve: "1:1,64:80,127:127".into(), ..Default::default() });
+    b.h.step();
+    b.h.get_by_label("Velocity curve, point 2").focus();
+    b.h.step();
+    b.h.key_press(Key::ArrowUp);
+    b.h.step();
+    b.h.key_press(Key::ArrowRight);
+    b.h.step();
+    assert_eq!(states(&b), ["velocity_curve=1:1,64:81,127:127", "velocity_curve=1:1,65:81,127:127"]);
+    assert_eq!(b.h.get_by_label("Velocity curve, point 2").accesskit_node().value().unwrap(), "65 is played 81");
+    b.h.key_press(Key::Delete);
+    b.h.step();
+    assert_eq!(states(&b), ["velocity_curve=1:1,127:127"]);
+}
+
+#[test]
+fn the_notes_are_cleared_by_a_double_click() {
+    let mut b = curve();
+    b.h.state_mut().played(0.1, [(60, 0.0), (90, 0.0)].into_iter());
+    b.h.step();
+    assert_eq!(b.h.state().touch.notes.dots(0.2).len(), 2);
+    let p = b.h.get_by_label("Recent notes: clear").rect().center();
+    b.button(p, true, Modifiers::NONE);
+    b.button(p, false, Modifiers::NONE);
+    assert_eq!(b.h.state().touch.notes.dots(0.2).len(), 2, "one click keeps them");
+    b.button(p, true, Modifiers::NONE);
+    b.button(p, false, Modifiers::NONE);
+    assert!(b.h.state().touch.notes.dots(0.2).is_empty());
+}
+
+fn felt(scene: Scene) -> Bench {
+    let mut b = Bench::sized(vec![drawing(511, "Felt")], scene, 700.0, 500.0);
+    b.h.step();
+    b
+}
+
+fn read_felt() -> Scene {
+    Scene { felt_shipped: Some(Box::new(crate::felt::tests::flat())), ..Default::default() }
+}
+
+#[test]
+fn the_felt_is_sent_on_the_release() {
+    let mut b = felt(read_felt());
+    let g = b.h.state().felt.graph.unwrap();
+    b.button(g.center(), true, Modifiers::NONE);
+    b.h.hover_at(g.center() - vec2(0.0, g.height() / 4.0));
+    b.h.step();
+    assert!(b.edits().is_empty(), "measured for seconds: not while it is dragged");
+    b.button(g.center() - vec2(0.0, g.height() / 4.0), false, Modifiers::NONE);
+    let s = states(&b);
+    assert!(s.len() == 1 && s[0].starts_with("felt=s:65=") || s[0].starts_with("felt=s:64="), "{s:?}");
+    // another quantity, then all gone
+    b.h.get_by_label("Exponent").click();
+    b.h.step();
+    b.h.step();
+    let g = b.h.state().felt.graph.unwrap();
+    b.button(g.center(), true, Modifiers::NONE);
+    b.button(g.center(), false, Modifiers::NONE);
+    let s = states(&b);
+    assert!(s[0].contains(";p:6"), "{s:?}");
+    b.h.get_by_label("Original").click();
+    b.h.step();
+    b.h.step();
+    assert_eq!(b.edits(), [Edit::Press(512)]);
+    b.h.get_by_label("Reset").click();
+    b.h.step();
+    b.h.step();
+    assert_eq!(states(&b), ["felt=s:;p:;c:;d:"]);
+}
+
+#[test]
+fn a_felt_not_read_says_so() {
+    felt(Scene::default()).h.get_by_label("reading the felt…");
+    felt(Scene { felt_unreadable: true, ..Default::default() }).h.get_by_label("The felt could not be read.");
+    felt(Scene { building: true, ..read_felt() }).h.get_by_label("measuring…");
+}
+
+#[test]
+fn a_drawing_that_goes_lets_its_point_go() {
+    let mut b = curve();
+    let g = b.h.state().touch.graph;
+    b.button(g.center(), true, Modifiers::NONE);
+    states(&b);
+    b.out.show(vec![slider(7, "Bass")]);
+    b.h.step();
+    assert!(b.h.state().touch.hand.drag.is_none());
+}
+
+/// what the window writes is what the plugin writes from it
+#[test]
+fn curve_text_equals_the_c_side_s() {
+    use crate::points::Points;
+    let mut seed = 1u32;
+    let mut random = move || {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        (seed >> 8) as f32 / (1 << 24) as f32
+    };
+    let g = egui::Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0));
+    for _ in 0..200 {
+        let mut c = crate::curve::Curve::read("");
+        let mut f = crate::felt::Felt::default();
+        f.ship(&crate::felt::tests::flat());
+        for _ in 0..12 {
+            f.q = (random() * 4.0) as usize;
+            for p in [&mut c as &mut dyn Points, &mut f] {
+                let at = pos2(random() * 400.0, random() * 300.0);
+                if p.add(g, at).is_none() && p.count() > 0 {
+                    p.put((random() * p.count() as f32) as usize, g, at);
+                }
+            }
+        }
+        let t = c.text();
+        assert_eq!(crate::curve::Curve::read(&t).text(), t);
+        assert_eq!(crate::curve::Curve::read(&t).0, c.0);
+        let t = f.text();
+        f.read(&t);
+        assert_eq!(f.text(), t);
+    }
+}
+
+#[test]
+fn a_click_beside_a_point_s_middle_does_not_move_it() {
+    let mut b = curve();
+    b.out.set(Scene { curve: "1:1,64:80,127:127".into(), ..Default::default() });
+    b.h.step();
+    let p = point(&b, "Velocity curve", 2) + vec2(5.0, 4.0);
+    b.button(p, true, Modifiers::NONE);
+    b.h.step(); // held still
+    b.h.input_mut().events.push(button_at(p, false));
+    b.h.step();
+    assert!(states(&b).is_empty());
+    // let go, and on in the same frame: the point stays where it was let go
+    b.h.run_steps(40);
+    b.button(p, true, Modifiers::NONE);
+    let to = p + vec2(0.0, -40.0);
+    b.h.input_mut().events.extend([Event::PointerMoved(to), button_at(to, false), Event::PointerMoved(to + vec2(0.0, 90.0))]);
+    b.h.step();
+    b.h.step();
+    let g = b.h.state().touch.graph;
+    let out = 1.0 + (g.bottom() - to.y) / g.height() * 126.0;
+    let s = states(&b);
+    assert!(s.len() == 1 && s[0].ends_with(&format!(":{out:.0},127:127")), "{s:?} {out}");
 }

@@ -61,7 +61,7 @@ pub fn tip(s: Response, i: &Item) -> Response {
 }
 
 /// where the first button went down (or up) in this frame
-fn button(i: &egui::InputState, down: bool) -> Option<egui::Pos2> {
+pub fn button(i: &egui::InputState, down: bool) -> Option<egui::Pos2> {
     i.events.iter().find_map(|e| match e {
         egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, .. } if *pressed == down => Some(*pos),
         _ => None,

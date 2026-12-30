@@ -166,6 +166,14 @@ pub fn formatted(format: Format, id: u32, value: f32) -> String {
     unsafe { CStr::from_ptr(b.as_ptr()) }.to_string_lossy().into_owned()
 }
 
+/// what one of the engine's `…_format` functions writes, however long
+pub fn written(write: impl Fn(*mut c_char, usize) -> usize) -> String {
+    let mut b = vec![0u8; write(std::ptr::null_mut(), 0) + 1];
+    let n = write(b.as_mut_ptr() as _, b.len());
+    b.truncate(n);
+    String::from_utf8_lossy(&b).into_owned()
+}
+
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub enum Kind {
     Heading,

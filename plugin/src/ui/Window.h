@@ -26,6 +26,7 @@ void pe_window_items(PeWindow* w, const PeItem* items, size_t count);
 void pe_window_scene(PeWindow* w, const PeScene* scene);
 bool pe_window_next(PeWindow* w, PeEdit* out);
 void pe_window_note(PeWindow* w, const char* title, const char* body, uint32_t item, uint32_t ms); /* a short message at an item */
+void pe_window_played(PeWindow* w, const uint8_t* velocities, size_t n); /* note-ons the engine heard since the last call */
 void pe_window_copy(PeWindow* w, const char* text); /* to the clipboard */
 void pe_window_browse(PeWindow* w, uint32_t id, const char* title, const char* folder); /* answered by a PE_EDIT_FILE */
 void pe_window_size(const PeWindow* w, uint32_t* width, uint32_t* height, double* scale); /* pixels */

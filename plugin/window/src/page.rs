@@ -1,7 +1,9 @@
 //! What the window shows and where: the header, the drawing with its rows at the left, the tabs at the right; in one column
 //! where there is no room for two.
 
+use crate::curve::Touch;
 use crate::data::{Edit, Format, Item, Kind, Note, PeIds, Place, Scene};
+use crate::felt::FeltTab;
 use crate::widgets::{Hold, Typing, elsewhere};
 use crate::{Shared, look};
 use egui::{Align, Key, Label, Layout, Margin, Panel, Rect, RichText, Ui, vec2};
@@ -22,6 +24,8 @@ pub struct Page {
     /// the names' column
     names: f32,
     pub rects: HashMap<u32, Rect>,
+    pub touch: Touch,
+    pub felt: FeltTab,
 }
 
 fn bar(name: &str, fill: egui::Color32, y: i8) -> Panel {
@@ -47,6 +51,8 @@ impl Page {
             note: None,
             names: look::NAME,
             rects: HashMap::new(),
+            touch: Touch::default(),
+            felt: FeltTab::default(),
         }
     }
 
@@ -67,7 +73,20 @@ impl Page {
         } else {
             self.parts(ui, items, scene, out);
         }
+        // a drawing that is gone lets its point go
+        let shown = |id| items.iter().any(|i| i.id == id);
+        if !shown(self.ids.curve) {
+            self.touch.gone();
+        }
+        if !shown(self.ids.felt) {
+            self.felt.gone();
+        }
         self.message(ui);
+    }
+
+    /// notes the engine heard, each with the time since
+    pub fn played(&mut self, now: f64, notes: impl Iterator<Item = (u8, f64)>) {
+        notes.for_each(|(v, ago)| self.touch.notes.add(v, now - ago));
     }
 
     fn parts(&mut self, ui: &mut Ui, items: &[Item], scene: &Scene, out: &Shared) {
@@ -105,7 +124,15 @@ impl Page {
             ui.add_space(10.0);
         }
         let rows: Vec<&Item> = items.iter().filter(|i| i.place == Place::Tab).collect();
+        let (drawings, rows): (Vec<&Item>, Vec<&Item>) = rows.into_iter().partition(|i| i.kind == Kind::Drawing);
         self.rows(ui, &rows, out);
+        for i in drawings {
+            if i.id == self.ids.curve {
+                self.touch.show(ui, i, scene, out);
+            } else if i.id == self.ids.felt {
+                self.felt.show(ui, i, &self.ids, scene, out);
+            }
+        }
     }
 
     /// a wait for MIDI ends with Escape or a click elsewhere, which goes on as a click
@@ -187,7 +214,7 @@ impl Page {
 
     fn rows(&mut self, ui: &mut Ui, items: &[&Item], out: &Shared) {
         self.measure(ui, items.iter().copied());
-        let texts = items.iter().any(|i| matches!(i.kind, Kind::Text | Kind::Drawing | Kind::Button));
+        let texts = items.iter().any(|i| matches!(i.kind, Kind::Text | Kind::Button));
         if texts || ui.available_width() < 2.0 * look::COLUMN + 30.0 {
             for i in items {
                 self.row(ui, i, out);
@@ -227,7 +254,6 @@ impl Page {
                 ui.add(Label::new(if i.value == 1.0 { t.size(17.0) } else if i.value == 2.0 { t.color(look::DIM) } else { t }).wrap());
                 return;
             }
-            Kind::Drawing => return,
             _ => {}
         }
         let width = ui.available_width();

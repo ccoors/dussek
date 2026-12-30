@@ -3,9 +3,12 @@
 //! window on its own thread, so the two share only `Shared`.
 
 mod access;
+mod curve;
 mod data;
+mod felt;
 mod look;
 mod page;
+mod points;
 #[cfg(test)]
 mod tests;
 mod widgets;
@@ -25,6 +28,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Instant;
 
 #[derive(Default)]
 pub struct Shared {
@@ -33,6 +37,7 @@ pub struct Shared {
     edits: Mutex<VecDeque<Edit>>,
     notes: Mutex<Vec<Note>>,
     copied: Mutex<Option<String>>,
+    played: Mutex<Vec<(u8, Instant)>>,
     handle: AtomicUsize,
 }
 
@@ -48,11 +53,32 @@ fn put(items: &mut [Item], e: &Edit) {
     }
 }
 
+fn state(scene: &mut Scene, e: &Edit) {
+    let Edit::State(t) = e else { return };
+    match t.split_once('=') {
+        Some(("velocity_curve", v)) => scene.curve = v.into(),
+        Some(("felt", v)) => scene.felt = v.into(),
+        _ => {}
+    }
+}
+
 impl Shared {
+    /// `show` for the scene
+    pub fn set(&self, mut new: Scene) -> bool {
+        let mut scene = lock(&self.scene);
+        for e in lock(&self.edits).iter() {
+            state(&mut new, e);
+        }
+        let changed = **scene != new;
+        *scene = Arc::new(new);
+        changed
+    }
+
     /// an edit for the plugin; the control shows it at once
     pub fn edit(&self, e: Edit) {
         let mut items = lock(&self.items);
         put(&mut items, &e);
+        state(Arc::make_mut(&mut lock(&self.scene)), &e);
         lock(&self.edits).push_back(e);
     }
 
@@ -117,6 +143,8 @@ impl egui_baseview::App for App {
         if let Some(t) = lock(&self.shared.copied).take() {
             ui.ctx().copy_text(t);
         }
+        let now = ui.input(|i| i.time);
+        self.page.played(now, lock(&self.shared.played).drain(..).map(|(v, t)| (v, t.elapsed().as_secs_f64())));
         self.page.show(ui, &items, &scene, &self.shared);
     }
 }
@@ -251,11 +279,7 @@ pub unsafe extern "C" fn pe_window_items(w: *mut PeWindow, items: *const PeItem,
 pub unsafe extern "C" fn pe_window_scene(w: *mut PeWindow, scene: *const PeScene) {
     let w = unsafe { &*w };
     safely((), || {
-        let new = unsafe { data::scene(&*scene) };
-        let mut old = lock(&w.shared.scene);
-        if **old != new {
-            *old = Arc::new(new);
-            drop(old);
+        if w.shared.set(unsafe { data::scene(&*scene) }) {
             w.repaint.request_repaint();
         }
     });
@@ -285,6 +309,23 @@ pub unsafe extern "C" fn pe_window_note(w: *mut PeWindow, title: *const c_char, 
     safely((), || {
         lock(&w.shared.notes).push(Note { title: text(title), body: text(body), item, seconds: ms as f64 / 1000.0 });
         w.repaint.request_repaint();
+    });
+}
+
+/// # Safety
+/// as `pe_window_show`; `velocities` holds `n`
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pe_window_played(w: *mut PeWindow, velocities: *const u8, n: usize) {
+    let w = unsafe { &*w };
+    safely((), || {
+        let now = Instant::now();
+        let mut p = lock(&w.shared.played);
+        p.extend(unsafe { std::slice::from_raw_parts(velocities, n) }.iter().map(|v| (*v, now)));
+        let old = p.len().saturating_sub(4096); // a hidden window takes none
+        p.drain(..old);
+        if lock(&w.shared.items).iter().any(|i| i.kind == data::Kind::Drawing) {
+            w.repaint.request_repaint();
+        }
     });
 }
 
