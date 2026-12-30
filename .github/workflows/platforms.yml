@@ -10,6 +10,11 @@ on:
   pull_request:
     paths: ["plugin/**", "engine/**", "justfile", ".github/workflows/platforms.yml"]
   workflow_dispatch:
+    inputs:
+      mac:
+        description: The Mac to run on (GitHub drops a job that finds none free within 15 minutes)
+        type: choice
+        options: [macos-15, macos-15-intel]
 
 concurrency:
   group: platforms-${{ github.ref }}
@@ -21,7 +26,8 @@ defaults:
 
 jobs:
   macos:
-    runs-on: macos-15
+    # a pull request on an Intel Mac, which is free sooner; main on Apple silicon, which runs both halves
+    runs-on: ${{ inputs.mac || (github.event_name == 'pull_request' && 'macos-15-intel') || 'macos-15' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -37,7 +43,7 @@ jobs:
           workspaces: engine -> target
       - name: Build the plugin (and the engine)
         run: just plugin
-      - name: Rosetta (the Intel half runs on this Apple silicon runner)
+      - name: Rosetta (on Apple silicon the Intel half runs too)
         run: arch -x86_64 /usr/bin/true 2>/dev/null || sudo softwareupdate --install-rosetta --agree-to-license
       - name: The plugin's UI tests (each chip)
         run: |
