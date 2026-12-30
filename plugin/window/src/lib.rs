@@ -20,6 +20,8 @@ mod panel;
 mod panel_tests;
 mod points;
 mod spectro;
+#[cfg(all(test, unix))]
+mod spoken;
 mod strip;
 #[cfg(test)]
 mod strip_tests;
@@ -156,7 +158,7 @@ impl egui_baseview::App for App {
             _ => 0,
         };
         self.shared.handle.store(id, Ordering::Release);
-        access::attach(&ctx);
+        access::attach(&ctx, id);
         self.ctx = Some(ctx);
         Ok(())
     }

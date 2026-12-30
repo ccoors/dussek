@@ -178,14 +178,26 @@ TEST(a_dummy_starts_no_thread)
         const auto d = std::filesystem::directory_iterator("/proc/self/task");
         return std::distance(begin(d), end(d));
     };
-    const auto before = threads();
+    // a thread that was joined stays listed for some milliseconds: the count comes to rest before it is taken
+    const auto atRest = [&] {
+        auto n = threads();
+        for (int same = 0; same < 10; ++same) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            if (const auto now = threads(); now != n) {
+                n = now;
+                same = -1;
+            }
+        }
+        return n;
+    };
+    const auto before = atRest();
     TestHost h;
     h.isDummy = true;
     const auto p = host::createPlugin(h);
-    CHECK(threads() == before);
+    CHECK(atRest() == before);
     TestHost playing;
     const auto q = host::createPlugin(playing);
-    CHECK(threads() == before + 1);
+    CHECK(atRest() == before + 1);
 }
 #endif
 

@@ -1058,16 +1058,16 @@ fn updating_shows_beside_the_tabs() {
 // ---- the panels, on a pretend engine
 
 #[derive(Default)]
-struct Engine {
+pub struct Engine {
     calls: Vec<u32>,
     frame: Option<Box<dussek::telemetry::Frame>>,
     sound: Vec<f32>,
     dropped: u32,
 }
 
-type Pretend = &'static std::cell::RefCell<Engine>;
+pub type Pretend = &'static std::cell::RefCell<Engine>;
 
-fn reader(e: Pretend) -> crate::data::PeReader {
+pub fn reader(e: Pretend) -> crate::data::PeReader {
     use std::ffi::c_void;
     fn on(e: *mut c_void) -> std::cell::RefMut<'static, Engine> {
         unsafe { &*(e as *const std::cell::RefCell<Engine>) }.borrow_mut()
@@ -1192,7 +1192,7 @@ fn frozen_the_picture_stays_and_the_sound_goes_on() {
     let silent = dussek::telemetry::Frame::boxed;
     assert_eq!(feed(&mut b, silent()), (1, 5));
     b.h.get_by_label("1 voice (frozen)");
-    b.h.get_by_label("Frozen").click();
+    b.h.get_by_label("Freeze").click();
     b.h.run_steps(2);
     assert_eq!(feed(&mut b, silent()), (0, 13));
 }
@@ -1255,8 +1255,8 @@ fn the_analysis_s_choices_are_kept() {
     };
     assert_eq!(pick("Partials", ""), [Edit::Diag(1, 1.0)]);
     assert_eq!(pick("Partials", ""), []);
-    assert_eq!(pick("Range: 27.5–16k Hz", "55–2k Hz"), [Edit::Diag(2, 55.0), Edit::Diag(3, 2000.0)]);
-    assert_eq!(pick("Floor: floor -90 dB", "floor -60 dB"), [Edit::Diag(4, -60.0)]);
+    assert_eq!(pick("Range", "55–2k Hz"), [Edit::Diag(2, 55.0), Edit::Diag(3, 2000.0)]);
+    assert_eq!(pick("Floor", "floor -60 dB"), [Edit::Diag(4, -60.0)]);
     let s = crate::lock(&b.out.scene).clone();
     assert_eq!((s.view, s.lo, s.hi, s.floor_db), (1, 55.0, 2000.0, -60.0)); // shown at once
 }

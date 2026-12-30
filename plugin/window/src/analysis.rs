@@ -208,9 +208,9 @@ impl Analysis {
                 edits(&[(1, k as f32)]);
             }
         }
-        let list = |b: Response, name: &str, choices: Vec<(String, bool, Vec<(u32, f32)>)>| {
-            let now = format!("{name}: {}", choices.iter().find(|c| c.1).map_or("another", |c| &c.0));
-            b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, &now));
+        let list = |b: Response, name: &str, shown: &str, choices: Vec<(String, bool, Vec<(u32, f32)>)>| {
+            b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, name));
+            b.ctx.accesskit_node_builder(b.id, |n| n.set_value(shown));
             Popup::menu(&b).gap(4.0).show(|ui| {
                 for (text, chosen, e) in &choices {
                     if ui.add(egui::Button::selectable(*chosen, text)).clicked() {
@@ -221,10 +221,12 @@ impl Analysis {
         };
         let now = (scene.lo, scene.hi);
         let b = ui.add(tab(&range(now), false));
-        list(b, "Range", RANGES.iter().map(|r| (range(*r), *r == now, vec![(2, r.0), (3, r.1)])).collect());
+        list(b, "Range", &range(now), RANGES.iter().map(|r| (range(*r), *r == now, vec![(2, r.0), (3, r.1)])).collect());
         let b = ui.add(tab(&floor(scene.floor_db), false));
-        list(b, "Floor", FLOORS.iter().map(|f| (floor(*f), *f == scene.floor_db, vec![(4, *f)])).collect());
-        if ui.add(tab(if self.frozen { "Frozen" } else { "Freeze" }, self.frozen)).clicked() {
+        list(b, "Floor", &floor(scene.floor_db), FLOORS.iter().map(|f| (floor(*f), *f == scene.floor_db, vec![(4, *f)])).collect());
+        let s = ui.add(tab(if self.frozen { "Frozen" } else { "Freeze" }, self.frozen));
+        s.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, self.frozen, "Freeze"));
+        if s.clicked() {
             self.frozen = !self.frozen; // not kept: the next panel is live
         }
         let text = ui.painter().layout_no_wrap(status.to_owned(), FontId::proportional(12.0), look::DIM);

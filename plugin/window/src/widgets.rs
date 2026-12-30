@@ -429,7 +429,12 @@ impl Page {
             ui.spacing_mut().item_spacing.x = 4.0;
             for c in i.choices.iter().rev() {
                 let mut s = ui.push_id((i.id, c.code), |ui| ui.add(Button::new(&c.text))).inner;
-                ui.ctx().accesskit_node_builder(s.id, |n| n.set_label(format!("{}: {}", i.name, c.tip.as_ref().unwrap_or(&c.text))));
+                ui.ctx().accesskit_node_builder(s.id, |n| {
+                    // a sign alone says nothing: what its tip begins with
+                    let does = c.tip.as_ref().map_or(c.text.as_str(), |t| t.split(['.', ':']).next().unwrap_or(t));
+                    n.set_label(format!("{}: {does}", i.name));
+                    n.set_description(i.text.as_deref().unwrap_or(""));
+                });
                 if i.waiting {
                     self.waits.push(s.rect);
                 }

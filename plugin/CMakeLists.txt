@@ -471,6 +471,12 @@ target_link_libraries(ui_tests PRIVATE pe_common)
 target_compile_definitions(ui_tests PRIVATE PE_INSTRUMENTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../instruments")
 target_compile_definitions(ui_tests PRIVATE PE_TESTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests")
 add_test(NAME ui_tests COMMAND ui_tests)
+if(PE_UI AND UNIX) # what the windows show, for the window crate's tests
+  add_library(window_fixture MODULE tests/window_fixture.cpp)
+  set_target_properties(window_fixture PROPERTIES PREFIX "" SUFFIX ".so" CXX_VISIBILITY_PRESET hidden)
+  target_link_libraries(window_fixture PRIVATE pe_common)
+  target_compile_definitions(window_fixture PRIVATE PE_INSTRUMENTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../instruments")
+endif()
 
 # the DSP side through its own interface (src/host/Plugin.hpp), as Dussek, without a plugin format
 add_executable(dsp_tests tests/dsp_tests.cpp src/PianoPlugin.cpp)
