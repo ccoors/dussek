@@ -554,7 +554,7 @@ int windowed(World& world, const std::string& prefix, int x, int y, const std::s
 {
     WindowHost h(world);
     const auto say = [](const char* what, const std::string& more) { std::printf("%s: %s\n", what, more.c_str()); };
-    h.make(900, 624);
+    h.make(1024, 700);
     h.open(true);
     h.run(4);
     const ::Window inner = (::Window)(uintptr_t)h.widget;

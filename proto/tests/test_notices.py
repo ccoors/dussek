@@ -48,7 +48,7 @@ def test_every_linked_crate_has_its_license_text(tmp_path):
 @needs_submodules
 def test_dpf_and_what_it_builds_in_are_named():
     text = load().notices("linux")
-    for title in ("DPF, the DISTRHO Plugin Framework", "pugl", "NanoVG", "DejaVu Sans", "RtAudio", "RtMidi",
+    for title in ("DPF, the DISTRHO Plugin Framework", "pugl", "NanoVG", "DejaVu Sans", "Inter, the interface's font", "RtAudio", "RtMidi",
                   "The LV2 headers", "The CLAP headers", "libSOFD", "The Rust standard library"):
         assert f"\n{title}" in text, title
     assert "Filipe Coelho" in text and "Gary P. Scavone" in text and "Bitstream" in text

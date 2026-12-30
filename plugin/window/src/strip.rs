@@ -317,7 +317,7 @@ impl Foot {
             }
             let open = if k == 0 { level.strip } else { level.panel == k as u32 };
             let r = place(x, w);
-            let s = ui.put(r, tab(&format!("{}    ", TABS[k]), open).truncate()); // with room for the triangle
+            let s = ui.put(r, tab(&format!("{}   ", TABS[k]), open).truncate()); // with room for the triangle
             s.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, TABS[k]));
             let (c, d) = (pos2(r.right() - 13.0, r.center().y + 1.0), 3.5);
             let tip = if open { [vec2(-d, -d / 2.0), vec2(d, -d / 2.0), vec2(0.0, d / 1.5)] } else { [vec2(-d / 2.0, -d), vec2(d / 1.5, 0.0), vec2(-d / 2.0, d)] };

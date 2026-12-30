@@ -1353,3 +1353,12 @@ fn the_bar_s_buttons_stay_off_the_keys() {
         assert!(r.top() >= bar + 3.0 && r.bottom() <= bar + crate::strip::BAR - 3.0, "{name}: {r:?} from {bar}");
     }
 }
+
+#[test]
+fn a_row_s_name_slider_and_value_are_level() {
+    let b = Bench::new(vec![slider(7, "Bass level")]);
+    let name = b.h.get_by_role_and_label(egui::accesskit::Role::Label, "Bass level").rect().center().y;
+    let value = b.h.get_by(|n| n.label().is_some_and(|l| l.ends_with("type a value"))).rect().center().y;
+    let track = b.at("Bass level").center().y;
+    assert!((name - track).abs() <= 0.6 && (value - track).abs() <= 0.6, "name {name}, slider {track}, value {value}");
+}

@@ -29,6 +29,7 @@
 namespace pe::host {
 
 namespace {
+constexpr uint32_t kWidth = 1024, kHeight = 700; // as it opens at 100 %
 constexpr uint32_t kLeastWidth = 460, kLeastHeight = 320; // at any zoom: what it enlarges scrolls
 #if defined(PE_WRAPPED_AU)
 constexpr uint32_t kBottom = 24; // GarageBand puts its own resize target over the bottom center of an AudioUnit's view
@@ -187,7 +188,7 @@ private:
         const double k = fZoom / 100.0;
         const auto at = [k](uint32_t x) { return (uint32_t)std::lround(x * k); };
         const PeWindowSetup s = { fTitle.c_str(), PE_PLUGIN_BRAND "-" PE_PLUGIN_NAME, kStandalone, kPeWindowIcon, std::size(kPeWindowIcon), fParent,
-            fScale, at(PE_UI_DEFAULT_WIDTH), at(PE_UI_DEFAULT_HEIGHT + kBottom), kLeastWidth, kLeastHeight, kBottom, WindowModel::ids(),
+            fScale, at(kWidth), at(kHeight + kBottom), kLeastWidth, kLeastHeight, kBottom, WindowModel::ids(),
             [](uint32_t id, float value, char* out, size_t size) { std::snprintf(out, size, "%s", id < kParamCount ? formatValue(id, value).c_str() : ""); },
             reader() };
         fWindow = pe_window_open(&s);
@@ -295,7 +296,7 @@ private:
 };
 } // namespace
 
-WindowSize Window::defaultSize() { return { PE_UI_DEFAULT_WIDTH, PE_UI_DEFAULT_HEIGHT }; }
+WindowSize Window::defaultSize() { return { kWidth, kHeight }; }
 
 std::unique_ptr<Window> Window::open(WindowOwner& owner, uintptr_t parent, double scale)
 {

@@ -32,16 +32,22 @@ pub const COLUMN: f32 = 400.0;
 
 /// a value's room: less where the window is as small as it gets
 pub fn value(ctx: &egui::Context) -> f32 {
-    if ctx.content_rect().width() < 300.0 { 60.0 } else { 116.0 }
+    if ctx.content_rect().width() < 300.0 { 60.0 } else { 128.0 }
 }
 
 pub fn apply(ctx: &egui::Context) {
     ctx.set_theme(egui::Theme::Dark);
     ctx.add_plugin(crate::widgets::Held::default());
-    // the arrows and the ⋯ are in the second font alone
+    // Inter 4.1's regular weight at its text size (fonts/), not fitted to the pixels, which made its strokes uneven;
+    // the arrows and the ⋯ are in egui's own second font alone
+    let mut inter = egui::FontData::from_static(include_bytes!("../fonts/Inter-Regular.ttf"));
+    inter.tweak.hinting = Some(false);
     let mut fonts = egui::FontDefinitions::default();
+    fonts.font_data.insert("Inter".into(), std::sync::Arc::new(inter));
     let second = fonts.families[&FontFamily::Monospace].clone();
-    fonts.families.entry(FontFamily::Proportional).or_default().extend(second);
+    let text = fonts.families.entry(FontFamily::Proportional).or_default();
+    text.insert(0, "Inter".into());
+    text.extend(second);
     ctx.set_fonts(fonts);
     ctx.all_styles_mut(|s| {
         s.text_styles = [
@@ -54,7 +60,7 @@ pub fn apply(ctx: &egui::Context) {
         .into();
         s.text_styles.insert(TextStyle::Monospace, FontId::new(13.5, FontFamily::Monospace));
         s.spacing.item_spacing = vec2(10.0, 4.0);
-        s.spacing.button_padding = vec2(10.0, 5.0);
+        s.spacing.button_padding = vec2(10.0, 4.0);
         s.spacing.interact_size = vec2(44.0, 26.0);
         s.spacing.slider_rail_height = 5.0;
         s.spacing.combo_height = 420.0;

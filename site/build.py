@@ -453,7 +453,7 @@ performances). {MAESTRO}</p>
 Font License 1.1, served from this site.</p>
 <h2>The software</h2>
 <p>Dussek and Weidinger are free software under the GNU Affero General Public License 3.0. They are built with the drawing library
-of DPF (the DISTRHO Plugin Framework) and what it builds in (pugl, NanoVG, the DejaVu Sans font, libSOFD), RtAudio, RtMidi, the LV2 and CLAP
+of DPF (the DISTRHO Plugin Framework) and what it builds in (pugl, NanoVG, the DejaVu Sans font, libSOFD), egui, the Inter font, RtAudio, RtMidi, the LV2 and CLAP
 headers, clap-wrapper, the VST3 SDK, Apple's AudioUnitSDK and the engine's Rust crates: their licenses are in <a href="third-party-notices.txt">third-party-notices.txt</a>,
 and every download carries its own copy, THIRD-PARTY-NOTICES.txt.</p>'''
     body = header("", "Credits") + f'<main class="doc credits"><h1>Credits</h1><p>Every instrument is measured from freely licensed recordings; each carries its license and the credits of what it was measured from.</p>{"".join(parts)}{site}</main>' + footer("")

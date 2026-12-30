@@ -82,6 +82,7 @@ def dpf_parts(platform: str) -> list[tuple[str, str]]:
         ("stb_truetype and stb_image (from DPF: dgl/src/nanovg)", stb_license(DPF / "dgl/src/nanovg/stb_truetype.h")),
         ("DejaVu Sans, the interface's font (from DPF: dgl/src/resources)",
          (DPF / "dgl/src/resources/LICENSE-DejaVuSans.ttf.txt").read_text()),
+        ("Inter, the interface's font", (ROOT / "plugin/window/fonts/Inter-LICENSE.txt").read_text()),
         ("RtAudio (the standalones)", (TP / "rtaudio/LICENSE").read_text()),
         ("RtMidi (the standalones)", (TP / "rtmidi/LICENSE").read_text()),
         ("The LV2 headers (the LV2 plugins)", (HERE / "lv2.txt").read_text()),

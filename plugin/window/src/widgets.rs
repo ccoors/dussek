@@ -259,7 +259,8 @@ impl Page {
         let b = ui
             .allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
                 ui.set_min_width(size.x);
-                ui.spacing_mut().button_padding.x = 4.0;
+                ui.spacing_mut().button_padding = vec2(4.0, 2.0); // within the row: a higher one would sit lower
+                ui.spacing_mut().interact_size.y = size.y;
                 ui.add(Button::new(RichText::new(shown).color(look::DIM)).frame_when_inactive(false).truncate())
             })
             .inner;

@@ -101,17 +101,19 @@ def peak(wav: Path) -> float:
     return max((abs(v) for (v,) in struct.iter_unpack("<f", data)), default=0.0)
 
 
-# a slider in the window as it opens, and its parameter's ID and symbol
-SLIDER = {"dussek": ("740,122", 8, "hammer_hardness"), "weidinger": ("650,36", 0, "volume")}
-if os.environ.get("PE_EGUI") != "0":  # 0: a build with -DPE_EGUI=OFF
-    SLIDER = {"dussek": ("740,141", 8, "hammer_hardness"), "weidinger": ("450,23", 0, "volume")}
+# the window as it opens and at 150 %; a slider in it, and its parameter's ID and symbol
+SIZE, LARGE = "1024x700", "1536x1050"
+SLIDER = {"dussek": ("800,142", 8, "hammer_hardness"), "weidinger": ("450,23", 0, "volume")}
+if os.environ.get("PE_EGUI") == "0":  # a build with -DPE_EGUI=OFF
+    SIZE, LARGE = "900x624", "1350x936"
+    SLIDER = {"dussek": ("740,122", 8, "hammer_hardness"), "weidinger": ("650,36", 0, "volume")}
 
 
 def said_in_a_window(b, plugin: str, fmt: str) -> dict[str, str]:
     """what the test host prints of the plugin's window, on a display of its own"""
     host = {"clap": [b.host("clap"), b.folder / f"{plugin}.clap", s.PLUGINS[plugin]["clap"]], "lv2": [s.BUILD / "lv2host", s.uri(plugin)],
             "vst3": [b.host("vst3"), b.folder / f"{plugin}.vst3", "-"]}[fmt]
-    shown = subprocess.Popen(["Xvfb", "-displayfd", "1", "-screen", "0", "1400x1000x24"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    shown = subprocess.Popen(["Xvfb", "-displayfd", "1", "-screen", "0", "1700x1200x24"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     try:
         env = {**b.env, "LV2_PATH": b.folder, "DISPLAY": ":" + shown.stdout.readline().strip(), "LC_ALL": "C", "WAYLAND_DISPLAY": ""}
         said = subprocess.run([*host, "--window", b.work / "w", "--click", SLIDER[plugin][0]],
@@ -132,15 +134,15 @@ def window(b, plugin: str, fmt: str) -> list[str]:
         return [f"exit {got['exit']}"]
     if fmt == "clap":
         edit = rf" begin {slider} set {slider}=\S+ end {slider}"
-        want = {"opened": "900x624, inside 900x624, timers 1", "a click, not active": edit, "a click before the host comes": "saved",
-                "a click, playing": edit, "resized": "1100x800", "timers hidden, shown twice": "0, 1", "timers closed": "0", "timers, destroyed with its window open": "0", "again": "900x624",
-                "at 150 %": "1350x936, inside 1350x936", "back at 100 %": "900x624", "at 200 % without room": "900x624", "on its own": "above the host's", "renamed": "above the host's"}
+        want = {"opened": f"{SIZE}, inside {SIZE}, timers 1", "a click, not active": edit, "a click before the host comes": "saved",
+                "a click, playing": edit, "resized": "1100x800", "timers hidden, shown twice": "0, 1", "timers closed": "0", "timers, destroyed with its window open": "0", "again": SIZE,
+                "at 150 %": f"{LARGE}, inside {LARGE}", "back at 100 %": SIZE, "at 200 % without room": SIZE, "on its own": "above the host's", "renamed": "above the host's"}
     elif fmt == "vst3":
         edit = rf" begin {slider + s.VST3_FIRST} set {slider + s.VST3_FIRST}=\S+ end {slider + s.VST3_FIRST}"
-        want = {"opened": "900x624, inside 900x624, timers 16", "a click, not active": edit, "a click, playing": edit, "resized": "1100x800",
-                "timers, out of its window": "none", "in another window": "there", "timers there": "16", "a click there": edit, "timers closed": "none", "again": "900x624", "timers again": "16"}
+        want = {"opened": f"{SIZE}, inside {SIZE}, timers 16", "a click, not active": edit, "a click, playing": edit, "resized": "1100x800",
+                "timers, out of its window": "none", "in another window": "there", "timers there": "16", "a click there": edit, "timers closed": "none", "again": SIZE, "timers again": "16"}
     else:
-        want = {"opened": "900x624, the widget it names", "a click": rf" begin {symbol} set {symbol}=\S+ end {symbol}", "resized": "1100x800", "closed": "none",
+        want = {"opened": f"{SIZE}, the widget it names", "a click": rf" begin {symbol} set {symbol}=\S+ end {symbol}", "resized": "1100x800", "closed": "none",
                 "on its own": "shown", "closed by the player": "the host is told", "shown again": "yes"}
     if plugin == "weidinger":  # CC 21 moves the growl there
         want["a MIDI knob"] = "seen in the window"
@@ -157,7 +159,7 @@ def zoomed(b, plugin: str) -> list[str]:
     (b.work / "config" / "dussek" / "window.txt").write_text("zoom=150\n")
     b.env = {**b.env, "XDG_CONFIG_HOME": b.work / "config"}
     got = said_in_a_window(b, plugin, "clap")
-    want = {"opened": "1350x936, inside 1350x936, timers 1", "again": "1350x936", "back at 100 %": "1350x936"}
+    want = {"opened": f"{LARGE}, inside {LARGE}, timers 1", "again": LARGE, "back at 100 %": LARGE}
     return [f"{k}: {got.get(k)!r}" for k, v in want.items() if got.get(k) != v] + [v for k, v in got.items() if k == "exit"]
 
 
@@ -179,7 +181,7 @@ def same_samples(b, plugin: str) -> list[str]:
 def standalone(b, plugin: str, case: str) -> list[str]:
     """the program on a JACK server that is only pretended (tools/fakejack.cpp): what it plays and what it asks of the server"""
     name = plugin.capitalize()
-    shown = subprocess.Popen(["Xvfb", "-displayfd", "1", "-screen", "0", "1400x1000x24"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    shown = subprocess.Popen(["Xvfb", "-displayfd", "1", "-screen", "0", "1700x1200x24"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
 
     def play(run: str, settle: str, events: str, **more) -> tuple[str, bytes, str]:
         """how it ended, the samples, the server's log"""
