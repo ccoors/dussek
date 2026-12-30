@@ -846,6 +846,7 @@ PeIds WindowModel::ids()
     i.felt_original = kItemFeltOriginal;
     i.curve = kItemCurve;
     i.detail = kItemDetail;
+    i.detail_param = kDetail;
     i.tab_touch = kTabTouch;
     i.tab_felt = kTabFelt;
     i.tab_mics = kTabMics;

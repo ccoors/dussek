@@ -69,7 +69,7 @@ typedef struct PeIds {
     uint32_t mic_position, mic_distance, mic_spacing, mic_lx, mic_l_pattern, mic_wall, mic_first, mic_last;
     uint32_t morph_x, morph_y, morph_pad, morph_add;
     uint32_t pedal, sostenuto, soft;
-    uint32_t felt, felt_original, curve, detail;
+    uint32_t felt, felt_original, curve, detail, detail_param;
     uint32_t tab_touch, tab_felt, tab_mics, tab_morph, tab_about; /* tabs */
     uint32_t param_count;
 } PeIds;

@@ -128,6 +128,7 @@ public:
     void setVisible(bool visible) override
     {
         if (visible && !pe_window_is_open(fWindow)) { // baseview's window is gone once the player has closed it
+            take(); // its last ones: a key it was closed on
             pe_window_close(fWindow);
             make();
         }

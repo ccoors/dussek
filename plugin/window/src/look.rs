@@ -9,6 +9,8 @@ pub const TEXT: Color32 = Color32::from_rgb(216, 218, 221);
 pub const DIM: Color32 = Color32::from_rgb(154, 160, 166);
 pub const ACCENT: Color32 = Color32::from_rgb(91, 154, 194);
 pub const ACCENT_TEXT: Color32 = Color32::from_rgb(156, 204, 228);
+/// beyond what was recorded, and a lowered Detail
+pub const AMBER: Color32 = Color32::from_rgb(204, 150, 84);
 // the drawings' instruments
 pub const WOOD: Color32 = Color32::from_rgb(58, 53, 48);
 pub const EDGE: Color32 = Color32::from_rgb(107, 96, 85);

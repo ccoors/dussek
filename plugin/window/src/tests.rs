@@ -26,7 +26,7 @@ fn menu(id: u32, name: &str, choices: &[(&str, Option<&str>, i32)]) -> Item {
 
 const IDS: PeIds = PeIds { instrument: 500, menu: 501, panic: 502, tab_mics: 4, curve: 510, felt: 511, felt_original: 512,
     mic_position: 20, mic_distance: 21, mic_spacing: 22, mic_lx: 23, mic_wall: 29, mic_l_pattern: 30, mic_first: 20, mic_last: 35,
-    morph_x: 40, morph_y: 41, morph_pad: 513, morph_add: 514, ..EMPTY };
+    detail: 520, detail_param: 60, pedal: 300, sostenuto: 301, soft: 302, morph_x: 40, morph_y: 41, morph_pad: 513, morph_add: 514, ..EMPTY };
 const EMPTY: PeIds = unsafe { std::mem::zeroed() };
 
 struct Bench {
@@ -497,7 +497,7 @@ fn point(b: &Bench, name: &str, k: usize) -> Pos2 {
 }
 
 fn curve() -> Bench {
-    let mut b = Bench::new(vec![drawing(510, "Velocity curve")]);
+    let mut b = Bench::sized(vec![drawing(510, "Velocity curve")], Scene::default(), 700.0, 560.0);
     b.h.step();
     b
 }
@@ -937,4 +937,120 @@ fn a_pad_that_goes_closes_its_edits() {
     b.out.show(vec![]);
     b.h.step();
     each_once(&b.edits(), 40..=41);
+}
+
+fn open_strip() -> Scene {
+    let words = std::array::from_fn(|k| if k == 0 { 1.0 } else { 0.0 });
+    Scene { diag: 1, detail: 100.0, has_pedal: true, has_sostenuto: true, has_soft: true, recorded: (30, 100), plays: (21, 108), key_words: words, viz_offered: true, ..Default::default() }
+}
+
+fn keyboard() -> (Bench, Pos2) {
+    let mut b = Bench::sized(vec![slider(7, "Bass")], open_strip(), 900.0, 620.0);
+    b.h.step();
+    let p = b.h.state().foot.keys.as_ref().unwrap().keys[39].0.center_bottom() - vec2(0.0, 3.0);
+    (b, p)
+}
+
+#[test]
+fn a_key_sounds_while_it_is_pressed() {
+    let (mut b, p) = keyboard();
+    b.button(p, true, Modifiers::NONE);
+    let e = b.edits();
+    assert!(matches!(e[..], [Edit::Note(60, v)] if v > 100.0), "{e:?}");
+    // every key the pointer went over between two frames
+    let w = b.h.state().foot.keys.as_ref().unwrap().keys[39].0.width();
+    b.h.input_mut().events.extend([1.0, 2.0].map(|k| Event::PointerMoved(p + vec2(k * w, 0.0))));
+    b.h.step();
+    let e = b.edits();
+    assert!(matches!(e[..], [Edit::Note(60, 0.0), Edit::Note(62, _), Edit::Note(62, 0.0), Edit::Note(64, _)]), "{e:?}");
+    b.button(p, false, Modifiers::NONE);
+    assert!(matches!(b.edits()[..], [Edit::Note(64, 0.0), Edit::Note(60, _), Edit::Note(60, 0.0)]));
+    // let go, and on over the keys in the same frame
+    b.button(p, true, Modifiers::NONE);
+    b.h.input_mut().events.extend([button_at(p, false), Event::PointerMoved(p + vec2(3.0 * w, 0.0))]);
+    b.h.step();
+    assert!(matches!(b.edits()[..], [Edit::Note(60, _), Edit::Note(60, 0.0)]));
+    // a press elsewhere that wanders over the keys is not theirs
+    let r = b.at("Bass");
+    b.button(r.center(), true, Modifiers::NONE);
+    b.h.hover_at(p);
+    b.h.step();
+    b.button(p, false, Modifiers::NONE);
+    assert!(b.edits().iter().all(|e| !matches!(e, Edit::Note(..))));
+}
+
+#[test]
+fn a_key_ends_with_the_focus_but_not_with_the_click_that_gives_it() {
+    let (mut b, p) = keyboard();
+    b.h.input_mut().events.extend([Event::PointerMoved(p), button_at(p, true), Event::WindowFocused(false)]);
+    b.h.step();
+    b.h.input_mut().events.push(Event::WindowFocused(true));
+    b.h.run_steps(30);
+    assert!(matches!(b.edits()[..], [Edit::Note(60, _)]));
+    b.h.input_mut().events.push(Event::WindowFocused(false));
+    b.h.run_steps(30);
+    assert_eq!(b.edits(), [Edit::Note(60, 0.0)]);
+}
+
+#[test]
+fn closing_while_a_key_is_down_releases_it() {
+    let (mut b, p) = keyboard();
+    b.button(p, true, Modifiers::NONE);
+    let page = std::mem::replace(b.h.state_mut(), Page::new(db, IDS));
+    b.edits();
+    drop(crate::App { ctx: None, shared: b.out.clone(), page });
+    assert_eq!(b.edits(), [Edit::Note(60, 0.0)]);
+}
+
+#[test]
+fn a_strip_that_is_shut_lets_its_key_go() {
+    let (mut b, p) = keyboard();
+    b.button(p, true, Modifiers::NONE);
+    b.edits();
+    b.out.set(Scene { diag: 0, ..open_strip() });
+    b.h.step();
+    assert_eq!(b.edits(), [Edit::Note(60, 0.0)]);
+}
+
+#[test]
+fn the_bar_opens_its_parts() {
+    let mut b = Bench::sized(vec![], Scene { detail: 40.0, viz_offered: true, ..Default::default() }, 900.0, 620.0);
+    for (name, level) in [("Keyboard", 1.0), ("Analysis", 2.0), ("Visualization", 3.0), ("Keyboard", 5.0)] {
+        b.h.get_by_label(name).click();
+        b.h.run_steps(3); // the bar has moved
+        assert_eq!(b.edits(), [Edit::Diag(0, level)], "{name}");
+    }
+    // a lowered Detail is never unnoticed, and leads to its control
+    b.h.get_by_label("Detail 40.0 dB").click();
+    b.h.run_steps(2);
+    assert_eq!(b.edits(), [Edit::Press(520)]);
+    // no visualization on a bell: neither its button nor its panel
+    b.out.set(Scene { diag: 5, viz_offered: false, detail: 100.0, ..Default::default() });
+    b.h.run_steps(2);
+    assert!(b.h.query_by_label("Visualization").is_none() && b.h.query_by_label_contains("Detail").is_none());
+    b.h.get_by_label("Analysis").click();
+    b.h.run_steps(2);
+    assert_eq!(b.edits(), [Edit::Diag(0, 4.0)]);
+    b.out.set(Scene { diag: 5, viz_offered: false, detail: 100.0, ..Default::default() });
+    b.h.get_by_label("Keyboard").click();
+    b.h.run_steps(2);
+    assert_eq!(b.edits(), [Edit::Diag(0, 1.0)], "the panel that was not there does not come back");
+}
+
+#[test]
+fn a_lever_the_instrument_loses_is_let_go() {
+    let (mut b, _) = keyboard();
+    let p = b.h.state().foot.keys.as_ref().unwrap().pedals[2].center();
+    b.button(p, true, Modifiers::NONE);
+    assert!(matches!(b.edits()[..], [Edit::Begin(300), Edit::Value(300, _)]));
+    b.out.set(Scene { has_pedal: false, ..open_strip() });
+    b.h.step();
+    assert_eq!(b.edits(), [Edit::Value(300, 0.0), Edit::End(300)]);
+}
+
+#[test]
+fn updating_shows_beside_the_tabs() {
+    let mut b = Bench::sized(vec![], Scene { working: true, detail: 100.0, ..Default::default() }, 900.0, 620.0);
+    b.h.step();
+    b.h.get_by_label("updating…");
 }

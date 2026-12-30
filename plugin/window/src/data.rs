@@ -119,6 +119,7 @@ pub struct PeIds {
     pub felt_original: u32,
     pub curve: u32,
     pub detail: u32,
+    pub detail_param: u32,
     pub tab_touch: u32,
     pub tab_felt: u32,
     pub tab_mics: u32,

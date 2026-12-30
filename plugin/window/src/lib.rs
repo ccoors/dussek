@@ -13,6 +13,9 @@ mod mics_tests;
 mod pad;
 mod page;
 mod points;
+mod strip;
+#[cfg(test)]
+mod strip_tests;
 #[cfg(test)]
 mod tests;
 mod widgets;
@@ -63,6 +66,7 @@ fn state(scene: &mut Scene, ids: &PeIds, e: &Edit) {
         Edit::Value(id, v) if *id == ids.morph_x => scene.morph_at[0] = *v,
         Edit::Value(id, v) if *id == ids.morph_y => scene.morph_at[1] = *v,
         Edit::Value(id, v) => _ = scene.mics.put(ids, *id, *v),
+        Edit::Diag(0, v) => scene.diag = *v as u32,
         Edit::State(t) => match t.split_once('=') {
             Some(("velocity_curve", v)) => scene.curve = v.into(),
             Some(("felt", v)) => scene.felt = v.into(),
@@ -116,6 +120,7 @@ struct App {
 
 impl Drop for App {
     fn drop(&mut self) {
+        self.page.foot.hand.end(&self.page.ids, &self.shared); // no note stays on
         if let Some(ctx) = self.ctx.take() {
             access::detach(&ctx);
         }

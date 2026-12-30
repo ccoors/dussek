@@ -6,6 +6,7 @@ use crate::data::{Edit, Format, Item, Kind, Note, PeIds, Place, Scene};
 use crate::felt::FeltTab;
 use crate::mics::Mics;
 use crate::pad::Pad;
+use crate::strip::Foot;
 use crate::widgets::{Hold, Typing, elsewhere};
 use crate::{Shared, look};
 use egui::{Align, Key, Label, Layout, Margin, Panel, Rect, RichText, Ui, vec2};
@@ -30,6 +31,7 @@ pub struct Page {
     pub felt: FeltTab,
     pub mics: Mics,
     pub pad: Pad,
+    pub foot: Foot,
 }
 
 fn bar(name: &str, fill: egui::Color32, y: i8) -> Panel {
@@ -59,6 +61,7 @@ impl Page {
             felt: FeltTab::default(),
             mics: Mics::default(),
             pad: Pad::default(),
+            foot: Foot::default(),
         }
     }
 
@@ -74,6 +77,8 @@ impl Page {
         if self.typing.as_ref().is_some_and(|t| !items.iter().any(|i| i.id == t.id)) {
             self.typing = None; // its row is gone
         }
+        let foot = Panel::bottom("foot").exact_size(Foot::height(scene)).resizable(false).show_separator_line(false).frame(egui::Frame::NONE);
+        foot.show(ui, |ui| self.foot.show(ui, &self.ids, self.format, scene, out));
         if ui.available_height() < look::LOW {
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| self.low(ui, items, scene, out));
         } else {
