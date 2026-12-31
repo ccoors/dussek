@@ -16,6 +16,8 @@ break is allowed but listed under "Breaking" (`docs/compatibility.md`).
 
 ### Changed
 
+- Smaller peaks of CPU load when chords are struck: the slowest moments take up to half as long. The sound is the
+  same. Contributed by [@datyoma](https://github.com/datyoma).
 - Less CPU load while dampers fall and at half pedal, most on slow machines (a Raspberry Pi). The
   sound is the same.
 - On ARM ringing strings are computed one group at a time again, as before 0.6.0: taking two together,

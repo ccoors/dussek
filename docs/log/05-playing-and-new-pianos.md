@@ -5384,3 +5384,24 @@ The limits were set by measurement. By ear the lower end is noticeably plainer, 
 Lowered by accident it would stay so unnoticed, since presets and Reset leave it alone and a session keeps it. So the
 bottom bar shows it under 100 % on every tab (`diagBar`; in a narrow window without the zone's name, or in the place of the
 pedals' names), a click opening its row; hosts cannot automate it; and its tooltip begins with leaving it at 100 %.
+
+<a id="step-283"></a>
+## 283. No trial strike where the sub-steps hold
+
+A felt stiffer than fitted (hardness, wear) ran its whole contact on a scratch one before the strike, to see that it holds
+(`stable_hardness`). The plugin's default Condition, 10 %, makes about half the keys a little harder, so most chords paid for it on the
+audio thread. The contact has since got sub-steps, up to 64 of them, which keep the step's ratio at 0.5 (`contact_ratio`; it grew unbounded from about 0.8):
+where they suffice the trial can only say yes, and it is skipped now. Contributed by @datyoma.
+
+The same samples: 216,000 strikes on every struck string instrument (44.1, 48 and 96 kHz, 0.3 to 16 m/s, past the settings' ends; half of them on
+felts with other exponents and cores) get the hardness they had, the ratio at most 13.3 where 32 is the limit, and the trial had not backed off one.
+15 renders (two grands, an upright, the Italian piano, the marimba) are equal to the bit. A test holds the two alike, on a felt beyond the limit too.
+
+The slowest buffer of 64 frames at that wear, in % of its time:
+
+| | Grand A | Upright A |
+|---|---|---|
+| Chords without the pedal | 41 → 20 | 30 → 19 |
+| Dense, with the pedal | 34 → 28 | 27 → 21 |
+
+The mean stays.
