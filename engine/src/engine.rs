@@ -1472,6 +1472,15 @@ impl Engine {
         self.sound_off();
     }
 
+    /// The host starts afresh (before a render, after a jump): as `silence`, but at once, without a
+    /// fade, so that a note at the next sample plays. Allocation-free.
+    pub fn reset(&mut self) {
+        self.queue.clear();
+        self.release_all();
+        self.clear_sound();
+        self.silence_left = 0;
+    }
+
     /// The silence without touching the queue (the queued `Event::Silence`).
     fn sound_off(&mut self) {
         self.release_all();

@@ -381,6 +381,14 @@ public:
         fOriginal.activate(fValues[kDiagFeltOriginalIn]);
     }
 
+    void reset() override
+    {
+        fFade.stop();
+        if (fEngine != nullptr)
+            pe_reset(fEngine);
+        pedalsUp(0);
+    }
+
     void run(const float** inputs, float** outputs, uint32_t frames, const MidiEvent* events, uint32_t eventCount) override
     {
         fAudioThread.store(std::this_thread::get_id(), std::memory_order_relaxed);
@@ -580,6 +588,11 @@ private:
             pe_silence(fEngine);
         else
             pe_all_keys_up(fEngine);
+        pedalsUp(frame);
+    }
+
+    void pedalsUp(uint32_t frame)
+    {
         applyPedal(fPedal.panic(), frame); // a held UI pedal does not survive the reset (it is stale); the latch does
         fSostenuto.panic();
         fSoft.panic();

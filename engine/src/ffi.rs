@@ -1190,6 +1190,16 @@ pub unsafe extern "C" fn pe_silence(e: *mut PeEngine) {
     unsafe { &mut *e }.engine.silence();
 }
 
+/// The sound cleared at once, every key and pedal released: notes of the next sample play (`Engine::reset`).
+///
+/// # Safety
+/// `e` must be a live engine.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pe_reset(e: *mut PeEngine) {
+    // SAFETY: the caller passes a live engine
+    unsafe { &mut *e }.engine.reset();
+}
+
 /// Render `frames` stereo frames; `input` (mono, `frames` floats, or null: none) excites the
 /// strings at `PeParams::input`. It may not alias `left` or `right`.
 ///

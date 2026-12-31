@@ -1,13 +1,13 @@
 // Offline VST3 host for the tests, claphost's counterpart:
 //   vst3host <file.vst3> <class id or -> [--load f] [--save f] [--ids f] [--render events.txt out.wav seconds]
 //            [--set id=value ...] [--rate 48000] [--block 256] [--settle 4] [--no-input]
-//            [--beside other.vst3] [--hostile] [--leave] [--window prefix --click x,y]
+//            [--beside other.vst3] [--hostile] [--leave] [--obey] [--window prefix --click x,y]
 // "-": the module's first audio effect. A session is the component's state. --ids: the module's classes,
 // how many parameters stand for MIDI controllers, then every other parameter (ID, title, minimum, maximum,
 // default as plain values, steps, flags, the texts at 0, the default, 0.4 and 1). Values are plain ones. Notes go in
 // as events, controllers by the plugin's MIDI mapping. The pre-roll: claphost.cpp.
 // --no-input: the host gives no input bus. --beside: a second plugin in the same process, each unloaded and loaded
-//   again while the other is there. --hostile: what a careless host may do. --leave: the process ends with the plugin in it.
+//   again while the other is there. --obey: stops and starts the plugin whenever it asks for that. --hostile: what a careless host may do. --leave: the process ends with the plugin in it.
 // --window <prefix>: opens the plugin's window (X11), clicks (--click: where), resizes, takes it out and puts it into
 //   another window; what it saw goes to stdout, pictures to <prefix>-*.ppm.
 #include "hostcommon.hpp"
@@ -25,6 +25,7 @@
 #include "public.sdk/source/vst/hosting/parameterchanges.h"
 #include "public.sdk/source/vst/utility/stringconvert.h"
 
+#include <atomic>
 #include <chrono>
 #include <clocale>
 #include <set>
@@ -47,6 +48,7 @@ namespace {
 
 struct Handler : public Vst::IComponentHandler {
     std::string edits;
+    std::atomic<int> restarts { 0 }; // asked for
     Vst::IEditController* controller = nullptr;
     tresult PLUGIN_API beginEdit(Vst::ParamID id) override { return say(" begin ", id); }
     tresult PLUGIN_API performEdit(Vst::ParamID id, Vst::ParamValue v) override 
@@ -61,7 +63,11 @@ struct Handler : public Vst::IComponentHandler {
         edits += what + std::to_string(id) + more;
         return kResultOk;
     }
-    tresult PLUGIN_API restartComponent(int32) override { return kResultOk; }
+    tresult PLUGIN_API restartComponent(int32) override
+    {
+        ++restarts;
+        return kResultOk;
+    }
     tresult PLUGIN_API queryInterface(const TUID iid, void** obj) override
     {
         if (FUnknownPrivate::iidEqual(iid, Vst::IComponentHandler::iid) || FUnknownPrivate::iidEqual(iid, FUnknown::iid)) {
@@ -201,6 +207,41 @@ void beside(const std::string& one, const std::string& other, FUnknown* app)
     x->stop();
     y->stop();
     std::printf("side by side: %s, %s\n", na.c_str(), nb.c_str());
+}
+
+/// a host that stops and starts the plugin whenever it asks for that (REAPER): the asking comes to an end, else no note lasts
+void obey(Instance& p, Handler& handler)
+{
+    std::vector<float> l(256), r(256), none(256);
+    float *po[2] = { l.data(), r.data() }, *pi[2] = { none.data(), none.data() };
+    int late = 0;
+    p.start(48000, 256);
+    p.stop(); // a first stop, as at any change of the host's setup
+    p.start(48000, 256);
+    for (int block = 0; block < 600; ++block) { // 6 s: the instrument comes, and with it its latency
+        if (handler.restarts.exchange(0) != 0) {
+            late += block >= 400;
+            p.stop();
+            p.start(48000, 256);
+        }
+        Vst::AudioBusBuffers bi, bo;
+        bi.numChannels = bo.numChannels = 2;
+        bi.channelBuffers32 = pi;
+        bo.channelBuffers32 = po;
+        Vst::ProcessData d;
+        d.numSamples = 256;
+        d.numInputs = p.component->getBusCount(Vst::kAudio, Vst::kInput);
+        d.numOutputs = 1;
+        d.inputs = &bi;
+        d.outputs = &bo;
+        if (p.processor->process(d) != kResultOk)
+            fail("process() failed");
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    p.stop();
+    if (late != 0)
+        fail("restarted " + std::to_string(late) + " times in 2 s, long after it was ready");
+    std::printf("restarts: over\n");
 }
 
 /// what a careless host may do: refused or ignored
@@ -423,9 +464,9 @@ try {
     std::setlocale(LC_ALL, ""); // as desktop hosts do: a session under a comma-decimal locale is a test
     if (argc < 3)
         fail("usage: vst3host <file.vst3> <class id or -> [--load f] [--save f] [--ids f] [--render events.txt out.wav seconds] "
-             "[--set id=value] [--rate r] [--block n] [--settle s] [--no-input] [--beside other.vst3] [--hostile] [--leave] [--window prefix --click x,y]");
+             "[--set id=value] [--rate r] [--block n] [--settle s] [--no-input] [--beside other.vst3] [--hostile] [--leave] [--obey] [--window prefix --click x,y]");
     std::string load, save, ids, events, wav, other, window;
-    bool input = true, odd = false, leave = false;
+    bool input = true, odd = false, leave = false, obeys = false;
     int clickX = 0, clickY = 0;
     std::vector<std::pair<Vst::ParamID, double>> sets;
     double seconds = 0, rate = 48000, block = 256, settle = 4;
@@ -449,6 +490,7 @@ try {
         else if (o == "--no-input") input = false;
         else if (o == "--hostile") odd = true;
         else if (o == "--leave") leave = true;
+        else if (o == "--obey") obeys = true;
         else if (o == "--beside") other = next();
         else if (o == "--window") window = next();
         else if (o == "--click") { if (std::sscanf(next().c_str(), "%d,%d", &clickX, &clickY) != 2) fail("--click x,y"); }
@@ -634,6 +676,8 @@ try {
                 fail("cannot write " + wav);
             std::printf("%s: %.1f s, peak %.2f dBFS\n", wav.c_str(), seconds, db);
         }
+        if (obeys)
+            obey(p, handler);
         if (odd)
             hostile(p);
         if (!window.empty()) {

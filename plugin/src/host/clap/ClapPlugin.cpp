@@ -132,6 +132,7 @@ private:
     std::vector<ParamDesc> fParams;
     std::vector<std::string> fStates; // the keys, sorted
     int fProgram = 0;
+    std::atomic<bool> fReset { false }; // the host wants silence before the next block
     std::atomic<uint32_t> fLatency { 0 };
     uint32_t fToldLatency = 0;
     std::atomic<bool> fRestartAsked { false };
@@ -230,7 +231,8 @@ ClapPlugin::ClapPlugin(const clap_host_t* host)
     fClap.deactivate = [](const clap_plugin_t*) {};
     fClap.start_processing = [](const clap_plugin_t*) { return true; };
     fClap.stop_processing = [](const clap_plugin_t*) {};
-    fClap.reset = [](const clap_plugin_t* p) { self(p).fHost->request_restart(self(p).fHost); };
+    // never a restart: a wrapper resets as it stops, each restart would ask for the next and end every held note
+    fClap.reset = [](const clap_plugin_t* p) { self(p).fReset = true; };
     fClap.process = [](const clap_plugin_t* p, const clap_process_t* pr) { return self(p).process(*pr); };
     fClap.get_extension = extension;
     fClap.on_main_thread = [](const clap_plugin_t*) {};
@@ -381,6 +383,8 @@ void ClapPlugin::showOutputs()
 
 clap_process_status ClapPlugin::process(const clap_process_t& p)
 {
+    if (fReset.exchange(false))
+        fPlugin->reset(); // here, whatever thread it came from
     takeEdits(p.out_events);
     fEventCount = 0;
     if (p.in_events != nullptr)

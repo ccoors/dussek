@@ -376,6 +376,8 @@ void pe_all_keys_up(PeEngine* e);
 /* panic: every key and pedal released, the output faded to nothing over 20 ms, then every
  * string, the sympathetic ring and the radiation's and room's tails cleared */
 void pe_silence(PeEngine* e);
+/* the sound cleared at once, every key and pedal released: notes of the next sample play */
+void pe_reset(PeEngine* e);
 /* input: mono, frames floats, exciting the strings at PeParams.input (null: none); it may not
  * alias left or right */
 void pe_process(PeEngine* e, const float* input, float* left, float* right, uint32_t frames);

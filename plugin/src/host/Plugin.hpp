@@ -69,6 +69,8 @@ public:
     virtual void bufferSizeChanged(uint32_t frames) = 0; // while not active
     virtual void sampleRateChanged(double rate) = 0;     // while not active
     virtual void activate() = 0;
+    /// silent at once, every key and pedal up, ready for a note at the next sample: beside run(), never during it
+    virtual void reset() = 0;
     /// audio thread: never blocks, allocates or frees; the events by frame
     virtual void run(const float** in, float** out, uint32_t frames, const MidiEvent* events, uint32_t count) = 0;
 };

@@ -81,3 +81,22 @@ fn after_a_panic_notes_play_as_from_a_fresh_engine() {
     let diff = x.iter().zip(&y).fold(0.0f32, |m, (p, q)| m.max((p - q).abs()));
     assert!(peak > 1e-3 && diff < 0.05 * peak, "difference {diff} re {peak}");
 }
+
+#[test]
+fn after_a_reset_nothing_is_left_and_the_next_sample_can_play() {
+    let (Some(mut a), Some(mut fresh)) = (engine("grand_a"), engine("grand_a")) else { return };
+    chord(&mut a);
+    render(&mut a, 24000);
+    a.queue(0, Event::PedalUp); // the dampers take 0.1 s to fall, a reset or not
+    render(&mut a, 4800);
+    a.reset();
+    let speed = a.hammer_speed(60, 90.0);
+    a.queue(0, Event::NoteOn { key: 60, speed });
+    fresh.queue(0, Event::NoteOn { key: 60, speed });
+    let (x, y) = (render(&mut a, 24000), render(&mut fresh, 24000));
+    let peak = y.iter().fold(0.0f32, |m, &v| m.max(v));
+    let diff = x.iter().zip(&y).fold(0.0f32, |m, (p, q)| m.max((p - q).abs()));
+    assert!(peak > 1e-3 && diff < 0.05 * peak, "difference {diff} re {peak}");
+    a.reset();
+    assert!(render(&mut a, 24000).iter().all(|&v| v == 0.0));
+}
