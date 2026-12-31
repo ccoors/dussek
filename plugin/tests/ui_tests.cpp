@@ -5402,6 +5402,19 @@ TEST(window_placement_centering_clamping_and_persistence)
     CHECK(loaded.zoom == 125 && loaded.hasBounds);
     CHECK(loaded.x == 240 && loaded.y == 140 && loaded.width == 1120 && loaded.height == 780 && loaded.maximized);
 
+    // the size is in the screen's pixels: kept with the screen's scale, and the same window on a screen of another. A file without
+    // it (0.6.0's) says its size alone, which stands
+    CHECK(loaded.scale == 0 && placementAtScale(loaded, 150).width == 1120 && placementAtScale(loaded, 150).scale == 150);
+    CHECK(parseWindowPlacement("x=0\ny=0\nwidth=1536\nheight=1050\nscale=150\n").scale == 150);
+    CHECK(parseWindowPlacement("x=0\ny=0\nwidth=1536\nheight=1050\nscale=7\n").scale == 0);
+    WindowPlacementState big = wp;
+    big.width = 1536, big.height = 1050, big.scale = 150;
+    CHECK(parseWindowPlacement(formatWindowPlacement(big)).scale == 150);
+    CHECK(placementAtScale(big, 150).width == 1536 && placementAtScale(big, 150).height == 1050);
+    CHECK(placementAtScale(big, 100).width == 1024 && placementAtScale(big, 100).height == 700 && placementAtScale(big, 100).scale == 100);
+    big.scale = 100;
+    CHECK(placementAtScale(big, 150).width == 2304 && placementAtScale(big, 150).height == 1575 && placementAtScale(big, 150).x == 240);
+
     // saveZoom updates zoom without discarding the saved window geometry
     CHECK(saveZoom(dir, 150));
     const WindowPlacementState afterZoom = loadWindowPlacement(dir);

@@ -12,17 +12,20 @@ UiState parseUiState(const char* s);
 std::string formatUiState(const UiState& s);
 
 /// The scale and standalone window placement kept for the next window: `<config>/window.txt`
-/// ("zoom=150", plus x/y/width/height/maximized when known). `config` empty: none known (nothing kept).
+/// ("zoom=150", plus x/y/width/height/scale/maximized when known). `config` empty: none known (nothing kept).
 struct WindowPlacementState {
     int zoom = 100;
     bool hasBounds = false;
     int x = 0, y = 0;
     uint32_t width = 0, height = 0;
+    int scale = 0; // the screen's, in percent, which width and height are pixels of; 0: not known (a file of 0.6.0 or before)
     bool maximized = false;
 };
 WindowPlacementState parseWindowPlacement(const std::string& text);
 std::string formatWindowPlacement(const WindowPlacementState& s);
 WindowPlacementState loadWindowPlacement(const std::string& config);
+/// the same window on a screen of `scale` percent (its size as it is where the scale is not known)
+WindowPlacementState placementAtScale(WindowPlacementState s, int scale);
 bool saveWindowPlacement(const std::string& config, const WindowPlacementState& s);
 void centerWindowRect(int workLeft, int workTop, int workRight, int workBottom, int winW, int winH, int& outX, int& outY);
 void clampWindowRectToWorkArea(int workLeft, int workTop, int workRight, int workBottom, int& x, int& y, uint32_t& w, uint32_t& h);

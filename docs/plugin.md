@@ -222,7 +222,7 @@ The header's buttons:
 
 The selected tab, the zoom and the bottom's panel are saved with the session. The zoom last picked
 is kept for the next window (`window.txt` in the config folder, beside the MIDI map; the standalone
-also saves its window size and position, centered on screen on first launch). The standalone saves
+also saves its window's size, for the screen's scale, and position, centered on screen on first launch). The standalone saves
 its last session (`session.txt` in the config folder, `weidinger-session.txt` for Weidinger:
 instrument, parameters, sound states and UI state) and restores it on launch.
 `plugin/build/ui_tests` tests the UI's logic without a window, `plugin/window`'s tests the drawing without a display. The

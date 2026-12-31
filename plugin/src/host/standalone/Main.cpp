@@ -23,6 +23,18 @@
 namespace {
 
 #ifdef _WIN32
+/// the window draws at the screen's scale itself: else Windows draws it at 100 % and enlarges the picture. Before any window; the
+/// newest way this Windows knows (per monitor, 10 1703 and 1607; one scale for all screens)
+void drawAtTheScreensScale()
+{
+    const HMODULE user = GetModuleHandleW(L"user32.dll");
+    using Set = BOOL(WINAPI*)(HANDLE);
+    const auto set = user != nullptr ? (Set)(void*)GetProcAddress(user, "SetProcessDpiAwarenessContext") : nullptr;
+    const auto perMonitor = [set](LONG_PTR context) { return set != nullptr && set((HANDLE)context); };
+    if (!perMonitor(-4) && !perMonitor(-3)) // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, .._AWARE
+        SetProcessDPIAware();
+}
+
 /// a window program started from a console has no standard output (a pipe or a file it keeps): it prints into that
 /// console; C's stdio and the handles the engine (Rust) writes through
 void attachConsole()
@@ -113,6 +125,7 @@ int main(int argc, char** argv)
         return code;
     stopOnSignals();
 #ifdef _WIN32
+    drawAtTheScreensScale();
     attachConsole();
     OleInitialize(nullptr); // the file dialog's, and WASAPI's
 #endif

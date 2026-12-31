@@ -5610,7 +5610,9 @@ logged each key showed them come as far as the hook: a key goes down, its charac
 asks for posted messages alone (`PM_REMOVE | PM_QS_…`) sometimes takes that one. The hook compared the flags with `PM_REMOVE` and let it by, and the loop's
 `IsDialogMessage` dropped it. The hook looks at the one bit now (baseview's patch 17). A small host with such a loop, under Wine and given the flags and the dropping
 as Windows has them, lost 18 of 18 before and none after; REAPER on Windows then none of 60. Alt with a letter, while a value was typed, wrote the letter into it:
-keys with Alt are the host's now, and open its menus (patch 18).
+keys with Alt are the host's now, and open its menus (patch 18). The standalones were blurred at 150 %: a window drawn by OpenGL has the
+program's DPI awareness, which DPF's standalone declared and ours did not. It does at its start now, per monitor, and `window.txt` keeps the screen's scale
+with the window's size (without it, a release's, the size stands).
 
 **Checked**: `ui_tests` (282; about 120 tests of the old layout's pixels went with it), the crate's 149 without a display, the session checks with windows opened, resized
 and closed in every format on Linux, also on Ubuntu 22.04; the Windows program's tests in CI. By hand on Windows 11 (REAPER, over Remote Desktop), and with NVDA by the reporter of issue 17. Not checked: a screen reader on macOS, the window by hand on a Mac.
