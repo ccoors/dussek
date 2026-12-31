@@ -30,6 +30,8 @@ break is allowed but listed under "Breaking" (`docs/compatibility.md`).
   In VST3 the Analysis and Visualization panels work in every host, automation follows its curve within an audio block, and
   automation written for the host's hidden "Current Program" parameter is gone.
   A second standalone started beside the first links itself to the speakers too, and a standalone that finds no audio says why.
+- Smaller peaks of CPU load when chords are struck: the slowest moments take up to half as long. The sound is the
+  same. Contributed by [@datyoma](https://github.com/datyoma).
 - Less CPU load while dampers fall and at half pedal, most on slow machines (a Raspberry Pi). The
   sound is the same.
 - On ARM ringing strings are computed one group at a time again, as before 0.6.0: taking two together,
