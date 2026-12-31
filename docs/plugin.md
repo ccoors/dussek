@@ -3,7 +3,7 @@
 A C++ plugin around the engine's C interface, as LV2, CLAP, VST3 and a JACK standalone, on
 macOS also an AudioUnit (AUv2, for Logic Pro and GarageBand). The formats and the standalone are our own, the VST3 and the
 AudioUnit made from the CLAP; the window is drawn by egui. LV2 and the standalone are the main
-targets; all four are tested on Linux, Windows and macOS, the AudioUnit on macOS too (the new window there by automatic checks only: no Mac was at hand). The macOS build is
+targets; all four are tested on Linux, Windows and macOS, the AudioUnit on macOS too (the new window there by hand once, its fixes since by automatic checks only). The macOS build is
 universal (Apple silicon and Intel): CI runs its UI tests on both chips (Intel under Rosetta) and
 the AudioUnits through Apple's `auval`. The brass are
 a second plugin's, built from the same sources and shipped in the same release as a preview: [Weidinger](brass.md).
@@ -194,7 +194,7 @@ Using the controls:
 - Right-click a control to tie it to a MIDI CC (MIDI learn, below).
 - Resting the pointer on a control shows what it does.
 - By keyboard: Tab goes through the controls, the arrow keys move a slider (Shift: finer; Page Up and Down: a tenth, Home and End: its ends) and choose in a closed menu (Up, Down), Enter opens or presses, Tab closes an open list and goes on. On Windows a host whose Tab goes through its own controls (REAPER) leads into the window and out of it. After a click the keys are the host's again (its Space plays), also once a value is typed. A screen reader
-  finds every control under its name with its value (tried with Linux' accessibility bus; the Windows and macOS sides are built, not tried).
+  finds every control under its name with its value (tried with Linux' accessibility bus, with NVDA on Windows, and in part with VoiceOver on macOS).
 
 The header's buttons:
 

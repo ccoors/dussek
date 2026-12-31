@@ -255,6 +255,7 @@ impl Page {
             n.set_min_numeric_value(i.min as f64);
             n.set_max_numeric_value(i.max as f64);
             n.set_numeric_value_step(step as f64);
+            n.set_orientation(egui::accesskit::Orientation::Horizontal); // else VoiceOver calls it a circular one
             for a in [Action::SetValue, Action::Increment, Action::Decrement] {
                 n.add_action(a);
             }

@@ -16,7 +16,7 @@ break is allowed but listed under "Breaking" (`docs/compatibility.md`).
 
 - A project keeps the plugin window's size (VST3 and CLAP).
 - The window works with a keyboard alone, and every control has a name and a value for screen readers (tried on Linux and,
-  with NVDA, on Windows; on macOS not yet).
+  with NVDA, on Windows; with VoiceOver on macOS only in part).
 - The portable archive's plugins find the instruments beside them: unpack its folder where your host looks for plugins, and
   nothing needs copying.
 
@@ -38,6 +38,7 @@ break is allowed but listed under "Breaking" (`docs/compatibility.md`).
 
 ### Fixed
 
+- A host that resets the plugin, as some do before a render, gets silence at once, and the first note after it plays in full.
 - Presets whose names differ only in accented letters or signs no longer replace each other (Café, Cafü).
 - A host no longer waits up to ten seconds to close Dussek right after a change to the hammers' felt (Hammer hardness).
 - In the standalones a bank select on channel 1 (controller 0, which many keyboards send with a program change) moved the first

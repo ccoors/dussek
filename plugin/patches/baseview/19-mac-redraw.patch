@@ -1,0 +1,16 @@
+macOS: a redraw asked for while a frame is drawn is drawn.
+
+On the main thread the waker runs at once: the display link was still on, and paused after the frame. Every second frame was
+missing until the next event: a menu's first picture stayed empty, a panel stood still.
+
+diff -ru a/src/platform/macos/waker.rs b/src/platform/macos/waker.rs
+--- a/src/platform/macos/waker.rs	2026-12-31 13:05:45.754810650 +0100
++++ b/src/platform/macos/waker.rs	2026-12-31 13:05:45.758436223 +0100
+@@ -21,6 +21,7 @@
+         self.view.use_on_main_thread_after(duration, |view| {
+             let Some(view) = view.load() else { return };
+             let Some(view) = view.inner() else { return };
++            view.state.redraw_requested.set(true); // asked for while a frame is drawn: after it too
+             view.set_next_frame_needed(true);
+         })
+     }

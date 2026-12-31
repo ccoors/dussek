@@ -166,6 +166,13 @@ int main(int argc, char** argv)
             CFRelease(was);
             CFRelease(is);
             x -= 60;
+            if (what == "opened") {
+                w.size(700, 500); // the view stretches with what is around it
+                run(0.5);
+                std::printf("smaller: %s\n", w.place().c_str());
+                w.size(1024, 700); // the session keeps the size
+                run(0.5);
+            }
             if (what == "again")
                 w.take(view);
             w.unmake();

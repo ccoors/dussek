@@ -8,6 +8,7 @@
 // --window <prefix>: opens the plugin's window (X11; macOS: less of it, no pictures), clicks, resizes, hides, closes and opens it again; what it
 //   saw goes to stdout, pictures to <prefix>-*.ppm. --click x,y: where (a control's place in the window).
 // --describe f: all a host can ask without playing. --hostile session: what a careless host may do.
+// --reset: a host that resets the plugin while a key is held, as one does before a render.
 // --twice: a second instance with that session plays the same events beside the first, unheard.
 #include "hostcommon.hpp"
 #include <clap/clap.h>
@@ -57,6 +58,7 @@ struct Instance {
     clap_host_t host {};
     const clap_plugin_t* p = nullptr;
     std::atomic<bool> callback { false };
+    std::atomic<int> restarts { 0 }; // asked for
     std::vector<float> in[2], out[2];
 
     Instance(const clap_plugin_factory_t* factory, const char* id)
@@ -65,7 +67,7 @@ struct Instance {
                     const std::string x = e;
                     return x == CLAP_EXT_THREAD_CHECK ? (const void*)&kThreads : x == CLAP_EXT_PARAMS ? (const void*)&kParams
                         : x == CLAP_EXT_LATENCY ? (const void*)&kLatency : x == CLAP_EXT_STATE ? (const void*)&kState : nullptr; },
-            [](const clap_host_t*) {}, [](const clap_host_t*) {},
+            [](const clap_host_t* h) { ++((Instance*)h->host_data)->restarts; }, [](const clap_host_t*) {},
             [](const clap_host_t* h) { ((Instance*)h->host_data)->callback = true; } };
         p = factory->create_plugin(factory, &host, id);
         if (p == nullptr || !p->init(p))
@@ -160,6 +162,51 @@ struct Instance {
         idle();
     }
 };
+
+/// reset(): silent at once, the next sample's note is played and held, no restart asked for (one would end it)
+void held(Instance& i)
+{
+    const uint32_t n = 256;
+    uint64_t at = 0;
+    const auto play = [&](double seconds, std::vector<clap_event_midi_t> midi) { // the loudest sample of its last block
+        for (int k = (int)(seconds * 48000 / n); k-- > 0; at += n, midi.clear())
+            i.process(at, n, midi, {});
+        float peak = 0;
+        for (const auto& c : i.out)
+            for (const float v : c)
+                peak = std::max(peak, std::abs(v));
+        return peak;
+    };
+    const auto key = [](uint8_t status, uint8_t note) {
+        return std::vector<clap_event_midi_t> { { { sizeof(clap_event_midi_t), 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_MIDI, 0 }, 0, { status, note, 100 } } };
+    };
+    const auto reset = [&] {
+        gProcessing = true;
+        i.p->reset(i.p);
+        gProcessing = false;
+    };
+    i.start(48000, n);
+    for (int tries = 0; play(0.2, key(0x90, 60)) < 1e-3f; ++tries) { // until the instrument is there
+        if (tries == 300)
+            fail("no sound");
+        play(0.01, key(0x80, 60));
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    i.stop(); // the restart its latency may need
+    i.start(48000, n);
+    play(0.5, key(0x90, 60));
+    const int before = i.restarts;
+    reset();
+    if (const float left = play(0.02, {}); left > 1e-6f)
+        fail("sound after a reset: " + std::to_string(left));
+    reset();
+    if (const float loud = play(0.5, key(0x90, 64)); loud < 1e-3f)
+        fail("a note right after a reset is gone 0.5 s later: " + std::to_string(loud));
+    if (i.restarts != before)
+        fail("a reset asks for a restart");
+    i.stop();
+    std::printf("reset: silent, the next note held\n");
+}
 
 /// all a host can ask of the plugin without playing it, one line each: two builds of it compare by this
 std::string describe(const Instance& one)
@@ -566,6 +613,12 @@ void windowed(const clap_plugin_factory_t* factory, const char* id, const std::s
     const std::pair<uint32_t, uint32_t> first { cx, cy };
     h.run(3);
     say("opened", std::to_string(cx) + "x" + std::to_string(cy) + ", inside " + h.place());
+    const int still = h.drawn();
+    h.run(0.4);
+    const int moved = h.drawn();
+    h.move(x, y);
+    h.run(0.4); // the thumb lights up, and what a picture asks for while it is drawn comes too
+    say("drawn after one move", std::to_string(h.drawn() - moved) + ", " + std::to_string(moved - still) + " before it");
     say("a click, not active", click(x));
     h.p->activate(h.p, 48000, 1, 512);
     h.p->start_processing(h.p);
@@ -824,9 +877,10 @@ try {
     std::setlocale(LC_ALL, ""); // as desktop hosts do: a session under a comma-decimal locale is a test
     if (argc < 3)
         fail("usage: claphost <file.clap> <plugin id> [--load f] [--save f] [--ids f] [--render events.txt out.wav seconds] "
-             "[--set id=value] [--rate r] [--block n] [--twice session] [--describe f] [--hostile session] [--window prefix --click x,y]");
+             "[--set id=value] [--rate r] [--block n] [--twice session] [--describe f] [--hostile session] [--reset] [--window prefix --click x,y]");
     std::string load, save, ids, events, wav, twice, about, odd, window;
     int clickX = 0, clickY = 0;
+    bool resets = false;
     std::vector<std::pair<clap_id, double>> sets;
     double seconds = 0, rate = 48000, block = 256, settle = 4;
     for (int i = 3; i < argc; ++i) {
@@ -839,6 +893,7 @@ try {
         else if (o == "--twice") twice = next();
         else if (o == "--describe") about = next();
         else if (o == "--hostile") odd = next();
+        else if (o == "--reset") resets = true;
         else if (o == "--window") window = next();
         else if (o == "--click") { if (std::sscanf(next().c_str(), "%d,%d", &clickX, &clickY) != 2) fail("--click x,y"); }
         else if (o == "--render") { events = next(); wav = next(); number(seconds); }
@@ -891,6 +946,8 @@ try {
         }
         if (!load.empty())
             one.load(load);
+        if (resets)
+            held(one);
         if (!events.empty()) {
             std::vector<Event> ev;
             std::string error;

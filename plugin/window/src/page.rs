@@ -39,6 +39,8 @@ pub struct Page {
     pub bottom: f32,
     /// in a host's window that Tab leads into and out of
     pub edges: bool,
+    /// the control that had the keys in the last frame
+    followed: Option<egui::Id>,
     /// the keyboard comes in, at the end if back
     pub go: Option<bool>,
     /// it went past the last control, or back past the first
@@ -87,6 +89,7 @@ impl Page {
             ask: None,
             bottom: 0.0,
             edges: false,
+            followed: None,
             go: None,
             leaves: None,
             coming: false,
@@ -134,6 +137,7 @@ impl Page {
         } else {
             self.parts(ui, items, scene, out);
         }
+        self.followed = ui.memory(|m| m.focused());
         // a drawing that is gone lets its point go
         let shown = |id| items.iter().any(|i| i.id == id);
         if !shown(self.ids.curve) {
@@ -322,9 +326,13 @@ impl Page {
         bar("header", look::PANEL, 10).show(ui, |ui| self.header(ui, items, out));
         if wide {
             let w = ((ui.available_width() - 3.0 * look::PAD as f32) * look::SHARE).floor() + 2.0 * look::PAD as f32;
-            let frame = egui::Frame::new().fill(look::BACK).inner_margin(Margin { left: look::PAD, right: look::PAD, top: 14, bottom: 8 });
+            let frame = egui::Frame::new().fill(look::BACK).inner_margin(Margin { left: look::PAD, right: look::PAD - 10, top: 14, bottom: 8 });
             Panel::left("drawing").exact_size(w).resizable(false).show_separator_line(false).frame(frame).show(ui, |ui| {
-                egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| self.side(ui, items, scene, true, out));
+                egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                    ui.set_max_width((ui.available_width() - 10.0).max(1.0)); // beside the scroll bar
+                    self.side(ui, items, scene, true, out);
+                    self.into_view(ui);
+                });
             });
         }
         bar("tabs", look::BACK, 8).show(ui, |ui| self.tabs(ui, scene, out));
@@ -333,8 +341,19 @@ impl Page {
             egui::ScrollArea::vertical().id_salt(scene.tab).auto_shrink(false).show(ui, |ui| {
                 ui.set_max_width((ui.available_width() - 10.0).max(1.0)); // beside the scroll bar
                 self.tab(ui, items, scene, wide, out);
+                self.into_view(ui);
             });
         });
+    }
+
+    /// in a scroll area, after its content: a control the keys have just gone to is not left out of sight
+    fn into_view(&self, ui: &Ui) {
+        let at = ui.memory(|m| m.focused()).filter(|at| self.by_keys && self.followed != Some(*at));
+        let Some(r) = at.and_then(|at| ui.ctx().read_response(at)) else { return };
+        let mine = r.layer_id == ui.layer_id() && ui.clip_rect().x_range().contains(r.rect.center().x);
+        if mine && !r.interact_rect.contains_rect(r.rect) {
+            ui.scroll_to_rect(r.rect.expand2(vec2(0.0, 8.0)), None);
+        }
     }
 
     /// hardly any height: all of it under one scroll bar
@@ -344,6 +363,7 @@ impl Page {
             self.tabs(ui, scene, out);
             self.tab(ui, items, scene, false, out);
         });
+        self.into_view(ui);
     }
 
     fn tab(&mut self, ui: &mut Ui, items: &[Item], scene: &Scene, wide: bool, out: &Shared) {
@@ -398,11 +418,12 @@ impl Page {
             Kind::Switch => self.switch(ui, i, true, out),
             Kind::Button => self.press(ui, i, out),
             _ => {
-                let fixed = 52.0 + 60.0 + 16.0;
+                const VALUE: f32 = 72.0; // “-60.0 dB”
+                let fixed = 52.0 + VALUE + 16.0;
                 let track = (room - fixed).clamp(40.0, 150.0);
                 ui.allocate_ui_with_layout(vec2(fixed + track, 26.0), Layout::left_to_right(Align::Center), |ui| {
                     ui.set_max_height(26.0);
-                    self.slider(ui, i, 52.0, track, 60.0, out);
+                    self.slider(ui, i, 52.0, track, VALUE, out);
                 });
             }
         }

@@ -445,6 +445,18 @@ TEST(of_presets_alike_the_one_chosen_or_saved_last_is_shown)
     CHECK(b.shown(kPresetRow) == "None");
 }
 
+TEST(a_new_instance_shows_default_not_the_user_s_preset_like_it)
+{
+    Bench b;
+    b.model->idle(1000);
+    CHECK(b.shown(kPresetRow) == "Default");
+    b.pick(kPresetRow, "Save as…", "Mine");
+    CHECK(b.shown(kPresetRow) == "Mine");
+    Bench next(K, false, b.dir);
+    next.model->idle(1000);
+    CHECK(next.shown(kPresetRow) == "Default" && next.choice(kPresetRow, "Mine") != -1);
+}
+
 TEST(reset_asks_twice_and_keeps_zoom_tab_and_detail)
 {
     Bench b;

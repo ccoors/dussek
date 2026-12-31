@@ -26,6 +26,10 @@ struct MacWindow {
     void step(double seconds = 0.01);
     /// in the plugin's view, from its upper left
     void click(int x, int y);
+    /// the mouse comes there and stays
+    void move(int x, int y);
+    /// pictures drawn so far, by every OpenGL window of the program
+    static int drawn();
     /// the shown windows that are not this one: a plugin's own
     int others() const;
     /// the close button of these

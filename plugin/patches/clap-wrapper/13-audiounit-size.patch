@@ -1,0 +1,47 @@
+AudioUnit: the plugin follows its view however a host sizes it.
+
+Only setFrame: told the plugin. A view that AppKit stretches with the one around it gets setFrameSize:; in REAPER's window made
+smaller, the plugin stayed as large as it was.
+
+--- a/src/detail/auv2/wrappedview.asinclude.mm
++++ b/src/detail/auv2/wrappedview.asinclude.mm
+@@ -27,12 +27,14 @@
+   float lastScale;
+   NSSize underlyingUISize;
+   bool setSizeByZoom;  // use this flag to see if resize comes from here or from external
++  bool sized;          // the plugin has its parent and first size
+ }
+ 
+ - (id)initWithAUv2:(free_audio::auv2_wrapper::ui_connection *)cont preferredSize:(NSSize)size;
+ - (void)doIdle;
+ - (void)dealloc;
+ - (void)setFrame:(NSRect)newSize;
++- (void)setFrameSize:(NSSize)newSize;
+ 
+ @end
+ 
+@@ -154,6 +156,8 @@
+     [self setAutoresizingMask:mask];
+     gui->set_size(ui._plugin->_plugin, size.width, size.height);
+   }
++
++  sized = true;
+ 
+   idleTimer = nil;
+   CFTimeInterval TIMER_INTERVAL = .05;  // In SurgeGUISynthesizer.h it uses 50 ms
+@@ -224,6 +228,15 @@
+   // gui->show(ui._plugin->_plugin);
+ }
+ 
++- (void)setFrameSize:(NSSize)newSize
++{
++  [super setFrameSize:newSize];
++  if (!sized) return;  // -initWithAUv2: tells the size itself, once the plugin has its parent
++  const auto mainThreadMutex = ui._mainThreadMutex;
++  const ausdk::AUEntryGuard mainThreadGuard(mainThreadMutex.get());
++  if (canary) ui._plugin->_ext._gui->set_size(ui._plugin->_plugin, newSize.width, newSize.height);
++}
++
+ @end
+ 
+ bool CLAP_WRAPPER_FILL_AUCV(AudioUnitCocoaViewInfo *viewInfo)

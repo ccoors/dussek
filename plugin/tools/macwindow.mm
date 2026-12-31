@@ -3,9 +3,11 @@
 #import <AppKit/AppKit.h>
 #import <AudioToolbox/AudioToolbox.h>
 #import <AudioUnit/AUCocoaUIView.h>
+#import <objc/runtime.h>
 
 namespace pe::tool {
 namespace {
+int gDrawn = 0;
 NSWindow* window(const MacWindow& m) { return (NSWindow*)m.w; }
 NSView* child(const MacWindow& m)
 {
@@ -21,6 +23,16 @@ MacWindow::MacWindow()
     [NSApplication sharedApplication];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
     [NSApp finishLaunching];
+    static IMP flush = nullptr;
+    if (flush == nullptr) {
+        const SEL name = @selector(flushBuffer);
+        const Method m = class_getInstanceMethod(NSOpenGLContext.class, name);
+        flush = method_getImplementation(m);
+        method_setImplementation(m, imp_implementationWithBlock(^(id context) {
+            ++gDrawn;
+            ((void (*)(id, SEL))flush)(context, name);
+        }));
+    }
 }
 
 void MacWindow::make(unsigned width, unsigned height)
@@ -84,6 +96,17 @@ void MacWindow::click(int x, int y)
         step(0.1);
     }
 }
+
+void MacWindow::move(int x, int y)
+{
+    @autoreleasepool {
+        if (NSView* const v = child(*this); v != nil)
+            [v mouseMoved:[NSEvent mouseEventWithType:NSEventTypeMouseMoved location:[v convertPoint:NSMakePoint(x, y) toView:nil] modifierFlags:0
+                timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:v.window.windowNumber context:nil eventNumber:0 clickCount:0 pressure:0]];
+    }
+}
+
+int MacWindow::drawn() { return gDrawn; }
 
 int MacWindow::others() const
 {

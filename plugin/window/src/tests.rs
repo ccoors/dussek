@@ -1769,3 +1769,81 @@ fn tab_closes_an_open_list_and_goes_on_from_it() {
         }
     }
 }
+
+// ---- the Mac's findings
+
+#[test]
+fn a_control_the_keys_go_to_is_scrolled_into_view() {
+    let rows = |place| (0..30).map(move |k| Item { place, ..slider(100 + k + if place == Place::Tab { 50 } else { 0 }, &format!("Row {k}")) });
+    let mut b = Bench::sized(rows(Place::Drawing).chain(rows(Place::Tab)).collect(), Scene::default(), 1000.0, 400.0);
+    b.h.run_steps(3);
+    for back in [false, true] {
+        for n in 0..70 {
+            b.h.key_press_modifiers(if back { Modifiers::SHIFT } else { Modifiers::NONE }, Key::Tab);
+            b.h.run_steps(30); // it glides
+            let at = b.h.ctx.memory(|m| m.focused()).unwrap();
+            let r = b.h.ctx.read_response(at).unwrap();
+            assert!(r.interact_rect.height() > 0.9 * r.rect.height(), "{n}: {:?} of {:?}", r.interact_rect, r.rect);
+        }
+    }
+}
+
+#[test]
+fn the_drawing_s_scroll_bar_stands_beside_its_values() {
+    let rows = (0..30).map(|k| Item { place: Place::Drawing, ..slider(100 + k, &format!("Row {k}")) });
+    let mut b = Bench::sized(rows.collect(), Scene::default(), 1000.0, 400.0);
+    b.h.run_steps(3);
+    let value = b.h.get_by_label("Row 0: 2.0 dB, type a value").rect();
+    b.h.hover_at(pos2(value.right() - 2.0, value.top() - 6.0)); // near it, it is at its widest
+    b.h.run_steps(30);
+    let bars = b.h.output().shapes.iter().filter_map(|s| if let egui::Shape::Rect(r) = &s.shape { Some(r.rect) } else { None });
+    let bar = bars.filter(|r| r.width() < 14.0 && r.height() > 60.0 && (r.right() - value.right()).abs() < 20.0).max_by(|a, b| a.width().total_cmp(&b.width()));
+    let bar = bar.expect("a bar");
+    assert!(bar.width() > 6.0 && bar.left() >= value.right(), "{bar:?} over {value:?}");
+}
+
+#[test]
+fn a_double_click_on_a_value_types_too() {
+    for (between, after) in [(0, 0), (0, 1), (1, 0), (1, 1), (4, 4)] {
+        let mut b = Bench::new(vec![slider(7, "Bass"), slider(8, "Treble")]);
+        b.h.run_steps(3);
+        let p = b.h.get_by_label("Bass: 2.0 dB, type a value").rect().center();
+        for k in 0..2 {
+            for pressed in [true, false] {
+                b.h.event(Event::PointerMoved(p));
+                b.h.event(Event::PointerButton { pos: p, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+                if pressed && after == 1 {
+                    b.h.step();
+                }
+            }
+            b.h.run_steps(if k == 0 { between } else { 3 });
+        }
+        b.h.event(Event::Text("5".into()));
+        b.h.step();
+        b.h.key_press(Key::Enter);
+        b.h.run_steps(3);
+        let e = b.edits();
+        assert!(matches!(&e[..], [Edit::Text(7, 0, t)] if t.contains('5')), "{between} {after}: {e:?}");
+        assert!(!b.h.state().wants_keys(&b.h.ctx), "{between} {after}: closed");
+    }
+}
+
+#[test]
+fn the_header_s_value_is_not_cut() {
+    for value in [-10.0, 10.0] {
+        let mut b = Bench::sized(vec![Item { place: Place::Header, value, ..slider(7, "Volume") }], Scene::default(), 460.0, 400.0);
+        b.h.run_steps(3);
+        for s in &b.h.output().shapes {
+            if let egui::Shape::Text(t) = &s.shape {
+                assert!(!t.galley.elided, "{:?}", t.galley.text());
+            }
+        }
+    }
+}
+
+#[test]
+fn a_reader_hears_which_way_a_slider_goes() {
+    let b = Bench::new(vec![slider(7, "Bass")]);
+    let s = b.h.get_by_role_and_label(egui::accesskit::Role::Slider, "Bass");
+    assert_eq!(s.accesskit_node().orientation(), Some(egui::accesskit::Orientation::Horizontal));
+}

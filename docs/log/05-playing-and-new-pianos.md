@@ -5614,6 +5614,18 @@ keys with Alt are the host's now, and open its menus (patch 18). The standalones
 program's DPI awareness, which DPF's standalone declared and ours did not. It does at its start now, per monitor, and `window.txt` keeps the screen's scale
 with the window's size (without it, a release's, the size stands). A zoom that takes the standalone's window past the screen's edge moves it back (Windows).
 
-**Checked**: `ui_tests` (282; about 120 tests of the old layout's pixels went with it), the crate's 149 without a display, the session checks with windows opened, resized
-and closed in every format on Linux, also on Ubuntu 22.04; the Windows program's tests in CI. By hand on Windows 11 (REAPER, over Remote Desktop), and with NVDA by the reporter of issue 17. Not checked: a screen reader on macOS, the window by hand on a Mac.
+**And the Mac.** A MacBook with an M1 Max, macOS 27.3, REAPER and GarageBand. The VST3 cut every held note after 0.2 to 0.3 s. A host's `reset()` asked for
+a restart, which lets every key up, and clap-wrapper resets as it stops: each restart asked for the next, 113 to 124 of them in 2 s in a small
+host that does as asked (ours had ignored the request). In REAPER's offline render the CLAP and the AudioUnit lost the first note to a single one. `reset()`
+clears the sound before the next block now and asks for nothing (`pe_reset`: no fade, a note at the next sample plays). REAPER under Wine showed the same: of five
+2 s notes the VST3 held none past 0.9 s, now both formats all of them, alike.
+In the window every second picture was missing until the next event: baseview's waker, called while a frame is drawn, let its request go with that
+frame (patch 19). An opened menu stayed empty, a zoom half done, the spectrogram stood still under a held key. The first Tab after a click went to
+REAPER too, which moved its focus to its toolbar (patch 20). The AudioUnit's page did not follow a view that is stretched (clap-wrapper's patch 13). The standalone
+has a Window menu (Close, Minimize, Enter Full Screen, with their keys), stays on the screen when a zoom makes it larger, and fills it still when zoomed in full screen.
+On every system: a control the keys go to is scrolled into view (the arrow keys moved a microphone nobody saw chosen), the drawing's scroll bar stands
+beside its values, and the header's volume is not cut.
+
+**Checked**: `ui_tests` (283; about 120 tests of the old layout's pixels went with it), the crate's 154 without a display, the session checks with windows opened, resized
+and closed in every format on Linux, also on Ubuntu 22.04; the Windows program's tests in CI. By hand on Windows 11 (REAPER, over Remote Desktop), and with NVDA by the reporter of issue 17. On a Mac by hand before the fixes above, VoiceOver only in part; the fixes by automatic checks alone.
 What a project keeps still carries DPF's names (step 288), and the standalone's `NativeDriver.cpp`, begun as a file of DPF's, its author's notice.

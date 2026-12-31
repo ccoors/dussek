@@ -1,0 +1,29 @@
+macOS: a Tab goes to this window alone.
+
+The first one after a click went on to the host as well: REAPER moved its focus to its toolbar, and the next ones with it.
+
+diff -ru a/src/platform/macos/view.rs b/src/platform/macos/view.rs
+--- a/src/platform/macos/view.rs	2026-12-31 13:05:45.816850958 +0100
++++ b/src/platform/macos/view.rs	2026-12-31 13:05:45.819984520 +0100
+@@ -12,6 +12,7 @@
+ use crate::window::WindowInitializer;
+ use crate::wrappers::appkit::*;
+ use crate::MouseEvent::{ButtonPressed, ButtonReleased};
++use keyboard_types::Modifiers;
+ use crate::{
+     DamageArea, DropData, DropEffect, Event, EventStatus, HandlerError, MouseButton, MouseEvent,
+     ScrollDelta, WindowEvent, WindowHandler, WindowSize,
+@@ -731,9 +732,12 @@
+ 
+     fn key_down(this: ViewRef<Self>, event: &NSEvent) {
+         if let Some(key_event) = this.keyboard_state.process_native_event(event) {
++            // Tab moves within this window: a host given it too moves its own focus on, away from here
++            let tab = key_event.code == keyboard_types::Code::Tab
++                && !key_event.modifiers.intersects(Modifiers::CONTROL | Modifiers::ALT | Modifiers::META);
+             let status = Self::trigger_event(this, Event::Keyboard(key_event));
+ 
+-            if let EventStatus::Ignored = status {
++            if status == EventStatus::Ignored && !tab {
+                 unsafe {
+                     let superclass = msg_send![this.view, superclass];
+ 

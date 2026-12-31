@@ -161,7 +161,7 @@ def mac_window(b, plugin: str) -> list[str]:
     got = dict(l.split(": ", 1) for l in said.stdout.splitlines() if ": " in l)
     edit = rf" begin {slider} set {slider}=\S+ end {slider}"
     want = {"opened": f"{SIZE}, inside {SIZE}", "a click, not active": edit, "a click, playing": edit, "resized": "1100x800", "again": "1100x800", "a click there": edit,
-            "on its own": "1, closed 0", "closed by the player": "0, closed 1", "shown again": "1", "destroyed": "0"}
+            "drawn after one move": r"([2-9]|\d\d+), \d+ before it", "on its own": "1, closed 0", "closed by the player": "0, closed 1", "shown again": "1", "destroyed": "0"}
     wrong = [f"{k}: {got.get(k)!r}" for k, v in want.items() if not re.fullmatch(v, got.get(k, ""))]
     return wrong + ([f"exit {said.returncode}: {said.stderr[-600:]}"] if said.returncode != 0 or wrong else [])
 
@@ -174,7 +174,9 @@ def au_window(b, plugin: str) -> list[str]:
     got = re.findall(r"^(opened|again|removed): (\S+), (\S+) to (\S+), the session (.+)$", said.stdout, re.M)
     if said.returncode != 0 or [g[0] for g in got] != ["opened", "again", "removed"]:
         return [f"exit {said.returncode}: {said.stdout[-300:]} {said.stderr[-600:]}"]
-    return [f"{what}: the view is {size}, the parameter went from {a} to {z}, the session is {kept}" for what, size, a, z, kept in got
+    small = re.search(r"^smaller: (\d+)x(\d+)$", said.stdout, re.M)
+    wrong = [] if small and small.groups() == ("700", "524") else [f"in a smaller window the view is {small and small.group(0)}"]
+    return wrong + [f"{what}: the view is {size}, the parameter went from {a} to {z}, the session is {kept}" for what, size, a, z, kept in got
             if size != "1024x724" or a == z or kept != "changed"]  # 24 below the page: GarageBand's resize target covers them
 
 
@@ -315,6 +317,11 @@ def jobs(folder: Path, formats: list[str], work: Path, locales: list[str]):
                        max(HERE.glob(f"*/{plugin}/changed.clap-state"))], **b.env)
                 return []
             yield f"{plugin} clap a careless host", careless
+
+            def reset(b=bundle(), plugin=plugin):
+                s.run([b.host("clap"), b.folder / f"{plugin}.clap", s.PLUGINS[plugin]["clap"], "--reset"], **b.env)
+                return []
+            yield f"{plugin} clap a reset", reset
         if "lv2" in formats:
             def careless_lv2(b=bundle(), plugin=plugin):
                 s.run([s.BUILD / "lv2host", s.uri(plugin), "--hostile"], **{**b.env, "LV2_PATH": b.folder})
@@ -326,6 +333,11 @@ def jobs(folder: Path, formats: list[str], work: Path, locales: list[str]):
                 s.run([b.host("vst3"), b.folder / f"{plugin}.vst3", "-", "--leave"], **b.env)
                 return []
             yield f"{plugin} vst3 a careless host", careless_vst3
+
+            def restarts(b=bundle(), plugin=plugin):
+                s.run([b.host("vst3"), b.folder / f"{plugin}.vst3", "-", "--obey"], **b.env)
+                return []
+            yield f"{plugin} vst3 its restarts end", restarts
         if "vst3" in formats and "clap" in formats:
             yield f"{plugin} vst3 the CLAP's samples", lambda b=bundle(), plugin=plugin: same_samples(b, plugin)
         # what the AudioUnit offers a host, asked of the same code without its wrapper

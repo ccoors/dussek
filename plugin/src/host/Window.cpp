@@ -281,6 +281,12 @@ private:
     }
     void zoomed(int percent) override
     {
+#if defined(__APPLE__) && defined(PE_STANDALONE_UI)
+        if (macFullScreen(pe_window_handle(fWindow))) { // it fills the screen at any zoom
+            fZoom = percent;
+            return;
+        }
+#endif
         const uint64_t now = nowMs();
         const WindowSize least = minimumSize();
         const uint32_t width = fResize.pending(now) ? fAsked : size().width; // the host may not have answered the last one yet
@@ -289,8 +295,12 @@ private:
         fZoom = percent;
         if (fParent == 0 || fOwner.requestSize(s)) {
             setSize(s);
+#if defined(__APPLE__) && defined(PE_STANDALONE_UI)
+            macKeepOnScreen(pe_window_handle(fWindow));
+#else
             if (fParent == 0)
                 keepNativeWindowOnScreen(pe_window_handle(fWindow));
+#endif
         } else
             fResize = {}; // refused: as large as it was
     }

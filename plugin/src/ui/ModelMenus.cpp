@@ -136,14 +136,14 @@ std::vector<const Preset*> WindowModel::offered(uint32_t row) const
     return presetsFor(fSetup.kind, scopeOf(row), (uint32_t)entryBody(entry()), fUserPresets);
 }
 
-/// the preset the controls still have (a full one: the instrument too), -1: none; the user's before the shipped (saved under
-/// a name, the row shows that name), and of several alike the one chosen or saved last
+/// the preset the controls still have (a full one: the instrument too), -1: none; of several alike the one
+/// chosen or saved last, else a shipped one before the user's (a new instance says Default)
 int WindowModel::currentPreset(uint32_t row) const
 {
     const std::vector<const Preset*> o = offered(row);
     const auto last = fLastPreset.find(row);
     int found = -1;
-    for (const bool shipped : { false, true })
+    for (const bool shipped : { true, false })
         for (size_t k = 0; k < o.size(); ++k)
             if (o[k]->shipped == shipped && matchingPreset(fSetup.kind, { o[k] }, fValues) == 0
                 && (row != kPresetRow || presetInstrument(*o[k]) == fChoice.id)) {
