@@ -425,6 +425,8 @@ void hostile(const clap_plugin_factory_t* factory, const char* id, const std::st
     std::printf("hostile host: %zu odd events, survived\n", odd);
 }
 
+bool tellsSize = false; // --tells-size (X11)
+
 #if defined(PE_HOST_X11) || defined(PE_HOST_COCOA)
 #ifdef PE_HOST_X11
 using HostWindow = X11Window;
@@ -434,8 +436,6 @@ using HostWindow = MacWindow;
 constexpr const char* kWindowApi = CLAP_WINDOW_API_COCOA;
 #endif
 /// a host with a window: one thread, its timers run by hand
-bool tellsSize = false; // --tells-size (X11)
-
 struct WindowHost : HostWindow {
     clap_host_t host {};
     const clap_plugin_t* p = nullptr;
