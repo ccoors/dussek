@@ -172,6 +172,7 @@ int main(int argc, char** argv)
                     w.size(1024, 724);
                     run(0.5);
                 }
+                std::printf("its window: %s\n", w.room().c_str());
                 w.size(700, 500);
                 run(0.5);
                 std::printf("%s: %s\n", what == "opened" ? "smaller" : "smaller, left alone", w.place().c_str());

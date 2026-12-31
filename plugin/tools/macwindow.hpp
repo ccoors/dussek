@@ -24,6 +24,7 @@ struct MacWindow {
     void take(void* view); // as a host does when it closes
     /// the plugin's view, "none" without one
     std::string place() const;
+    std::string room() const; // the window's inside, and the screen
     /// the program's events, the timers and the drawing, for a while
     void step(double seconds = 0.01);
     /// in the plugin's view, from its upper left

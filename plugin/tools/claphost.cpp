@@ -653,8 +653,13 @@ void windowed(const clap_plugin_factory_t* factory, const char* id, const std::s
     h.edits();
     h.doubleClick(valueX, valueY); // its text is chosen: what is typed takes its place
     h.type("-5\r");
-    h.run(0.5);
-    say("typed", h.edits());
+    std::string typed;
+    for (double t = 0; t < 8 && typed.find(" end ") == std::string::npos; t += 0.1) { // as a click's: drawing may be slow
+        h.run(0.1);
+        typed += h.edits();
+    }
+    h.run(0.1); // nothing may follow
+    say("typed", typed + h.edits());
     h.run(1);
     h.doubleClick(valueX, valueY);
     h.press(14, "e", true); // Option+E: an accent waits for its letter

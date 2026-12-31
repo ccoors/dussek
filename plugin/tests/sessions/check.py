@@ -182,6 +182,7 @@ def au_window(b, plugin: str) -> list[str]:
     alone = re.search(r"^smaller, left alone: (\S+)$", said.stdout, re.M)
     if not alone or alone.group(1) != "700x500":
         wrong.append(f"in a host that leaves it alone the view is {alone and alone.group(1)}")
+    wrong += re.findall(r"^its window: .+$", said.stdout, re.M) if wrong else []
     return wrong + [f"{what}: the view is {size}, the parameter went from {a} to {z}, the session is {kept}" for what, size, a, z, kept in got
             if size != "1024x724" or a == z or kept != "changed"]  # 24 below the page: GarageBand's resize target covers them
 

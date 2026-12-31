@@ -9,6 +9,13 @@
 #include <algorithm>
 #include <cstdio>
 
+/// as large as it is told: AppKit cuts a window to its screen, and a small one (a CI machine's) has no room for the view
+@interface PeTestWindow : NSWindow
+@end
+@implementation PeTestWindow
+- (NSRect)constrainFrameRect:(NSRect)frame toScreen:(NSScreen*)screen { return frame; }
+@end
+
 namespace pe::tool {
 namespace {
 int gDrawn = 0, gTaken = 0;
@@ -41,7 +48,7 @@ MacWindow::MacWindow()
 
 void MacWindow::make(unsigned width, unsigned height)
 {
-    NSWindow* const n = [[NSWindow alloc] initWithContentRect:NSMakeRect(60, 60, width, height)
+    NSWindow* const n = [[PeTestWindow alloc] initWithContentRect:NSMakeRect(60, 60, width, height)
         styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO];
     n.releasedWhenClosed = NO;
     [n orderFrontRegardless];
@@ -60,6 +67,15 @@ void MacWindow::follows(bool on) { window(*this).contentView.autoresizesSubviews
 void* MacWindow::handle() const { return window(*this).contentView; }
 void MacWindow::put(void* view) { [window(*this).contentView addSubview:(NSView*)view]; }
 void MacWindow::take(void* view) { [(NSView*)view removeFromSuperview]; }
+
+std::string MacWindow::room() const
+{
+    @autoreleasepool {
+        const NSSize in = window(*this).contentView.frame.size, screen = NSScreen.mainScreen.frame.size;
+        return std::to_string((int)in.width) + "x" + std::to_string((int)in.height) + " on a screen of "
+            + std::to_string((int)screen.width) + "x" + std::to_string((int)screen.height);
+    }
+}
 
 std::string MacWindow::place() const
 {

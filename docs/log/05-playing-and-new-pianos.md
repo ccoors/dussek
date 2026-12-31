@@ -5669,6 +5669,10 @@ loaded has anything for a screen reader.
 At last egui 0.38, with egui-baseview 0.10.0 (0.9.0's source, for the new egui): the window's own code did not change, and the first page on Linux
 is the same picture but for about a hundred pixels. The Mac and Windows rounds above were on 0.37.
 
+The Mac's window checks then failed on GitHub's Apple silicon machine, whose screen is small, and the cause was the test host: AppKit cut its window to 653 of
+724 pixels, so the AudioUnit's view stood 71 too high in it (571 for 500) or, larger than its room, did not follow. The host's window is as large as it is told
+now. A typed value arrived, but after the half second the check gave it: it waits for the edit, as after a click.
+
 **Checked**: `ui_tests` (284; about 120 tests of the old layout's pixels went with it), the crate's 160 without a display, the session checks with windows opened, resized
 and closed in every format on Linux, also on Ubuntu 22.04; the Windows program's tests in CI. By hand on Windows 11 (REAPER, over Remote Desktop), and with NVDA by the reporter of issue 17. On a Mac by hand three times, VoiceOver only in part. The third round's fixes there too, in REAPER (every format; clicks and keys sent from inside the program) and in GarageBand, partly by hand;
 not with the German layout.
