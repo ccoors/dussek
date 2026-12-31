@@ -1,0 +1,84 @@
+AudioUnit: the view follows a host that sizes only its own around it.
+
+REAPER leaves an AudioUnit's view as large as it was when its window changes: smaller cut the plugin off, larger left white
+beside it, and a size was never kept.
+
+--- a/src/detail/auv2/wrappedview.asinclude.mm
++++ b/src/detail/auv2/wrappedview.asinclude.mm
+@@ -28,10 +28,16 @@
+   NSSize underlyingUISize;
+   bool setSizeByZoom;  // use this flag to see if resize comes from here or from external
+   bool sized;          // the plugin has its parent and first size
++  NSView *around;      // the host's view around this one, compared only; its size and this one's when last looked at
++  NSSize aroundSize, ownSize;
++  int still;           // looks since either changed
++  bool marginsKnown;
++  CGFloat left, bottom, right, top;
+ }
+ 
+ - (id)initWithAUv2:(free_audio::auv2_wrapper::ui_connection *)cont preferredSize:(NSSize)size;
+ - (void)doIdle;
++- (void)followHost;
+ - (void)dealloc;
+ - (void)setFrame:(NSRect)newSize;
+ - (void)setFrameSize:(NSSize)newSize;
+@@ -172,7 +178,58 @@
+ 
+ - (void)doIdle
+ {
+-  // auto gui = ui._plugin->_ext._gui;
++  [self followHost];
++}
++
++// A host that sizes its own view around this one and leaves this one alone (REAPER): the margins stay as the autoresizing
++// mask asks for, once both have stood still.
++- (void)followHost
++{
++  NSView *const host = [self superview];
++  const NSAutoresizingMaskOptions both = NSViewWidthSizable | NSViewHeightSizable;
++  if (!sized || !canary || host == nil || [self window] == nil || ([self autoresizingMask] & both) != both ||
++      [host isKindOfClass:[NSClipView class]])
++  {
++    around = nil;
++    return;
++  }
++  const NSRect room = [host bounds], own = [self frame];
++  if (host != around)
++  {
++    around = host;
++    aroundSize = room.size;
++    ownSize = own.size;
++    still = 0;
++    marginsKnown = false;
++    return;
++  }
++  const bool roomChanged = !NSEqualSizes(room.size, aroundSize), ownChanged = !NSEqualSizes(own.size, ownSize);
++  aroundSize = room.size;
++  ownSize = own.size;
++  still = roomChanged || ownChanged ? 0 : still + 1;
++  if (marginsKnown && roomChanged && !ownChanged)
++  {
++    const NSRect to = NSMakeRect(NSMinX(room) + left, NSMinY(room) + bottom, NSWidth(room) - left - right,
++                                 NSHeight(room) - bottom - top);
++    if (NSWidth(to) > 0 && NSHeight(to) > 0 && !NSEqualRects(to, own))
++    {
++      [self setFrame:to];
++      ownSize = [self frame].size;
++    }
++  }
++  else if (still == 4)
++  {
++    const CGFloat l = NSMinX(own) - NSMinX(room), u = NSMinY(own) - NSMinY(room), r = NSMaxX(room) - NSMaxX(own),
++                  t = NSMaxY(room) - NSMaxY(own);
++    if (l >= 0 && u >= 0 && r >= 0 && t >= 0)  // larger than its room: the host has yet to follow
++    {
++      left = l;
++      bottom = u;
++      right = r;
++      top = t;
++      marginsKnown = true;
++    }
++  }
+ }
+ - (void)viewDidMoveToWindow
+ {
