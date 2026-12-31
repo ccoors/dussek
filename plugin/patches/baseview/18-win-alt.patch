@@ -1,0 +1,53 @@
+Windows: a key with Alt is the host's (its menus), also while text is typed; the letter does not go into the text.
+
+diff -ru a/src/platform/win/hook.rs b/src/platform/win/hook.rs
+--- a/src/platform/win/hook.rs	2026-12-31 11:22:28.297208773 +0100
++++ b/src/platform/win/hook.rs	2026-12-31 11:22:28.257175053 +0100
+@@ -13,8 +13,7 @@
+     UI::WindowsAndMessaging::{
+         CallNextHookEx, GetGUIThreadInfo, SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, HC_ACTION, GUITHREADINFO, GUI_INMENUMODE,
+         GUI_INMOVESIZE, GUI_POPUPMENUMODE, GUI_SYSTEMMENUMODE, HHOOK, MSG, PM_REMOVE,
+-        WH_GETMESSAGE, WM_CHAR, WM_KEYDOWN, WM_KEYUP, WM_SYSCHAR, WM_SYSKEYDOWN, WM_SYSKEYUP,
+-        WM_USER,
++        WH_GETMESSAGE, WM_CHAR, WM_KEYDOWN, WM_KEYUP, WM_USER,
+     },
+ };
+ 
+@@ -134,9 +133,9 @@
+ unsafe fn offer_message_to_baseview(msg: *mut MSG) -> bool {
+     let msg = &*msg;
+ 
+-    // if this isn't a keyboard message, ignore it
++    // if this isn't a keyboard message, ignore it; one with Alt (WM_SYS...) is the host's, for its menus
+     match msg.message {
+-        WM_KEYDOWN | WM_SYSKEYDOWN | WM_KEYUP | WM_SYSKEYUP | WM_CHAR | WM_SYSCHAR => {}
++        WM_KEYDOWN | WM_KEYUP | WM_CHAR => {}
+ 
+         _ => return false,
+     }
+diff -ru a/src/platform/win/window.rs b/src/platform/win/window.rs
+--- a/src/platform/win/window.rs	2026-12-31 11:22:28.293991335 +0100
++++ b/src/platform/win/window.rs	2026-12-31 11:22:28.257186705 +0100
+@@ -683,7 +683,10 @@
+                 lparam,
+             );
+ 
+-            if let Some(event) = opt_event {
++            // a letter with Alt is no text: it opens a menu
++            let menu = msg == WM_SYSCHAR;
++            let letter = |e: &keyboard_types::KeyboardEvent| matches!(e.key, keyboard_types::Key::Character(_));
++            if let Some(event) = opt_event.filter(|e| !(menu && letter(e))) {
+                 window_bv.handle_event(Event::Keyboard(event));
+             }
+ 
+@@ -693,8 +696,8 @@
+                 unsafe { PostMessageW(GetParent(window.as_raw()), msg, wparam, lparam) };
+             }
+ 
+-            // Alt+Space: the system's menu
+-            if msg == WM_SYSKEYDOWN || msg == WM_SYSCHAR && wparam == 0x20 {
++            // the host's menus; in a window of our own, which has none and would beep, Alt+Space alone: the system's menu
++            if msg == WM_SYSKEYDOWN || menu && (wparam == 0x20 || window_state.shared.parented.get()) {
+                 None
+             } else {
+                 Some(0)
