@@ -1847,3 +1847,103 @@ fn a_reader_hears_which_way_a_slider_goes() {
     let s = b.h.get_by_role_and_label(egui::accesskit::Role::Slider, "Bass");
     assert_eq!(s.accesskit_node().orientation(), Some(egui::accesskit::Orientation::Horizontal));
 }
+
+// ---- the Mac's findings, second round
+
+#[test]
+fn a_double_click_types_however_it_falls_on_the_frames() {
+    let mut wrong = Vec::new();
+    for n in 0..128 {
+        let (gaps, header) = ([n % 4, n / 4 % 4, n / 16 % 4], n >= 64);
+        let item = if header { Item { place: Place::Header, ..slider(7, "Bass") } } else { slider(7, "Bass") };
+        let mut b = Bench::new(vec![item, slider(8, "Treble")]);
+        b.h.run_steps(3);
+        let p = b.h.get_by_label("Bass: 2.0 dB, type a value").rect().center();
+        b.h.event(Event::PointerMoved(p));
+        b.h.run_steps(2);
+        for (k, pressed) in [true, false, true, false].into_iter().enumerate() {
+            b.h.event(Event::PointerButton { pos: p, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+            b.h.run_steps(*gaps.get(k).unwrap_or(&3));
+        }
+        b.h.event(Event::Text("5".into()));
+        b.h.step();
+        b.h.key_press(Key::Enter);
+        b.h.run_steps(3);
+        let e = b.edits();
+        if !matches!(&e[..], [Edit::Text(7, 0, t)] if t == "5") || b.h.state().wants_keys(&b.h.ctx) {
+            wrong.push((gaps, header, format!("{e:?}")));
+        }
+    }
+    assert!(wrong.is_empty(), "{} of 128: {wrong:?}", wrong.len());
+}
+
+#[test]
+fn escape_gives_the_keyboard_back_to_a_menu_opened_by_hand() {
+    for alone in [true, false] {
+    let mut b = Bench::new(vec![menu(9, "Preset", &[("One", None, 1), ("Two", None, 2)])]);
+    b.h.state_mut().alone = alone;
+    b.h.run_steps(2);
+    b.h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Preset").click();
+    b.h.run_steps(3);
+    assert!(egui::Popup::is_any_open(&b.h.ctx));
+    b.h.key_press(Key::Escape);
+    b.h.run_steps(3);
+    assert!(!egui::Popup::is_any_open(&b.h.ctx));
+    assert_eq!(b.h.state().wants_keys(&b.h.ctx), alone, "a host's keys are its own again");
+    b.h.key_press(Key::Enter);
+    b.h.run_steps(3);
+    assert_eq!(egui::Popup::is_any_open(&b.h.ctx), alone, "Return opens it");
+    }
+}
+
+#[test]
+fn tab_goes_on_from_what_was_clicked() {
+    let mut b = Bench::new(vec![slider(7, "Bass"), slider(8, "Treble"), slider(9, "Room")]);
+    let p = b.at("Treble").center();
+    b.button(p, true, Modifiers::NONE);
+    b.button(p, false, Modifiers::NONE);
+    assert!(!b.h.state().wants_keys(&b.h.ctx));
+    let mut seen = Vec::new();
+    for _ in 0..2 {
+        b.h.key_press(Key::Tab);
+        b.h.run_steps(2);
+        let at = b.h.ctx.memory(|m| m.focused());
+        seen.push(b.h.root().children_recursive().find(|n| n.is_focused()).and_then(|n| n.accesskit_node().label()).unwrap_or(format!("{at:?}")));
+    }
+    assert_eq!(seen, ["Treble: 0.0 dB, type a value", "Room"]);
+}
+
+#[test]
+fn an_open_text_field_never_stays_without_the_keyboard() {
+    let mut b = Bench::new(vec![slider(7, "Bass")]);
+    b.h.state_mut().type_into(7, 0, "2.0 dB".into());
+    b.h.state_mut().typing.as_mut().unwrap().fresh = false;
+    b.h.run_steps(3);
+    b.h.key_press(Key::Escape);
+    b.h.run_steps(2);
+    assert!(!b.h.state().wants_keys(&b.h.ctx));
+}
+
+#[test]
+fn an_entry_the_keyboard_is_on_shows_it() {
+    let mut m = menu(500, "Instrument", &[("Horn", Some("Brass"), 1), ("Trumpet", Some("Brass"), 2), ("Tuba", Some("Brass"), 3)]);
+    m.choices[1].chosen = true;
+    m.choices.iter_mut().for_each(|c| c.steps = true);
+    let mut b = Bench::new(vec![m]);
+    b.h.run_steps(2);
+    b.h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Instrument").focus();
+    b.h.run_steps(3);
+    for _ in 0..2 {
+        b.h.key_press(Key::Enter);
+        b.h.run_steps(4);
+    }
+    // what is drawn around an entry, beyond its text
+    let framed = |b: &Bench, name: &str| {
+        let r = b.h.get_by_label(name).rect();
+        b.h.output().shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(q) if q.stroke.width > 1.0 && q.stroke.color == crate::look::ACCENT_TEXT && q.rect.expand(3.0).contains_rect(r) && q.rect.height() < r.height() + 8.0))
+    };
+    assert!(framed(&b, "Trumpet") && !framed(&b, "Tuba"));
+    b.h.key_press(Key::ArrowDown);
+    b.h.run_steps(3);
+    assert!(framed(&b, "Tuba") && !framed(&b, "Trumpet"));
+}

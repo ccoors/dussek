@@ -98,6 +98,7 @@ impl Hand {
         let s = ui.interact(Rect::from_center_size(at, vec2(2.0 * HIT, 2.0 * HIT)), ui.scope_id().with(("point", i.id, k)), Sense::focusable_noninteractive());
         ui.ctx().accesskit_node_builder(s.id, |n| {
             n.set_role(Role::Slider);
+            n.set_orientation(egui::accesskit::Orientation::Horizontal);
             n.set_label(format!("{}, point {}", i.name, k + 1));
             n.set_value(points.words(k));
         });

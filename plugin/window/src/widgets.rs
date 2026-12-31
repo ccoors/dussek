@@ -49,6 +49,15 @@ pub struct Typing {
     was: String,
     /// not drawn yet
     pub fresh: bool,
+    /// when it was first drawn
+    since: f64,
+}
+
+/// where the keyboard is in a menu: the entry that is chosen has a fill of its own
+fn ring(ui: &Ui, s: &Response) {
+    if s.has_focus() {
+        ui.painter().rect_stroke(s.rect, 5.0, egui::Stroke::new(1.5, look::ACCENT_TEXT), egui::StrokeKind::Inside);
+    }
 }
 
 /// for a reader: whether what this opens is open, and that it may ask for it
@@ -177,6 +186,13 @@ impl Page {
         if down { self.hold = Some(h) } else { out.edit(Edit::End(i.id)) }
     }
 
+    /// a click leaves the keyboard to the host, but the Tab key goes on from what was clicked
+    pub fn from_here(&mut self, s: &Response) {
+        if !self.by_keys && (s.is_pointer_button_down_on() || s.clicked()) {
+            self.back = Some((u32::MAX, Some(s.id)));
+        }
+    }
+
     /// what a control's right-click offers
     pub fn learn(&self, s: &Response, i: &Item, out: &Shared) {
         if i.learn.is_empty() {
@@ -218,6 +234,7 @@ impl Page {
         let track = rect.shrink2(vec2(look::KNOB, 0.0));
         let s = ui.interact(rect, Id::unique(("fader", i.id)), Sense::click_and_drag());
         self.take(ui, &s, i, track, false, out);
+        self.from_here(&s);
         let shown = self.hold.as_ref().filter(|h| h.id == i.id).map_or(i.value, |h| h.value);
         let words = i.text.clone().unwrap_or_else(|| formatted(self.format, i.id, shown));
 
@@ -304,7 +321,7 @@ impl Page {
     }
 
     pub fn type_into(&mut self, id: u32, code: i32, text: String) {
-        self.typing = Some(Typing { id, code, was: text.clone(), text, fresh: true });
+        self.typing = Some(Typing { id, code, was: text.clone(), text, fresh: true, since: 0.0 });
     }
 
     /// the item's open text field, if it has one
@@ -312,15 +329,34 @@ impl Page {
         let Some(t) = self.typing.as_mut().filter(|t| t.id == i.id) else { return false };
         let id = Id::unique(("typing", i.id));
         let fresh = std::mem::take(&mut t.fresh);
+        let now = ui.input(|n| n.time);
         if fresh {
-            // before it is drawn: keys that came since the click are its own already, over the old text
+            t.since = now;
+        }
+        // a double click's second one chooses a word: here the whole text stays chosen
+        let again = !fresh && now - t.since < 0.6 && t.text == t.was && ui.input(|n| n.pointer.any_pressed() || n.pointer.any_released());
+        // before it is drawn: keys that came since the click are its own already, over the old text
+        if fresh {
             ui.memory_mut(|m| m.request_focus(id));
+        }
+        let all = |ctx: &egui::Context, t: &Typing| {
             let end = egui::text::CCursor::new(t.text.chars().count());
             let mut s = egui::text_edit::TextEditState::default();
             s.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::default(), end)));
-            s.store(ui.ctx(), id);
+            s.store(ctx, id);
+        };
+        if fresh {
+            all(ui.ctx(), t);
         }
         let e = ui.add_sized(size, egui::TextEdit::singleline(&mut t.text).id(id));
+        if again {
+            all(ui.ctx(), t);
+        }
+        // open without the keyboard it would take no key, not even the one that ends it
+        if !e.has_focus() && !e.lost_focus() {
+            e.request_focus();
+            ui.ctx().request_repaint();
+        }
         ui.ctx().accesskit_node_builder(e.id, |n| n.set_label(i.name.as_str()));
         if e.lost_focus() {
             let (enter, escape) = ui.input(|n| (n.key_pressed(Key::Enter), n.key_pressed(Key::Escape)));
@@ -355,6 +391,7 @@ impl Page {
             }
             s
         };
+        self.from_here(&s);
         s.widget_info(|| egui::WidgetInfo::selected(egui::Role::Switch, true, on, &i.name));
         ui.ctx().accesskit_node_builder(s.id, |n| n.set_description(i.tip.as_str()));
         if s.clicked() {
@@ -411,9 +448,11 @@ impl Page {
         if Popup::is_id_open(ui.ctx(), popup) {
             self.opened = Some(b.id);
         }
-        if open && self.by_keys && ui.input(|n| n.key_pressed(Key::Escape)) {
-            b.request_focus();
+        if open && ui.input(|n| n.key_pressed(Key::Escape)) {
+            self.by_keys |= self.alone;
+            if self.by_keys { b.request_focus() } else { self.back = Some((u32::MAX, Some(b.id))) }
         }
+        self.from_here(&b);
         if !Popup::is_any_open(ui.ctx()) {
             self.learn(&tip(b, i), i, out);
         } else {
@@ -460,6 +499,7 @@ impl Page {
                         }
                         self.list(ui, i, part, false, out);
                     });
+                    ring(ui, &s.response);
                     let open = Popup::is_id_open(ui.ctx(), egui::containers::menu::SubMenu::id_from_widget_id(s.response.id));
                     ui.ctx().accesskit_node_builder(s.response.id, |n| {
                         n.set_role(Role::MenuItem);
@@ -510,6 +550,7 @@ impl Page {
                     }
                 });
                 at += c.steps as usize;
+                ring(ui, &s);
                 ends = Some((ends.as_ref().map_or_else(|| s.clone(), |(first, _): &(Response, Response)| first.clone()), s.clone()));
                 inside |= s.has_focus();
                 if c.chosen && ui.is_sizing_pass() {

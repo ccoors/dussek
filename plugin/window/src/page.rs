@@ -37,6 +37,8 @@ pub struct Page {
     pub ask: Option<Ask>,
     /// kept free at the bottom
     pub bottom: f32,
+    /// the standalone's: no host wants the keys
+    pub alone: bool,
     /// in a host's window that Tab leads into and out of
     pub edges: bool,
     /// the control that had the keys in the last frame
@@ -88,6 +90,7 @@ impl Page {
             note: None,
             ask: None,
             bottom: 0.0,
+            alone: false,
             edges: false,
             followed: None,
             go: None,

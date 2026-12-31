@@ -2115,6 +2115,17 @@ TEST(quick_zoom_requests_build_on_the_last_requested_size)
     CHECK(tracker.zoomed(second, 1.5, 1.75, 490, 1040) == 1092);
 }
 
+TEST(a_zoom_too_large_for_the_screen_comes_back_to_the_size_before)
+{
+    const ZoomedOff off { { 2048, 1456 }, { 1728, 1084 } };
+    uint32_t w = 1728, h = 1084;
+    off.from(w, h);
+    CHECK(w == 2048 && h == 1456);
+    w = 1500, h = 1084; // sized by hand since
+    off.from(w, h);
+    CHECK(w == 1500 && h == 1084);
+}
+
 TEST(clamped_or_expired_zoom_requests_rebase_from_the_host_size)
 {
     WindowResizeTracker clamped;

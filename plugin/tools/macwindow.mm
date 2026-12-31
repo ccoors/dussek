@@ -52,6 +52,7 @@ void MacWindow::unmake()
 }
 
 void MacWindow::size(unsigned width, unsigned height) { [window(*this) setContentSize:NSMakeSize(width, height)]; }
+void MacWindow::follows(bool on) { window(*this).contentView.autoresizesSubviews = on; }
 void* MacWindow::handle() const { return window(*this).contentView; }
 void MacWindow::put(void* view) { [window(*this).contentView addSubview:(NSView*)view]; }
 void MacWindow::take(void* view) { [(NSView*)view removeFromSuperview]; }
@@ -77,24 +78,51 @@ void MacWindow::step(double seconds)
     }
 }
 
-void MacWindow::click(int x, int y)
+namespace {
+void clicked(MacWindow& m, int x, int y, int times, double wait)
 {
     @autoreleasepool {
-        NSView* const v = child(*this);
+        NSView* const v = child(m);
         if (v == nil)
             return;
         const NSPoint p = [v convertPoint:NSMakePoint(x, y) toView:nil]; // the view counts from its top
-        const auto event = [&](NSEventType type) {
+        const auto event = [&](NSEventType type, int n) {
             return [NSEvent mouseEventWithType:type location:p modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
-                windowNumber:v.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:type == NSEventTypeLeftMouseDown ? 1 : 0];
+                windowNumber:v.window.windowNumber context:nil eventNumber:0 clickCount:n pressure:type == NSEventTypeLeftMouseDown ? 1 : 0];
         };
-        [v mouseMoved:event(NSEventTypeMouseMoved)];
-        step(0.1);
-        [v mouseDown:event(NSEventTypeLeftMouseDown)];
-        step(0.1);
-        [v mouseUp:event(NSEventTypeLeftMouseUp)];
-        step(0.1);
+        [v mouseMoved:event(NSEventTypeMouseMoved, 0)];
+        m.step(0.1);
+        for (int n = 1; n <= times; ++n) {
+            [v mouseDown:event(NSEventTypeLeftMouseDown, n)];
+            m.step(wait);
+            [v mouseUp:event(NSEventTypeLeftMouseUp, n)];
+            m.step(wait);
+        }
     }
+}
+} // namespace
+
+void MacWindow::click(int x, int y) { clicked(*this, x, y, 1, 0.1); }
+void MacWindow::doubleClick(int x, int y) { clicked(*this, x, y, 2, 0.05); }
+
+void MacWindow::type(const std::string& keys)
+{
+    static const std::pair<char, unsigned short> codes[] = { { '-', 27 }, { '5', 23 }, { '\r', 36 } };
+    for (const char c : keys)
+        @autoreleasepool {
+            NSView* const v = child(*this);
+            NSString* const s = [NSString stringWithFormat:@"%c", c];
+            unsigned short code = 0;
+            for (const auto& [k, n] : codes)
+                code = k == c ? n : code;
+            for (const NSEventType type : { NSEventTypeKeyDown, NSEventTypeKeyUp }) {
+                NSEvent* const e = [NSEvent keyEventWithType:type location:NSZeroPoint modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
+                    windowNumber:v.window.windowNumber context:nil characters:s charactersIgnoringModifiers:s isARepeat:NO keyCode:code];
+                NSResponder* const to = v.window.firstResponder; // a window that is not active gets no keys from the system
+                type == NSEventTypeKeyDown ? [to keyDown:e] : [to keyUp:e];
+            }
+            step(0.05);
+        }
 }
 
 void MacWindow::move(int x, int y)

@@ -1,0 +1,316 @@
+macOS: keys that are this window's stay here.
+
+While the program says so (want_keys) no key goes on to the host: Escape closed an open menu and REAPER's window with it.
+While a text is typed (want_text) the editing keys with Command come here before the host's menu has them, and a dead key
+(Option+E, then E) makes its accent with the next one.
+
+diff -ruN a/src/context.rs b/src/context.rs
+--- a/src/context.rs	2026-12-31 20:08:43.048128083 +0100
++++ b/src/context.rs	2026-12-31 20:08:43.009845044 +0100
+@@ -65,10 +65,18 @@
+     pub fn want_keys(&self, wanted: bool) {
+         #[cfg(target_os = "windows")]
+         self.inner.keys_wanted.set(wanted);
+-        #[cfg(not(target_os = "windows"))]
++        #[cfg(target_os = "macos")]
++        self.inner.want_keys(wanted);
++        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+         let _ = wanted;
+     }
+ 
++    /// Whether a text is typed for now: then the editing keys come before the host's menu, and dead keys make accents.
++    #[cfg(target_os = "macos")]
++    pub fn want_text(&self, wanted: bool) {
++        self.inner.want_text(wanted);
++    }
++
+     /// If a Tab of the host's brought the keyboard here (Windows) since the last call: whether it goes backward.
+     pub fn entered_by_tab(&self) -> Option<bool> {
+         #[cfg(target_os = "windows")]
+diff -ruN a/src/platform/macos/context.rs b/src/platform/macos/context.rs
+--- a/src/platform/macos/context.rs	2026-12-31 20:08:43.006260501 +0100
++++ b/src/platform/macos/context.rs	2026-12-31 20:08:43.009624844 +0100
+@@ -52,6 +52,14 @@
+         WindowWaker::new(Weak::clone(&self.view))
+     }
+ 
++    pub fn want_keys(&self, wanted: bool) {
++        self.state.keys_wanted.set(wanted);
++    }
++
++    pub fn want_text(&self, wanted: bool) {
++        self.state.text_wanted.set(wanted);
++    }
++
+     pub fn has_focus(&self) -> bool {
+         let Some(view) = self.view.load() else { return false };
+         let Some(window) = view.window() else {
+diff -ruN a/src/platform/macos/dead_keys.rs b/src/platform/macos/dead_keys.rs
+--- a/src/platform/macos/dead_keys.rs	1970-01-01 01:00:00.000000000 +0100
++++ b/src/platform/macos/dead_keys.rs	2026-12-31 20:08:43.009691892 +0100
+@@ -0,0 +1,62 @@
++//! What a key writes after a dead key, by the current keyboard layout. AppKit does this only for views with an input
++//! context.
++
++use objc2_app_kit::{NSEvent, NSEventModifierFlags};
++use std::cell::Cell;
++use std::ffi::c_void;
++use std::ptr::null_mut;
++
++#[link(name = "Carbon", kind = "framework")]
++unsafe extern "C" {
++    static kTISPropertyUnicodeKeyLayoutData: *const c_void;
++    fn TISCopyCurrentKeyboardLayoutInputSource() -> *mut c_void;
++    fn TISGetInputSourceProperty(source: *mut c_void, key: *const c_void) -> *const c_void;
++    fn LMGetKbdType() -> u8;
++    fn UCKeyTranslate(
++        layout: *const c_void, key: u16, action: u16, modifiers: u32, keyboard: u32, options: u32,
++        dead: *mut u32, room: usize, length: *mut usize, text: *mut u16,
++    ) -> i32;
++}
++
++#[link(name = "CoreFoundation", kind = "framework")]
++unsafe extern "C" {
++    fn CFDataGetBytePtr(data: *const c_void) -> *const u8;
++    fn CFRelease(object: *mut c_void);
++}
++
++/// `dead`: the state from the key before, then this one's. None: no layout to go by.
++pub(super) fn translate(event: &NSEvent, dead: &Cell<u32>) -> Option<String> {
++    let flags = event.modifierFlags();
++    // the event record's bits, shifted down as UCKeyTranslate wants them: shift, caps lock, option
++    let modifiers = [
++        (NSEventModifierFlags::Shift, 0x02),
++        (NSEventModifierFlags::CapsLock, 0x04),
++        (NSEventModifierFlags::Option, 0x08),
++    ]
++    .iter()
++    .fold(0, |m, (flag, bit)| if flags.contains(*flag) { m | bit } else { m });
++
++    // SAFETY: the calls as Apple's headers declare them, on the main thread; the layout lives as long as its source
++    unsafe {
++        let source = TISCopyCurrentKeyboardLayoutInputSource();
++        if source == null_mut() {
++            return None;
++        }
++        let data = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData);
++        let mut text = [0u16; 8];
++        let (mut state, mut length, mut failed) = (dead.get(), 0usize, 1);
++        if !data.is_null() {
++            failed = UCKeyTranslate(
++                CFDataGetBytePtr(data).cast(), event.keyCode(), 0, modifiers, LMGetKbdType().into(), 0,
++                &mut state, text.len(), &mut length, text.as_mut_ptr(),
++            );
++        }
++        CFRelease(source);
++        if failed != 0 {
++            dead.set(0);
++            return None;
++        }
++        dead.set(state);
++        Some(String::from_utf16_lossy(&text[..length.min(text.len())]))
++    }
++}
+diff -ruN a/src/platform/macos/keyboard.rs b/src/platform/macos/keyboard.rs
+--- a/src/platform/macos/keyboard.rs	2026-12-31 20:08:43.006339952 +0100
++++ b/src/platform/macos/keyboard.rs	2026-12-31 20:08:43.009579838 +0100
+@@ -34,6 +34,8 @@
+ /// TextInputHandler.mm.
+ pub(crate) struct KeyboardState {
+     last_mods: Cell<NSEventModifierFlags>,
++    /// a dead key waits for the next one
++    dead: Cell<u32>,
+ }
+ 
+ /// Convert a macOS platform key code (keyCode field of NSEvent).
+@@ -259,13 +261,39 @@
+ impl KeyboardState {
+     pub(crate) fn new() -> KeyboardState {
+         let last_mods = Cell::new(NSEventModifierFlags::empty());
+-        KeyboardState { last_mods }
++        KeyboardState { last_mods, dead: Cell::new(0) }
+     }
+ 
+     pub(crate) fn last_mods(&self) -> NSEventModifierFlags {
+         self.last_mods.get()
+     }
+ 
++    /// a text is typed: a dead key alone writes nothing, the next key then has the accent
++    pub(crate) fn process_text_event(&self, event: &NSEvent) -> Option<KeyboardEvent> {
++        let mut e = self.process_native_event(event)?;
++        let named = !matches!(e.key, Key::Character(_)) && code_to_key(e.code).is_some();
++        if e.state != KeyState::Down || is_modifier_code(e.code) {
++            return Some(e);
++        }
++        if named || e.modifiers.intersects(Modifiers::CONTROL | Modifiers::META) {
++            self.dead.set(0);
++            return Some(e);
++        }
++        let before = self.dead.get();
++        if let Some(text) = super::dead_keys::translate(event, &self.dead) {
++            if self.dead.get() != 0 {
++                e.key = Key::Named(NamedKey::Dead);
++            } else if before != 0 && is_valid_key(&text) {
++                e.key = Key::Character(text);
++            }
++        }
++        Some(e)
++    }
++
++    pub(crate) fn forget_dead_key(&self) {
++        self.dead.set(0);
++    }
++
+     pub(crate) fn process_native_event(&self, event: &NSEvent) -> Option<KeyboardEvent> {
+         let event_type = event.r#type();
+         let key_code = event.keyCode();
+diff -ruN a/src/platform/macos/mod.rs b/src/platform/macos/mod.rs
+--- a/src/platform/macos/mod.rs	2026-12-31 20:08:43.006359099 +0100
++++ b/src/platform/macos/mod.rs	2026-12-31 20:08:43.009701781 +0100
+@@ -1,6 +1,7 @@
+ mod context;
+ mod cursor;
+ mod damage;
++mod dead_keys;
+ mod error;
+ mod keyboard;
+ mod timer;
+diff -ruN a/src/platform/macos/view.rs b/src/platform/macos/view.rs
+--- a/src/platform/macos/view.rs	2026-12-31 20:08:43.059208968 +0100
++++ b/src/platform/macos/view.rs	2026-12-31 20:08:43.009671914 +0100
+@@ -22,8 +22,8 @@
+ use objc2::runtime::{NSObjectProtocol, ProtocolObject};
+ use objc2::{msg_send, AllocAnyThread, ClassType, MainThreadMarker};
+ use objc2_app_kit::{
+-    NSApplication, NSDragOperation, NSDraggingInfo, NSEvent, NSFilenamesPboardType, NSTrackingArea,
+-    NSTrackingAreaOptions, NSView, NSWindow,
++    NSApplication, NSDragOperation, NSDraggingInfo, NSEvent, NSEventType, NSFilenamesPboardType,
++    NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindow,
+ };
+ use objc2_foundation::{NSArray, NSNotification, NSPoint, NSPointInRect, NSRect, NSSize, NSString};
+ use objc2_quartz_core::CADisplayLink;
+@@ -732,13 +732,21 @@
+     }
+ 
+     fn key_down(this: ViewRef<Self>, event: &NSEvent) {
+-        if let Some(key_event) = this.keyboard_state.process_native_event(event) {
++        let text = this.state.text_wanted.get();
++        let key_event = if text {
++            this.keyboard_state.process_text_event(event)
++        } else {
++            this.keyboard_state.forget_dead_key();
++            this.keyboard_state.process_native_event(event)
++        };
++        if let Some(key_event) = key_event {
++            let wanted = this.state.keys_wanted.get(); // before the key changes it: Escape closes a menu
+             // Tab moves within this window: a host given it too moves its own focus on, away from here
+             let tab = key_event.code == keyboard_types::Code::Tab
+                 && !key_event.modifiers.intersects(Modifiers::CONTROL | Modifiers::ALT | Modifiers::META);
+             let status = Self::trigger_event(this, Event::Keyboard(key_event));
+ 
+-            if status == EventStatus::Ignored && !tab {
++            if status == EventStatus::Ignored && !tab && !wanted {
+                 unsafe {
+                     let superclass = msg_send![this.view, superclass];
+ 
+@@ -748,6 +756,35 @@
+         }
+     }
+ 
++    fn perform_key_equivalent(this: ViewRef<Self>, event: &NSEvent) -> bool {
++        use keyboard_types::Code;
++        if !this.state.text_wanted.get() || event.r#type() != NSEventType::KeyDown {
++            return false;
++        }
++        let first = this.view.window().and_then(|w| w.firstResponder());
++        if !first.is_some_and(|f| this.view.isEqual(Some(&f))) {
++            return false;
++        }
++        // by the letter: where it is depends on the layout
++        let letter = event.charactersIgnoringModifiers().map(|c| c.to_string().to_lowercase()).unwrap_or_default();
++        let code = match letter.as_str() {
++            "a" => Code::KeyA,
++            "c" => Code::KeyC,
++            "v" => Code::KeyV,
++            "x" => Code::KeyX,
++            "z" => Code::KeyZ,
++            _ => return false,
++        };
++        let modifiers = make_modifiers(event.modifierFlags());
++        if !modifiers.contains(Modifiers::META) || modifiers.intersects(Modifiers::CONTROL | Modifiers::ALT) {
++            return false;
++        }
++        let Some(mut key_event) = this.keyboard_state.process_native_event(event) else { return false };
++        key_event.code = code;
++        Self::trigger_event(this, Event::Keyboard(key_event));
++        true
++    }
++
+     fn key_up(this: ViewRef<Self>, event: &NSEvent) {
+         if let Some(key_event) = this.keyboard_state.process_native_event(event) {
+             let status = Self::trigger_event(this, Event::Keyboard(key_event));
+diff -ruN a/src/platform/macos/window.rs b/src/platform/macos/window.rs
+--- a/src/platform/macos/window.rs	2026-12-31 20:08:43.059230348 +0100
++++ b/src/platform/macos/window.rs	2026-12-31 20:08:43.009636726 +0100
+@@ -213,6 +213,9 @@
+     pub scale_factor: Cell<f64>,
+     pub sizing_strategy: SizingStrategy,
+     pub redraw_requested: Cell<bool>,
++    /// the keys are this window's; a text is typed
++    pub keys_wanted: Cell<bool>,
++    pub text_wanted: Cell<bool>,
+     /// when the last frame's drawing began
+     pub last_frame: Cell<Option<Instant>>,
+ }
+@@ -225,6 +228,8 @@
+             scale_factor: scale_factor.into(),
+             sizing_strategy,
+             redraw_requested: Cell::new(false),
++            keys_wanted: Cell::new(false),
++            text_wanted: Cell::new(false),
+             last_frame: Cell::new(None),
+         }
+     }
+diff -ruN a/src/wrappers/appkit/view/implementation.rs b/src/wrappers/appkit/view/implementation.rs
+--- a/src/wrappers/appkit/view/implementation.rs	2026-12-31 20:08:43.007009972 +0100
++++ b/src/wrappers/appkit/view/implementation.rs	2026-12-31 20:08:43.008966176 +0100
+@@ -143,6 +143,10 @@
+         class.add_method(sel!(mouseExited:), mouse_exited::<V> as extern "C-unwind" fn(_, _, _));
+ 
+         class.add_method(sel!(keyDown:), key_down::<V> as extern "C-unwind" fn(_, _, _));
++        class.add_method(
++            sel!(performKeyEquivalent:),
++            perform_key_equivalent::<V> as extern "C-unwind" fn(_, _, _) -> _,
++        );
+         class.add_method(sel!(keyUp:), key_up::<V> as extern "C-unwind" fn(_, _, _));
+         class.add_method(sel!(flagsChanged:), flags_changed::<V> as extern "C-unwind" fn(_, _, _));
+ 
+@@ -308,6 +312,18 @@
+     V::key_down(inner, event);
+ }
+ 
++extern "C-unwind" fn perform_key_equivalent<V: ViewImpl>(
++    this: &View<V>, _: Sel, event: &NSEvent,
++) -> Bool {
++    if let Some(inner) = this.inner_ref() {
++        if V::perform_key_equivalent(inner, event) {
++            return Bool::YES;
++        }
++    }
++    // SAFETY: Our superclass is NSView
++    unsafe { msg_send![super(this, NSView::class()), performKeyEquivalent: event] }
++}
++
+ extern "C-unwind" fn key_up<V: ViewImpl>(this: &View<V>, _: Sel, event: &NSEvent) {
+     let Some(inner) = this.inner_ref() else { return };
+     V::key_up(inner, event);
+diff -ruN a/src/wrappers/appkit/view.rs b/src/wrappers/appkit/view.rs
+--- a/src/wrappers/appkit/view.rs	2026-12-31 20:08:43.007029519 +0100
++++ b/src/wrappers/appkit/view.rs	2026-12-31 20:08:43.008948983 +0100
+@@ -205,5 +205,6 @@
+ 
+     fn key_down(this: ViewRef<Self>, event: &NSEvent);
+     fn key_up(this: ViewRef<Self>, event: &NSEvent);
++    fn perform_key_equivalent(this: ViewRef<Self>, event: &NSEvent) -> bool;
+     fn flags_changed(this: ViewRef<Self>, event: &NSEvent);
+ }

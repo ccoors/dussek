@@ -1,0 +1,80 @@
+macOS: one delayed redraw at a time.
+
+Each frame of a moving picture asks for its next one with a delay, and so did every frame a mouse move or a value brought in
+between: each such chain went on by itself, up to the screen's 120 frames a second. A frame drawn since answers a request.
+
+diff -ruN a/src/platform/macos/view.rs b/src/platform/macos/view.rs
+--- a/src/platform/macos/view.rs	2026-12-31 20:08:42.895542002 +0100
++++ b/src/platform/macos/view.rs	2026-12-31 20:08:42.847940704 +0100
+@@ -30,7 +30,7 @@
+ use std::cell::{Cell, OnceCell, RefCell};
+ use std::ptr::null;
+ use std::rc::Rc;
+-use std::time::Duration;
++use std::time::{Duration, Instant};
+ 
+ pub enum ViewParentingType {
+     Parented { parent_view: Weak<NSView> },
+@@ -282,6 +282,7 @@
+     fn trigger_frame(this: ViewRef<Self>) {
+         let result = this.window_handler.use_handler(|h| {
+             this.state.redraw_requested.set(false);
++            this.state.last_frame.set(Some(Instant::now()));
+             h.draw()?;
+ 
+             Ok::<(), HandlerError>(())
+diff -ruN a/src/platform/macos/waker.rs b/src/platform/macos/waker.rs
+--- a/src/platform/macos/waker.rs	2026-12-31 20:08:42.893409822 +0100
++++ b/src/platform/macos/waker.rs	2026-12-31 20:08:42.847925014 +0100
+@@ -1,7 +1,7 @@
+ use crate::platform::macos::view::BaseviewView;
+ use crate::wrappers::appkit::{MainThreadBoundWeak, View};
+ use objc2::rc::Weak;
+-use std::time::Duration;
++use std::time::{Duration, Instant};
+ 
+ #[derive(Clone)]
+ pub struct WindowWaker {
+@@ -18,9 +18,13 @@
+     }
+ 
+     pub fn request_redraw_after(&self, duration: Duration) {
+-        self.view.use_on_main_thread_after(duration, |view| {
++        let asked = Instant::now();
++        self.view.use_on_main_thread_after(duration, move |view| {
+             let Some(view) = view.load() else { return };
+             let Some(view) = view.inner() else { return };
++            if !duration.is_zero() && view.state.last_frame.get().is_some_and(|t| t > asked) {
++                return; // a frame came in between, and asked for what it needs itself
++            }
+             view.state.redraw_requested.set(true); // asked for while a frame is drawn: after it too
+             view.set_next_frame_needed(true);
+         })
+diff -ruN a/src/platform/macos/window.rs b/src/platform/macos/window.rs
+--- a/src/platform/macos/window.rs	2026-12-31 20:08:42.873899744 +0100
++++ b/src/platform/macos/window.rs	2026-12-31 20:08:42.847892702 +0100
+@@ -8,6 +8,7 @@
+ use objc2_foundation::{NSSize, NSString};
+ use std::cell::Cell;
+ use std::rc::Rc;
++use std::time::Instant;
+ 
+ use crate::platform::macos::view::{BaseviewView, ViewParentingType};
+ use crate::platform::Result;
+@@ -212,6 +213,8 @@
+     pub scale_factor: Cell<f64>,
+     pub sizing_strategy: SizingStrategy,
+     pub redraw_requested: Cell<bool>,
++    /// when the last frame's drawing began
++    pub last_frame: Cell<Option<Instant>>,
+ }
+ 
+ impl WindowSharedState {
+@@ -222,6 +225,7 @@
+             scale_factor: scale_factor.into(),
+             sizing_strategy,
+             redraw_requested: Cell::new(false),
++            last_frame: Cell::new(None),
+         }
+     }
+ }

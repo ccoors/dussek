@@ -121,6 +121,7 @@ impl Pad {
         let words: Vec<String> = scene.morph.iter().map(|(name, w)| format!("{name} {:.0} %", w * 100.0)).collect();
         ui.ctx().accesskit_node_builder(s.id, |b| {
             b.set_role(Role::Slider);
+            b.set_orientation(egui::accesskit::Orientation::Horizontal);
             b.set_label(i.name.as_str());
             b.set_value(words.join(", "));
             b.set_description(i.tip.as_str());

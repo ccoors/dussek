@@ -289,9 +289,11 @@ private:
 #endif
         const uint64_t now = nowMs();
         const WindowSize least = minimumSize();
-        const uint32_t width = fResize.pending(now) ? fAsked : size().width; // the host may not have answered the last one yet
+        WindowSize here = size();
+        fZoomedOff.from(here.width, here.height);
+        const uint32_t width = fResize.pending(now) ? fAsked : here.width; // the host may not have answered the last one yet
         fAsked = std::max(least.width, (uint32_t)std::lround(width * (double)percent / fZoom));
-        const WindowSize s = { fAsked, fResize.zoomed(size().height, fZoom, percent, least.height, now) };
+        const WindowSize s = { fAsked, fResize.zoomed(here.height, fZoom, percent, least.height, now) };
         fZoom = percent;
         if (fParent == 0 || fOwner.requestSize(s)) {
             setSize(s);
@@ -301,6 +303,8 @@ private:
             if (fParent == 0)
                 keepNativeWindowOnScreen(pe_window_handle(fWindow));
 #endif
+            const WindowSize got = size();
+            fZoomedOff = fParent == 0 ? ZoomedOff { { s.width, s.height }, { got.width, got.height } } : ZoomedOff {};
         } else
             fResize = {}; // refused: as large as it was
     }
@@ -313,6 +317,7 @@ private:
     WindowModel fModel;
     int fZoom;
     WindowResizeTracker fResize;
+    ZoomedOff fZoomedOff;
     uint32_t fAsked = 0, fSeen = 0; // the width asked for last; the height the window had last
     PeWindow* fWindow = nullptr;
 #ifdef __APPLE__

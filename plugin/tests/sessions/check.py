@@ -103,6 +103,7 @@ def peak(wav: Path) -> float:
 
 # the window as it opens and at 150 %; a slider in it, and its parameter's ID and symbol
 SIZE, LARGE = "1024x700", "1536x1050"
+VALUE = {"dussek": "985,142", "weidinger": "520,23"}  # its value as text, there
 SLIDER = {"dussek": ("800,142", 8, "hammer_hardness"), "weidinger": ("450,23", 0, "volume")}
 
 
@@ -156,12 +157,12 @@ def window(b, plugin: str, fmt: str) -> list[str]:
 def mac_window(b, plugin: str) -> list[str]:
     """macOS: the CLAP's window in a host's and on its own; its edits reach the host, closed and opened again too"""
     at, slider, _ = SLIDER[plugin]
-    said = subprocess.run([b.host("clap"), b.folder / f"{plugin}.clap", s.PLUGINS[plugin]["clap"], "--window", b.work / "w", "--click", at],
+    said = subprocess.run([b.host("clap"), b.folder / f"{plugin}.clap", s.PLUGINS[plugin]["clap"], "--window", b.work / "w", "--click", at, "--value", VALUE[plugin]],
                           env={**os.environ, **b.env}, capture_output=True, text=True, timeout=120)
     got = dict(l.split(": ", 1) for l in said.stdout.splitlines() if ": " in l)
     edit = rf" begin {slider} set {slider}=\S+ end {slider}"
     want = {"opened": f"{SIZE}, inside {SIZE}", "a click, not active": edit, "a click, playing": edit, "resized": "1100x800", "again": "1100x800", "a click there": edit,
-            "drawn after one move": r"([2-9]|\d\d+), \d+ before it", "on its own": "1, closed 0", "closed by the player": "0, closed 1", "shown again": "1", "destroyed": "0"}
+            "typed": rf" begin {slider} set {slider}=-5 end {slider}", "drawn in two seconds with a panel open": r"[2-7]\d", "drawn after one move": r"([2-9]|\d\d+), \d+ before it", "on its own": "1, closed 0", "closed by the player": "0, closed 1", "shown again": "1", "destroyed": "0"}
     wrong = [f"{k}: {got.get(k)!r}" for k, v in want.items() if not re.fullmatch(v, got.get(k, ""))]
     return wrong + ([f"exit {said.returncode}: {said.stderr[-600:]}"] if said.returncode != 0 or wrong else [])
 
@@ -176,6 +177,9 @@ def au_window(b, plugin: str) -> list[str]:
         return [f"exit {said.returncode}: {said.stdout[-300:]} {said.stderr[-600:]}"]
     small = re.search(r"^smaller: (\d+)x(\d+)$", said.stdout, re.M)
     wrong = [] if small and small.groups() == ("700", "524") else [f"in a smaller window the view is {small and small.group(0)}"]
+    alone = re.search(r"^smaller, left alone: (\S+)$", said.stdout, re.M)
+    if not alone or alone.group(1) != "700x524":
+        wrong.append(f"in a host that leaves it alone the view is {alone and alone.group(1)}")
     return wrong + [f"{what}: the view is {size}, the parameter went from {a} to {z}, the session is {kept}" for what, size, a, z, kept in got
             if size != "1024x724" or a == z or kept != "changed"]  # 24 below the page: GarageBand's resize target covers them
 

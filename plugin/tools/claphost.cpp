@@ -592,6 +592,7 @@ struct WindowHost : HostWindow {
 };
 
 #ifdef PE_HOST_COCOA
+int valueX = 0, valueY = 0; // --value: where its value stands as text (macOS)
 void windowed(const clap_plugin_factory_t* factory, const char* id, const std::string&, int x, int y)
 {
     WindowHost h(factory, id);
@@ -640,6 +641,21 @@ void windowed(const clap_plugin_factory_t* factory, const char* id, const std::s
     h.gui->set_size(h.p, first.first, first.second);
     h.run(0.5);
     say("a click there", click(x));
+    h.run(1);
+    h.edits();
+    h.doubleClick(valueX, valueY); // its text is chosen: what is typed takes its place
+    h.type("-5\r");
+    h.run(0.5);
+    say("typed", h.edits());
+    h.click(145, 685); // the Analysis panel, which draws 30 pictures a second, and no more after the mouse's
+    for (int k = 0; k < 20; ++k) {
+        h.move(x + k, y);
+        h.run(0.03);
+    }
+    h.run(0.5);
+    const int open = h.drawn();
+    h.run(2);
+    say("drawn in two seconds with a panel open", std::to_string(h.drawn() - open));
     h.close();
     if (!h.gui->create(h.p, kWindowApi, true) || !h.gui->show(h.p))
         fail("the window of its own was not created");
@@ -895,6 +911,9 @@ try {
         else if (o == "--hostile") odd = next();
         else if (o == "--reset") resets = true;
         else if (o == "--window") window = next();
+#ifdef __APPLE__
+        else if (o == "--value") { if (std::sscanf(next().c_str(), "%d,%d", &valueX, &valueY) != 2) fail("--value x,y"); }
+#endif
         else if (o == "--click") { if (std::sscanf(next().c_str(), "%d,%d", &clickX, &clickY) != 2) fail("--click x,y"); }
         else if (o == "--render") { events = next(); wav = next(); number(seconds); }
         else if (o == "--rate") number(rate);

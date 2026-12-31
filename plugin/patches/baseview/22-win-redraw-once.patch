@@ -1,0 +1,33 @@
+Windows: one delayed redraw at a time.
+
+As on macOS (21-mac-redraw-once.patch): a frame drawn answers the requests still waiting.
+
+diff -ruN a/src/platform/win/window.rs b/src/platform/win/window.rs
+--- a/src/platform/win/window.rs	2026-12-31 20:08:42.970306269 +0100
++++ b/src/platform/win/window.rs	2026-12-31 20:08:42.927547396 +0100
+@@ -345,6 +345,7 @@
+         handler.poll();
+ 
+         self.window_state.redraw_requested.set(false);
++        self.shared_state.delayed_redraw_timers.clear(); // the frame asks for what it needs itself
+         if let Err(e) = handler.draw() {
+             warn!("Error while rendering frame: {}", e);
+             self.window_state.request_close();
+diff -ruN a/src/wrappers/win32/timer.rs b/src/wrappers/win32/timer.rs
+--- a/src/wrappers/win32/timer.rs	2026-12-31 20:08:42.925173533 +0100
++++ b/src/wrappers/win32/timer.rs	2026-12-31 20:08:42.926505947 +0100
+@@ -150,6 +150,14 @@
+         Ok(true)
+     }
+ 
++    pub fn clear(&self) {
++        for id in self.timers.take() {
++            if let Some(window) = self.timer_window.get() {
++                let _ = window.kill_timer(id);
++            }
++        }
++    }
++
+     fn pop_if_exists(&self, id: TimerId) -> bool {
+         let mut timers = self.timers.borrow_mut();
+         let Some(index) = timers.iter().position(|&t| t == id) else { return false };

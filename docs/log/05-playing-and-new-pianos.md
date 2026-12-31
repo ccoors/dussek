@@ -5626,6 +5626,15 @@ has a Window menu (Close, Minimize, Enter Full Screen, with their keys), stays o
 On every system: a control the keys go to is scrolled into view (the arrow keys moved a microphone nobody saw chosen), the drawing's scroll bar stands
 beside its values, and the header's volume is not cut.
 
-**Checked**: `ui_tests` (283; about 120 tests of the old layout's pixels went with it), the crate's 154 without a display, the session checks with windows opened, resized
-and closed in every format on Linux, also on Ubuntu 22.04; the Windows program's tests in CI. By hand on Windows 11 (REAPER, over Remote Desktop), and with NVDA by the reporter of issue 17. On a Mac by hand before the fixes above, VoiceOver only in part; the fixes by automatic checks alone.
+A second round on that Mac found those gone but one, and more. With a panel open the CPU stood two to four times as high (Dussek's analysis 26.9 % for 7.0): every
+picture asks for the next one with a delay, baseview kept each request, so each one the mouse brought in between began a chain of its own. A picture answers the requests
+before it now (patches 21, 22: Windows had the same). REAPER sizes only its own view around an AudioUnit's: ours looks at it and keeps its margins (clap-wrapper's patch 14). Escape
+in a menu closed REAPER's window too: while the page wants the keys none goes on; while a text is typed Command+A, C, V, X and Z come here before a host's
+menu, and a dead key makes its accent (patch 23). The view fills a window that came into full screen (patch 24).
+On every system: a double click on a value chooses all of it (a slow one chose a word, and typing left the rest), an open text field takes the keyboard back,
+Tab goes on from what was clicked, Return opens a menu again that Escape has closed (standalone), the entry of a menu the keyboard is on has a frame, and a window
+zoomed past the screen comes back to its size.
+
+**Checked**: `ui_tests` (284; about 120 tests of the old layout's pixels went with it), the crate's 159 without a display, the session checks with windows opened, resized
+and closed in every format on Linux, also on Ubuntu 22.04; the Windows program's tests in CI. By hand on Windows 11 (REAPER, over Remote Desktop), and with NVDA by the reporter of issue 17. On a Mac by hand twice, VoiceOver only in part; the second round's fixes by automatic checks, or (accents, the editing keys, full screen) by none yet.
 What a project keeps still carries DPF's names (step 288), and the standalone's `NativeDriver.cpp`, begun as a file of DPF's, its author's notice.

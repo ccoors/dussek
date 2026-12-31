@@ -16,6 +16,8 @@ struct MacWindow {
     void make(unsigned width, unsigned height);
     void unmake();
     void size(unsigned width, unsigned height);
+    /// whether what stands in the window is sized with it (REAPER: not)
+    void follows(bool on);
     /// what a plugin's view goes into (NSView)
     void* handle() const;
     void put(void* view);
@@ -26,6 +28,9 @@ struct MacWindow {
     void step(double seconds = 0.01);
     /// in the plugin's view, from its upper left
     void click(int x, int y);
+    /// a quick second click; keys to who has the keyboard: a character each, \r: Return
+    void doubleClick(int x, int y);
+    void type(const std::string& keys);
     /// the mouse comes there and stays
     void move(int x, int y);
     /// pictures drawn so far, by every OpenGL window of the program

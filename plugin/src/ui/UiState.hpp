@@ -41,6 +41,12 @@ bool saveZoom(const std::string& config, int zoom); // the folder made if missin
 UiState initialUiState(const std::string& config);
 /// Parameters reset by the Reset button (all but the device's own, `isRuntimeParam`).
 std::vector<uint32_t> resetParams();
+/// The size a zoom step asked for where the screen had no room for it: the next step goes from there (200 % and back)
+struct ZoomedOff {
+    uint32_t wanted[2] = {}, got[2] = {};
+    /// the size to scale: the one asked for while the window still has what it got instead
+    void from(uint32_t& w, uint32_t& h) const { if (w == got[0] && h == got[1]) { w = wanted[0]; h = wanted[1]; } }
+};
 /// Tracks asynchronous size requests made by zoom changes. An unmatched host resize rebases the
 /// tracker; unanswered requests expire so later zooms can use the current host size.
 class WindowResizeTracker {

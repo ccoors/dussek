@@ -206,6 +206,8 @@ impl egui_baseview::App for App {
         let keys = self.page.wants_keys(ui.ctx());
         frame.set_key_capture(if keys { KeyCapture::CaptureAll } else { KeyCapture::IgnoreAll });
         frame.baseview_window().want_keys(keys);
+        #[cfg(target_os = "macos")]
+        frame.baseview_window().want_text(self.page.typing.is_some() || self.page.ask.is_some());
         // a new size: what was laid out by the last frame's (the tabs' second row) once more
         let size = ui.ctx().content_rect().size();
         if std::mem::replace(&mut self.size, size) != size {
@@ -291,6 +293,7 @@ pub unsafe extern "C" fn pe_window_open(s: *const PeWindowSetup) -> *mut PeWindo
         page.panels.reader = Some(s.reader);
         page.bottom = s.bottom as f32;
         page.edges = cfg!(windows) && s.parent != 0;
+        page.alone = s.program;
         let app = App { ctx: None, zoom: 1.0, size: egui::Vec2::ZERO, shared: shared.clone(), page };
         let asked = Rc::new(Cell::new(None));
         let host = Host::new().with_main_thread(Woken).with_callbacks(Sizes(asked.clone()));
