@@ -3,7 +3,7 @@
 A C++ plugin around the engine's C interface, as LV2, CLAP, VST3 and a JACK standalone, on
 macOS also an AudioUnit (AUv2, for Logic Pro and GarageBand). The formats and the standalone are our own, the VST3 and the
 AudioUnit made from the CLAP; the window is drawn by egui. LV2 and the standalone are the main
-targets; all four are tested on Linux, Windows and macOS, the AudioUnit on macOS too (the new window there by hand three times, its last fixes not yet). The macOS build is
+targets; all four are tested on Linux, Windows and macOS, the AudioUnit on macOS too (the new window there by hand three times). The macOS build is
 universal (Apple silicon and Intel): CI runs its UI tests on both chips (Intel under Rosetta) and
 the AudioUnits through Apple's `auval`. The brass are
 a second plugin's, built from the same sources and shipped in the same release as a preview: [Weidinger](brass.md).
@@ -221,7 +221,7 @@ The header's buttons:
     tab's Detail stays too, with Reset and with every preset.
 
 The selected tab, the zoom and the bottom's panel are saved with the session. The zoom last picked
-is kept for the next window (`window.txt` in the config folder, beside the MIDI map; the standalone
+is kept for the next window, a plugin's too until it has a zoom of its own (`window.txt` in the config folder, beside the MIDI map; the standalone
 also saves its window's size, for the screen's scale, and position, centered on screen on first launch). The standalone saves
 its last session (`session.txt` in the config folder, `weidinger-session.txt` for Weidinger:
 instrument, parameters, sound states and UI state) and restores it on launch.

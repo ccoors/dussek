@@ -5660,7 +5660,13 @@ A third round found the AudioUnit's size, the full screen, the double click and 
 its window, and in a name Space started playback and Command+V did nothing: REAPER looks at every key in its application's `sendEvent:`, before any view gets it. There,
 and only while the page wants the keys, our window comes first now (patch 25). The letter after a dead key was lost: the layout's translation seems to leave a state beside the
 letter it writes, which was taken for another dead key. Tab goes on from a clicked tab, choice or button too, not only from a slider or a menu.
+A plugin opened for the first time took the last zoom, but told the host the size at 100 %: 200 % stood in a window for 100, and 100 % chosen there
+halved that. The next zoom goes from the size it wanted now, and on macOS the host is told the size with the zoom, as far as the screen has room. A session's own
+zoom is there from the start; it came after the window's size and scaled it.
+Not mended: AccessKit's classes have fixed names, so of two plugin files with it in one process (Dussek and Weidinger, or a CLAP and a VST3) only the first
+loaded has anything for a screen reader.
 
 **Checked**: `ui_tests` (284; about 120 tests of the old layout's pixels went with it), the crate's 160 without a display, the session checks with windows opened, resized
-and closed in every format on Linux, also on Ubuntu 22.04; the Windows program's tests in CI. By hand on Windows 11 (REAPER, over Remote Desktop), and with NVDA by the reporter of issue 17. On a Mac by hand three times, VoiceOver only in part; the third round's fixes by automatic checks alone, in a test host that takes every key first as REAPER does.
+and closed in every format on Linux, also on Ubuntu 22.04; the Windows program's tests in CI. By hand on Windows 11 (REAPER, over Remote Desktop), and with NVDA by the reporter of issue 17. On a Mac by hand three times, VoiceOver only in part. The third round's fixes there too, in REAPER (every format; clicks and keys sent from inside the program) and in GarageBand, partly by hand;
+not with the German layout.
 What a project keeps still carries DPF's names (step 289), and the standalone's `NativeDriver.cpp`, begun as a file of DPF's, its author's notice.

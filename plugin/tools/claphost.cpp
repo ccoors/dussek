@@ -500,7 +500,13 @@ struct WindowHost : HostWindow {
         const auto* const timer = (const clap_plugin_timer_support_t*)p->get_extension(p, CLAP_EXT_TIMER_SUPPORT);
         const auto* const params = (const clap_plugin_params_t*)p->get_extension(p, CLAP_EXT_PARAMS);
         const clap_output_events_t o = sink();
-        for (int n = (int)(seconds / 0.01); n-- > 0; step()) {
+#ifdef PE_HOST_COCOA // a step can take a whole picture, long where only the processor draws
+        const auto until = std::chrono::steady_clock::now() + std::chrono::duration<double>(seconds);
+        const auto over = [&] { return std::chrono::steady_clock::now() > until; };
+#else
+        const auto over = [] { return false; };
+#endif
+        for (int n = (int)(seconds / 0.01), first = n; n-- > 0 && (n > first - 3 || !over()); step()) {
             for (const auto& [id, ms] : std::map<clap_id, uint32_t>(timers))
                 timer->on_timer(p, id);
             if (playing) {

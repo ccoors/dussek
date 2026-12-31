@@ -46,6 +46,7 @@ struct ModelSetup {
     bool standalone = false;
     std::string binary;  // this plugin's file, or the standalone's
     std::string config;  // the folder for window.txt and session.txt
+    std::string ui;      // the plugin's UI state as the window opens, empty: none of its own yet
     std::string presets; // the user's presets' folder
     std::string midiMap; // its file
     std::function<CatalogPtr()> catalog;

@@ -385,10 +385,15 @@ bool saveZoom(const std::string& config, int zoom)
     return saveWindowPlacement(config, s);
 }
 
-UiState initialUiState(const std::string& config)
+int openingZoom(const std::string& config, const std::string& ui)
+{
+    return ui.empty() ? loadSavedZoom(config) : parseSavedZoom(ui);
+}
+
+UiState initialUiState(const std::string& config, const std::string& ui)
 {
     UiState s;
-    s.zoom = loadSavedZoom(config);
+    s.zoom = openingZoom(config, ui);
     return s;
 }
 }

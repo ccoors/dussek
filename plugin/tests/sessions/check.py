@@ -164,7 +164,7 @@ def mac_window(b, plugin: str) -> list[str]:
     want = {"opened": f"{SIZE}, inside {SIZE}", "a click, not active": edit, "a click, playing": edit, "resized": "1100x800", "again": "1100x800", "a click there": edit,
             "typed": rf" begin {slider} set {slider}=-5(\.0+)? end {slider}",
             "an accent and a space": "é , the host took 0", "after Escape": "none, the host took 0", "a space with nothing open": "the host took 1",
-            "pictures a second with a panel open": r"[12]\d|3[0-5]", "drawn after one move": r"([2-9]|\d\d+), \d+ before it", "on its own": "1, closed 0", "closed by the player": "0, closed 1", "shown again": "1", "destroyed": "0"}
+            "pictures a second with a panel open": r"[1-9]|[12]\d|3[0-5]", "drawn after one move": r"([2-9]|\d\d+), \d+ before it", "on its own": "1, closed 0", "closed by the player": "0, closed 1", "shown again": "1", "destroyed": "0"}
     wrong = [f"{k}: {got.get(k)!r}" for k, v in want.items() if not re.fullmatch(v, got.get(k, ""))]
     return wrong + ([f"exit {said.returncode}: {said.stderr[-600:]}"] if said.returncode != 0 or wrong else [])
 

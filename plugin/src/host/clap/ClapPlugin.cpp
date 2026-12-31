@@ -175,6 +175,7 @@ private:
     static constexpr const char* kSizeKey = "window_size"; // the session's, no state of the plugin's
     std::string windowSize() const;
     void setWindowSize(const std::string& text);
+    std::string uiState() const;
     double unit() const
     {
 #ifdef __APPLE__
@@ -191,6 +192,7 @@ private:
     double fScale = 0; // the host's; 0: it named none
     WindowSize fSize { 0, 0 }; // the next window's in the host's units, 0: the default
     double fSizeScale = 0;     // the host's, then
+    bool fHadWindow = false;   // here or in the session: the UI state is its own, also where it is the default one
     uintptr_t fParent = 0, fTransient = 0;
     std::string fTitle;
     std::vector<bool> fGestures; // the ones begun
@@ -669,6 +671,7 @@ void ClapPlugin::destroyWindow()
         const WindowSize s = fWindow->size();
         fSize = { (uint32_t)(s.width / unit()), (uint32_t)(s.height / unit()) };
         fSizeScale = fScale > 0 ? fScale : fWindow->scale();
+        fHadWindow = true;
     }
     fWindow.reset();
     for (uint32_t i = 0; i < fGestures.size(); ++i)
@@ -689,10 +692,20 @@ std::string ClapPlugin::windowSize() const
     if (scale <= 0)
         scale = 1;
     const double k = scale / unit();
-    const WindowSize d = Window::defaultSize();
+    const WindowSize d = Window::openingSize(uiState());
     if (s.width == 0 || (s.width == (uint32_t)std::lround(d.width * k) && s.height == (uint32_t)std::lround(d.height * k)))
         return {};
     return std::to_string(s.width) + " " + std::to_string(s.height) + " " + formatValue((float)scale);
+}
+
+/// what a window opens with. Empty: none was open yet, the player's last zoom counts
+std::string ClapPlugin::uiState() const
+{
+    std::string s = fPlugin->getState("ui");
+    for (uint32_t i = 0; !fHadWindow && i < fStates.size(); ++i)
+        if (const StateDesc d = fPlugin->state(i); d.key == "ui" && d.defaultValue == s)
+            return {};
+    return s;
 }
 
 /// an open window stays as it is
@@ -710,6 +723,7 @@ void ClapPlugin::setWindowSize(const std::string& text)
         return;
     fSize = { (uint32_t)v[0], (uint32_t)v[1] };
     fSizeScale = v[2];
+    fHadWindow = true;
 }
 
 bool ClapPlugin::openWindow()
@@ -718,7 +732,7 @@ bool ClapPlugin::openWindow()
         return true;
     if (!fGui || (!fFloating && fParent == 0))
         return false;
-    fWindow = Window::open(*this, fParent, fScale);
+    fWindow = Window::open(*this, fParent, fScale, uiState());
     if (fWindow == nullptr)
         return false;
 #ifndef __APPLE__ // points there, whatever the screen
@@ -807,7 +821,7 @@ const clap_plugin_gui_t* ClapPlugin::gui()
                 *h = s.fSize.height;
                 return true;
             }
-            const WindowSize size = s.fWindow != nullptr ? s.fWindow->size() : Window::defaultSize();
+            const WindowSize size = s.fWindow != nullptr ? s.fWindow->size() : Window::openingSize(s.uiState());
             const double k = s.fWindow != nullptr ? 1 / s.unit() : s.fScale > 0 ? s.fScale : 1;
             *w = (uint32_t)(size.width * k);
             *h = (uint32_t)(size.height * k);
@@ -834,7 +848,7 @@ const clap_plugin_gui_t* ClapPlugin::gui()
             if (w < 2 || h < 2)
                 return false;
             if (s.fWindow == nullptr) { // REAPER knows it before the window has a parent
-                const WindowSize d = Window::defaultSize();
+                const WindowSize d = Window::openingSize(s.uiState());
                 if (s.fScale <= 0 && w == d.width && h == d.height) {
                     s.fSize = {}; // what get_size() said before the scale: the default, at any
                 } else if (w != s.fSize.width || h != s.fSize.height) {

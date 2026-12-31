@@ -63,7 +63,7 @@ WindowModel::WindowModel(host::WindowOwner& owner, WindowPort& port, ModelSetup 
     , fSetup(std::move(setup))
     , fCatalog(fSetup.catalog())
     , fChoice(pe::choose(*fCatalog, "", fSetup.kind))
-    , fState(initialUiState(fSetup.config)) // the scale last picked; a host's saved state, when it comes, wins
+    , fState(initialUiState(fSetup.config, fSetup.ui)) // the scale last picked; a host's saved state wins
     , fUserPresets(loadUserPresets(fSetup.kind, fSetup.presets))
     , fMap(MidiMap::load(fSetup.midiMap, fSetup.kind))
 {

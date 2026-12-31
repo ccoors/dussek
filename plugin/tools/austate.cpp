@@ -175,7 +175,7 @@ int main(int argc, char** argv)
                 w.size(700, 500);
                 run(0.5);
                 std::printf("%s: %s\n", what == "opened" ? "smaller" : "smaller, left alone", w.place().c_str());
-                w.size(1024, 700); // the session keeps the size
+                w.size(1024, what == "again" ? 724 : 700); // the session keeps the size
                 run(0.5);
             }
             if (what == "again")

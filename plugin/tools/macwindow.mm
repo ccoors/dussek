@@ -6,6 +6,7 @@
 #import <Carbon/Carbon.h>
 #import <objc/runtime.h>
 
+#include <algorithm>
 #include <cstdio>
 
 namespace pe::tool {
@@ -73,10 +74,10 @@ void MacWindow::step(double seconds)
     @autoreleasepool {
         NSDate* const until = [NSDate dateWithTimeIntervalSinceNow:seconds];
         do {
-            NSEvent* const e = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:until inMode:NSDefaultRunLoopMode dequeue:YES];
-            if (e == nil)
-                break;
-            [NSApp sendEvent:e];
+            // one thing at a time: where drawing is slow the next picture is always due, and waiting for an event never ends
+            CFRunLoopRunInMode(kCFRunLoopDefaultMode, std::max(0.0, until.timeIntervalSinceNow), true);
+            while (NSEvent* const e = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:NSDate.distantPast inMode:NSDefaultRunLoopMode dequeue:YES])
+                [NSApp sendEvent:e];
         } while (until.timeIntervalSinceNow > 0);
     }
 }
@@ -130,8 +131,12 @@ void MacWindow::type(const std::string& keys)
 
 void MacWindow::takesKeys()
 {
-    method_setImplementation(class_getInstanceMethod(NSBundle.class, @selector(bundleIdentifier)),
-        imp_implementationWithBlock(^NSString*(id) { return @"com.cockos.reaper"; }));
+    const SEL named = @selector(bundleIdentifier);
+    const Method id_ = class_getInstanceMethod(NSBundle.class, named);
+    const IMP own = method_getImplementation(id_);
+    method_setImplementation(id_, imp_implementationWithBlock(^NSString*(NSBundle* b) { // the graphics driver looks for its own bundle
+        return b == NSBundle.mainBundle ? @"com.cockos.reaper" : ((NSString* (*)(id, SEL))own)(b, named);
+    }));
     const SEL name = @selector(sendEvent:);
     const Method m = class_getInstanceMethod([NSApp class], name);
     const IMP before = method_getImplementation(m);

@@ -37,8 +37,10 @@ bool queryWindowPlacementFromNativeWindow(uintptr_t nativeWindowHandle, WindowPl
 int parseSavedZoom(const std::string& text);   // a zoom step, else 100
 int loadSavedZoom(const std::string& config);   // 100 without the file
 bool saveZoom(const std::string& config, int zoom); // the folder made if missing
-/// a new window's state: the defaults, at the kept scale
-UiState initialUiState(const std::string& config);
+/// a new window's: that of the plugin's own state `ui`, empty: the kept one
+int openingZoom(const std::string& config, const std::string& ui);
+/// a new window's state: the defaults, at the opening zoom
+UiState initialUiState(const std::string& config, const std::string& ui = {});
 /// Parameters reset by the Reset button (all but the device's own, `isRuntimeParam`).
 std::vector<uint32_t> resetParams();
 /// The size a zoom step asked for where the screen had no room for it: the next step goes from there (200 % and back)

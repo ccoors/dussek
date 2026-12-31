@@ -29,8 +29,11 @@ class Window {
 public:
     /// `parent`: the host's window, 0 for a floating one. `scale`: the host's, 0 for the desktop's.
     /// nullptr: no window can be made. `owner` outlives it.
-    static std::unique_ptr<Window> open(WindowOwner& owner, uintptr_t parent, double scale);
+    /// `ui`: the plugin's UI state, whose zoom it opens at; empty: the last one picked.
+    static std::unique_ptr<Window> open(WindowOwner& owner, uintptr_t parent, double scale, const std::string& ui = {});
     static WindowSize defaultSize(); // at a scale of 1
+    /// what a host is told before the window is there, at a scale of 1. macOS: with the zoom, as far as the screen has room
+    static WindowSize openingSize(const std::string& ui);
     virtual ~Window() = default;
 
     virtual void parameterChanged(uint32_t index, float value) = 0;

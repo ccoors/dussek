@@ -437,6 +437,9 @@ TEST(the_scale_is_kept_for_the_next_window)
     CHECK(pe::loadSavedZoom(dir) == 100); // nothing saved yet
     CHECK(pe::saveZoom(dir, 150) && pe::loadSavedZoom(dir) == 150);
     CHECK(pe::initialUiState(dir).zoom == 150 && pe::initialUiState(dir).tab == 0);
+    // a window's first zoom: the plugin's own state's, else the one kept
+    CHECK(pe::openingZoom(dir, "") == 150 && pe::openingZoom(dir, pe::formatUiState(pe::UiState {})) == 100);
+    CHECK(pe::openingZoom(dir, "tab=2;zoom=100") == 100 && pe::initialUiState(dir, "tab=2;zoom=125").zoom == 125);
     CHECK(pe::parseSavedZoom("zoom=175\n") == 175 && pe::parseSavedZoom("zoom=137\n") == 100
           && pe::parseSavedZoom("") == 100 && pe::parseSavedZoom("zoom=x") == 100);
     CHECK(!pe::saveZoom("", 150) && pe::loadSavedZoom("") == 100); // no config folder known

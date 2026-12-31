@@ -22,6 +22,7 @@
 #endif
 #ifdef __APPLE__
 #include <CoreFoundation/CoreFoundation.h>
+#include <CoreGraphics/CoreGraphics.h>
 #ifdef PE_STANDALONE_UI
 #include "host/standalone/MacLoop.hpp"
 #endif
@@ -51,19 +52,22 @@ uint64_t nowMs()
     return (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-ModelSetup setup(const std::string& resources)
+ModelSetup setup(const std::string& resources, const std::string& ui)
 {
     setMessagesPlugin(kKind); // the catalog's lines name this plugin
-    return ModelSetup::of(kKind, kStandalone, binary(), resources);
+    ModelSetup s = ModelSetup::of(kKind, kStandalone, binary(), resources);
+    s.ui = ui;
+    return s;
 }
 
 class EguiWindow final : public Window, private WindowPort {
 public:
-    EguiWindow(WindowOwner& owner, uintptr_t parent, double scale)
+    EguiWindow(WindowOwner& owner, uintptr_t parent, double scale, const std::string& ui)
         : fOwner(owner)
         , fParent(parent)
         , fScale(scale)
-        , fModel(owner, *this, setup(owner.resources()))
+        , fModel(owner, *this, setup(owner.resources(), ui))
+        , fOpening(parent != 0 ? Window::openingSize(ui) : WindowSize {})
         , fZoom(fModel.zoom())
     {
         make();
@@ -199,8 +203,13 @@ private:
 #endif
         const double k = fZoom / 100.0;
         const auto at = [k](uint32_t x) { return (uint32_t)std::lround(x * k); };
+        WindowSize first = { at(kWidth), at(kHeight + kBottom) };
+#ifdef __APPLE__
+        if (fParent != 0)
+            first = fOpening; // as the host was told
+#endif
         const PeWindowSetup s = { fTitle.c_str(), PE_PLUGIN_BRAND "-" PE_PLUGIN_NAME, kStandalone, kPeWindowIcon, std::size(kPeWindowIcon), fParent,
-            fScale, at(kWidth), at(kHeight + kBottom), kLeastWidth, kLeastHeight, kBottom, WindowModel::ids(),
+            fScale, first.width, first.height, kLeastWidth, kLeastHeight, kBottom, WindowModel::ids(),
             [](uint32_t id, float value, char* out, size_t size) { std::snprintf(out, size, "%s", id < kParamCount ? formatValue(id, value).c_str() : ""); },
             reader() };
         fWindow = pe_window_open(&s);
@@ -290,6 +299,12 @@ private:
         const uint64_t now = nowMs();
         const WindowSize least = minimumSize();
         WindowSize here = size();
+        if (fAsOpened) { // a host gave it this much: another zoom goes from what it wanted
+            const double k = scale(), z = fZoom / 100.0; // an AudioUnit's view is made before it is on a screen: not known then
+            const auto at = [k](double x) { return (uint32_t)std::lround(x * k); };
+            fZoomedOff = { { at(kWidth * z), at((kHeight + kBottom) * z) }, { at(fOpening.width), at(fOpening.height) } };
+            fAsOpened = false;
+        }
         fZoomedOff.from(here.width, here.height);
         const uint32_t width = fResize.pending(now) ? fAsked : here.width; // the host may not have answered the last one yet
         fAsked = std::max(least.width, (uint32_t)std::lround(width * (double)percent / fZoom));
@@ -315,9 +330,11 @@ private:
     std::string fTitle = PE_PLUGIN_NAME;
     uintptr_t fTransient = 0;
     WindowModel fModel;
+    const WindowSize fOpening; // in a host
     int fZoom;
     WindowResizeTracker fResize;
     ZoomedOff fZoomedOff;
+    bool fAsOpened = fParent != 0; // no other zoom picked yet
     uint32_t fAsked = 0, fSeen = 0; // the width asked for last; the height the window had last
     PeWindow* fWindow = nullptr;
 #ifdef __APPLE__
@@ -330,9 +347,22 @@ private:
 
 WindowSize Window::defaultSize() { return { kWidth, kHeight + kBottom }; }
 
-std::unique_ptr<Window> Window::open(WindowOwner& owner, uintptr_t parent, double scale)
+WindowSize Window::openingSize(const std::string& ui)
 {
-    auto w = std::make_unique<EguiWindow>(owner, parent, scale);
+    WindowSize s = defaultSize();
+#ifdef __APPLE__ // points; elsewhere the screen's scale is not known yet
+    const int zoom = openingZoom(dataDirs().config, ui);
+    const CGSize screen = CGDisplayBounds(CGMainDisplayID()).size;
+    // the menu bar, the Dock and the host's own frame around it
+    const double w = std::min(s.width * zoom / 100.0, screen.width - 60), h = std::min(s.height * zoom / 100.0, screen.height - 220);
+    s = { std::max(s.width, (uint32_t)w), std::max(s.height, (uint32_t)std::max(h, 0.0)) };
+#endif
+    return s;
+}
+
+std::unique_ptr<Window> Window::open(WindowOwner& owner, uintptr_t parent, double scale, const std::string& ui)
+{
+    auto w = std::make_unique<EguiWindow>(owner, parent, scale, ui);
     if (w->good())
         return w;
     reportMissingOpenGl(kKind);
