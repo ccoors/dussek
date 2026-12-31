@@ -88,7 +88,7 @@ elseif(APPLE AND PE_UI)
   # the window's crates name these, but a static library does not carry them to the linker
   set_property(TARGET engine PROPERTY INTERFACE_LINK_LIBRARIES
     "-framework AppKit" "-framework Foundation" "-framework CoreFoundation" "-framework CoreGraphics"
-    "-framework OpenGL" "-framework QuartzCore" "-framework UniformTypeIdentifiers" objc)
+    "-framework Carbon" "-framework OpenGL" "-framework QuartzCore" "-framework UniformTypeIdentifiers" objc)
 endif()
 add_dependencies(engine engine_cargo)
 find_package(Threads REQUIRED)
