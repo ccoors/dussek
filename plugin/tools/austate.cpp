@@ -168,6 +168,10 @@ int main(int argc, char** argv)
             x -= 60;
             if (what != "removed") {
                 w.follows(what == "opened"); // the view stretches with what is around it; or the host leaves it alone
+                if (what == "again") { // and has made its window the view's size
+                    w.size(1024, 724);
+                    run(0.5);
+                }
                 w.size(700, 500);
                 run(0.5);
                 std::printf("%s: %s\n", what == "opened" ? "smaller" : "smaller, left alone", w.place().c_str());

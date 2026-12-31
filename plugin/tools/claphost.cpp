@@ -15,6 +15,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <clocale>
 #include <memory>
 #include <stdexcept>
@@ -596,6 +597,7 @@ int valueX = 0, valueY = 0; // --value: where its value stands as text (macOS)
 void windowed(const clap_plugin_factory_t* factory, const char* id, const std::string&, int x, int y)
 {
     WindowHost h(factory, id);
+    h.takesKeys();
     uint32_t cx = 0, cy = 0;
     const auto say = [](const char* what, const std::string& more) { std::printf("%s: %s\n", what, more.c_str()); std::fflush(stdout); };
     /// a click's edits, to the gesture's end
@@ -647,6 +649,17 @@ void windowed(const clap_plugin_factory_t* factory, const char* id, const std::s
     h.type("-5\r");
     h.run(0.5);
     say("typed", h.edits());
+    h.run(1);
+    h.doubleClick(valueX, valueY);
+    h.press(14, "e", true); // Option+E: an accent waits for its letter
+    h.press(14, "e");
+    h.press(49, " ");
+    say("an accent and a space", h.reads() + ", the host took " + std::to_string(h.taken()));
+    h.press(53, "\x1b");
+    say("after Escape", h.reads() + ", the host took " + std::to_string(h.taken()) + h.edits());
+    h.press(49, " ");
+    say("a space with nothing open", "the host took " + std::to_string(h.taken()));
+    say("the layout", h.layoutSays());
     h.click(145, 685); // the Analysis panel, which draws 30 pictures a second, and no more after the mouse's
     for (int k = 0; k < 20; ++k) {
         h.move(x + k, y);
@@ -654,8 +667,10 @@ void windowed(const clap_plugin_factory_t* factory, const char* id, const std::s
     }
     h.run(0.5);
     const int open = h.drawn();
+    const auto since = std::chrono::steady_clock::now(); // run() takes longer where drawing is slow
     h.run(2);
-    say("drawn in two seconds with a panel open", std::to_string(h.drawn() - open));
+    const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - since).count();
+    say("pictures a second with a panel open", std::to_string(std::lround((h.drawn() - open) / took)));
     h.close();
     if (!h.gui->create(h.p, kWindowApi, true) || !h.gui->show(h.p))
         fail("the window of its own was not created");

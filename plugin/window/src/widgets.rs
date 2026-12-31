@@ -598,6 +598,7 @@ impl Page {
                 }
                 let s = ui.push_id((i.id, c.code), |ui| ui.add(Button::new(text).selected(c.chosen))).inner;
                 ui.ctx().accesskit_node_builder(s.id, |n| n.set_label(format!("{}: {}", i.name, c.text)));
+                self.from_here(&s);
                 if s.clicked() {
                     self.pick(i, c, out);
                 }
@@ -621,6 +622,7 @@ impl Page {
                 if i.waiting {
                     self.waits.push(s.rect);
                 }
+                self.from_here(&s);
                 if s.clicked() {
                     self.pick(i, c, out);
                 }
@@ -638,6 +640,7 @@ impl Page {
     pub fn press(&mut self, ui: &mut Ui, i: &Item, out: &Shared) {
         let s = ui.button(&i.name);
         ui.ctx().accesskit_node_builder(s.id, |n| n.set_description(i.tip.as_str()));
+        self.from_here(&s);
         if s.clicked() {
             out.edit(Edit::Press(i.id));
         }

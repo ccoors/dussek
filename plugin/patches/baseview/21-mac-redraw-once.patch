@@ -1,7 +1,7 @@
 macOS: one delayed redraw at a time.
 
 Each frame of a moving picture asks for its next one with a delay, and so did every frame a mouse move or a value brought in
-between: each such chain went on by itself, up to the screen's 120 frames a second. A frame drawn since answers a request.
+between, each of which could go on by itself. A frame drawn since answers a request.
 
 diff -ruN a/src/platform/macos/view.rs b/src/platform/macos/view.rs
 --- a/src/platform/macos/view.rs	2026-12-31 20:08:42.895542002 +0100

@@ -1914,6 +1914,27 @@ fn tab_goes_on_from_what_was_clicked() {
 }
 
 #[test]
+fn tab_goes_on_from_a_clicked_tab_and_a_clicked_choice() {
+    let after = |b: &mut Bench, p: Pos2| {
+        b.button(p, true, Modifiers::NONE);
+        b.button(p, false, Modifiers::NONE);
+        assert!(!b.h.state().wants_keys(&b.h.ctx));
+        b.h.key_press(Key::Tab);
+        b.h.run_steps(2);
+        b.h.root().children_recursive().find(|n| n.is_focused()).and_then(|n| n.accesskit_node().label()).unwrap_or_default()
+    };
+    let scene = Scene { tab: 0, tabs: vec![(0, "Strings".into()), (1, "Sound".into()), (2, "Room".into())], ..Default::default() };
+    let mut b = Bench::sized(vec![slider(7, "Bass")], scene, 700.0, 500.0);
+    let p = b.h.get_by_role_and_label(egui::accesskit::Role::Tab, "Sound").rect().center();
+    assert_eq!(after(&mut b, p), "Room");
+
+    let choices = ["Open", "Straight", "Cup"].iter().zip(0..).map(|(t, code)| Choice { text: (*t).into(), code, ..Default::default() }).collect();
+    let mut b = Bench::new(vec![Item { id: 9, kind: Kind::Chips, name: "Mute".into(), choices, ..Default::default() }, slider(7, "Bass")]);
+    let p = b.h.get_by_label("Mute: Straight").rect().center();
+    assert_eq!(after(&mut b, p), "Mute: Cup");
+}
+
+#[test]
 fn an_open_text_field_never_stays_without_the_keyboard() {
     let mut b = Bench::new(vec![slider(7, "Bass")]);
     b.h.state_mut().type_into(7, 0, "2.0 dB".into());

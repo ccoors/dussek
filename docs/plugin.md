@@ -3,7 +3,7 @@
 A C++ plugin around the engine's C interface, as LV2, CLAP, VST3 and a JACK standalone, on
 macOS also an AudioUnit (AUv2, for Logic Pro and GarageBand). The formats and the standalone are our own, the VST3 and the
 AudioUnit made from the CLAP; the window is drawn by egui. LV2 and the standalone are the main
-targets; all four are tested on Linux, Windows and macOS, the AudioUnit on macOS too (the new window there by hand twice, its last fixes not yet). The macOS build is
+targets; all four are tested on Linux, Windows and macOS, the AudioUnit on macOS too (the new window there by hand three times, its last fixes not yet). The macOS build is
 universal (Apple silicon and Intel): CI runs its UI tests on both chips (Intel under Rosetta) and
 the AudioUnits through Apple's `auval`. The brass are
 a second plugin's, built from the same sources and shipped in the same release as a preview: [Weidinger](brass.md).

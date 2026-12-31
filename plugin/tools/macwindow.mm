@@ -3,11 +3,14 @@
 #import <AppKit/AppKit.h>
 #import <AudioToolbox/AudioToolbox.h>
 #import <AudioUnit/AUCocoaUIView.h>
+#import <Carbon/Carbon.h>
 #import <objc/runtime.h>
+
+#include <cstdio>
 
 namespace pe::tool {
 namespace {
-int gDrawn = 0;
+int gDrawn = 0, gTaken = 0;
 NSWindow* window(const MacWindow& m) { return (NSWindow*)m.w; }
 NSView* child(const MacWindow& m)
 {
@@ -123,6 +126,80 @@ void MacWindow::type(const std::string& keys)
             }
             step(0.05);
         }
+}
+
+void MacWindow::takesKeys()
+{
+    method_setImplementation(class_getInstanceMethod(NSBundle.class, @selector(bundleIdentifier)),
+        imp_implementationWithBlock(^NSString*(id) { return @"com.cockos.reaper"; }));
+    const SEL name = @selector(sendEvent:);
+    const Method m = class_getInstanceMethod([NSApp class], name);
+    const IMP before = method_getImplementation(m);
+    method_setImplementation(m, imp_implementationWithBlock(^(id app, NSEvent* e) {
+        if (e.type == NSEventTypeKeyDown)
+            ++gTaken;
+        else
+            ((void (*)(id, SEL, NSEvent*))before)(app, name, e);
+    }));
+}
+
+int MacWindow::taken() { return gTaken; }
+
+void MacWindow::press(unsigned short code, const std::string& writes, bool option)
+{
+    @autoreleasepool {
+        NSView* const v = child(*this);
+        NSString* const s = [NSString stringWithUTF8String:writes.c_str()];
+        for (const NSEventType type : { NSEventTypeKeyDown, NSEventTypeKeyUp })
+            [NSApp sendEvent:[NSEvent keyEventWithType:type location:NSZeroPoint modifierFlags:option ? NSEventModifierFlagOption : 0
+                timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:v.window.windowNumber context:nil
+                characters:option ? @"" : s charactersIgnoringModifiers:s isARepeat:NO keyCode:code]];
+        step(0.1);
+    }
+}
+
+namespace {
+NSString* fieldIn(id element, int depth)
+{
+    if ([element respondsToSelector:@selector(accessibilityRole)] && [[element accessibilityRole] isEqual:NSAccessibilityTextFieldRole])
+        return [NSString stringWithFormat:@"%@", [element accessibilityValue]];
+    if (depth < 30 && [element respondsToSelector:@selector(accessibilityChildren)])
+        for (id c in [element accessibilityChildren])
+            if (NSString* const s = fieldIn(c, depth + 1); s != nil)
+                return s;
+    return nil;
+}
+} // namespace
+
+std::string MacWindow::reads()
+{
+    @autoreleasepool {
+        fieldIn(child(*this), 0); // the first question has the plugin make its tree
+        step(0.3);
+        NSString* const s = fieldIn(child(*this), 0);
+        return s == nil ? "none" : s.UTF8String;
+    }
+}
+
+std::string MacWindow::layoutSays()
+{
+    TISInputSourceRef source = TISCopyCurrentKeyboardLayoutInputSource();
+    const CFDataRef data = source == nullptr ? nullptr : (CFDataRef)TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData);
+    std::string out = data == nullptr ? "no layout" : "";
+    UInt32 dead = 0;
+    for (const UInt32 option : { 0x08, 0 }) {
+        if (data == nullptr)
+            break;
+        UniChar text[8] = {};
+        UniCharCount n = 0;
+        const OSStatus e = UCKeyTranslate((const UCKeyboardLayout*)CFDataGetBytePtr(data), 14, kUCKeyActionDown, option, LMGetKbdType(), 0, &dead, 8, &n, text);
+        char line[80];
+        std::snprintf(line, sizeof line, "%s%d: %lu U+%04X state %u", out.empty() ? "" : ", ", (int)e, (unsigned long)n, text[0], (unsigned)dead);
+        out += line;
+    }
+    if (source != nullptr)
+        CFRelease(source);
+    return out;
 }
 
 void MacWindow::move(int x, int y)

@@ -31,6 +31,17 @@ struct MacWindow {
     /// a quick second click; keys to who has the keyboard: a character each, \r: Return
     void doubleClick(int x, int y);
     void type(const std::string& keys);
+    /// from now on this program is one that takes every key for itself before its windows see it, as REAPER does; before
+    /// the plugin's window is made
+    static void takesKeys();
+    /// a key by its place, sent as the system does: through the program
+    void press(unsigned short code, const std::string& writes, bool option = false);
+    /// the keys the program took so
+    static int taken();
+    /// what a screen reader finds in the plugin's text field, "none" without one
+    std::string reads();
+    /// what the keyboard layout makes of Option+E, then E: each time the text's length, its first character and the state left
+    static std::string layoutSays();
     /// the mouse comes there and stays
     void move(int x, int y);
     /// pictures drawn so far, by every OpenGL window of the program

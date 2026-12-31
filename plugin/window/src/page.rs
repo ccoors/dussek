@@ -452,6 +452,7 @@ impl Page {
                 }
                 s.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Tab, true, name));
                 ui.ctx().accesskit_node_builder(s.id, |n| n.set_selected(now));
+                self.from_here(&s);
                 if s.clicked() && *id != scene.tab {
                     out.edit(Edit::Tab(*id));
                 }

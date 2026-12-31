@@ -162,7 +162,9 @@ def mac_window(b, plugin: str) -> list[str]:
     got = dict(l.split(": ", 1) for l in said.stdout.splitlines() if ": " in l)
     edit = rf" begin {slider} set {slider}=\S+ end {slider}"
     want = {"opened": f"{SIZE}, inside {SIZE}", "a click, not active": edit, "a click, playing": edit, "resized": "1100x800", "again": "1100x800", "a click there": edit,
-            "typed": rf" begin {slider} set {slider}=-5 end {slider}", "drawn in two seconds with a panel open": r"[2-7]\d", "drawn after one move": r"([2-9]|\d\d+), \d+ before it", "on its own": "1, closed 0", "closed by the player": "0, closed 1", "shown again": "1", "destroyed": "0"}
+            "typed": rf" begin {slider} set {slider}=-5(\.0+)? end {slider}",
+            "an accent and a space": "é , the host took 0", "after Escape": "none, the host took 0", "a space with nothing open": "the host took 1",
+            "pictures a second with a panel open": r"[12]\d|3[0-5]", "drawn after one move": r"([2-9]|\d\d+), \d+ before it", "on its own": "1, closed 0", "closed by the player": "0, closed 1", "shown again": "1", "destroyed": "0"}
     wrong = [f"{k}: {got.get(k)!r}" for k, v in want.items() if not re.fullmatch(v, got.get(k, ""))]
     return wrong + ([f"exit {said.returncode}: {said.stderr[-600:]}"] if said.returncode != 0 or wrong else [])
 
@@ -178,7 +180,7 @@ def au_window(b, plugin: str) -> list[str]:
     small = re.search(r"^smaller: (\d+)x(\d+)$", said.stdout, re.M)
     wrong = [] if small and small.groups() == ("700", "524") else [f"in a smaller window the view is {small and small.group(0)}"]
     alone = re.search(r"^smaller, left alone: (\S+)$", said.stdout, re.M)
-    if not alone or alone.group(1) != "700x524":
+    if not alone or alone.group(1) != "700x500":
         wrong.append(f"in a host that leaves it alone the view is {alone and alone.group(1)}")
     return wrong + [f"{what}: the view is {size}, the parameter went from {a} to {z}, the session is {kept}" for what, size, a, z, kept in got
             if size != "1024x724" or a == z or kept != "changed"]  # 24 below the page: GarageBand's resize target covers them

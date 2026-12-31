@@ -1,0 +1,177 @@
+macOS: the keys the window wants reach it in REAPER, and an accented letter is written.
+
+REAPER runs its actions in its application's sendEvent:, before any view or event monitor sees the key: Escape with a
+menu open closed the plugin's window, a space in a text field started playback, Command+V did nothing there. While the
+window wants the keys, the application's sendEvent: gives them to its view first. In REAPER only; the rest of the time,
+and for every other key with Command, nothing changes for the host.
+
+After a dead key UCKeyTranslate can leave a state beside the letter it writes: the letter counts, not the state.
+
+diff -ruN a/src/platform/macos/host_keys.rs b/src/platform/macos/host_keys.rs
+--- a/src/platform/macos/host_keys.rs	1970-01-01 01:00:00.000000000 +0100
++++ b/src/platform/macos/host_keys.rs	2026-12-31 21:30:57.257190199 +0100
+@@ -0,0 +1,123 @@
++//! REAPER takes keys for its actions (Space, Escape, the ones with Command) in its application's `sendEvent:`, before
++//! any view or event monitor sees them. While the window wants the keys, they go to it first there.
++
++use crate::platform::macos::view::BaseviewView;
++use crate::wrappers::appkit::{View, ViewImpl};
++use objc2::rc::{Retained, Weak};
++use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
++use objc2::{msg_send, sel, MainThreadMarker};
++use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType};
++use objc2_foundation::NSString;
++use std::cell::RefCell;
++use std::ffi::{c_char, c_int, c_void};
++use std::sync::OnceLock;
++
++type SendEvent = unsafe extern "C-unwind" fn(&AnyObject, Sel, &NSEvent);
++
++/// What `sendEvent:` was before
++static BEFORE: OnceLock<SendEvent> = OnceLock::new();
++
++thread_local! {
++    static VIEWS: RefCell<Vec<Weak<View<BaseviewView>>>> = const { RefCell::new(Vec::new()) };
++}
++
++pub(super) fn add(view: &View<BaseviewView>, mtm: MainThreadMarker) {
++    if !in_reaper() || !install(mtm) {
++        return;
++    }
++    VIEWS.with_borrow_mut(|views| {
++        views.retain(|v| v.load().is_some());
++        views.push(Weak::new(view));
++    });
++}
++
++fn in_reaper() -> bool {
++    // SAFETY: both return an object or nil
++    let id: Option<Retained<NSString>> = unsafe {
++        let Some(class) = AnyClass::get(c"NSBundle") else { return false };
++        let bundle: Option<Retained<AnyObject>> = msg_send![class, mainBundle];
++        let Some(bundle) = bundle else { return false };
++        msg_send![&*bundle, bundleIdentifier]
++    };
++    id.is_some_and(|id| id.to_string() == "com.cockos.reaper")
++}
++
++/// Stays for the life of the process: others can have replaced the method after us, and would still call ours.
++fn install(mtm: MainThreadMarker) -> bool {
++    if BEFORE.get().is_some() {
++        return true;
++    }
++    if !stay_loaded() {
++        return false;
++    }
++    let app = NSApplication::sharedApplication(mtm);
++    // SAFETY: `sendEvent:` takes one event and returns nothing, as `SendEvent` and "v@:@" say
++    unsafe {
++        let class: &AnyClass = msg_send![&*app, class];
++        let Some(before) = class.instance_method(sel!(sendEvent:)) else { return false };
++        let _ = BEFORE.set(std::mem::transmute::<Imp, SendEvent>(before.implementation()));
++        let ours = std::mem::transmute::<SendEvent, Imp>(send_event);
++        let class = std::ptr::from_ref(class).cast_mut();
++        objc2::ffi::class_replaceMethod(class, sel!(sendEvent:), ours, c"v@:@".as_ptr());
++    }
++    true
++}
++
++/// The host must not unload what its application now calls.
++fn stay_loaded() -> bool {
++    #[repr(C)]
++    struct Info {
++        file: *const c_char,
++        base: *mut c_void,
++        name: *const c_char,
++        address: *mut c_void,
++    }
++    unsafe extern "C" {
++        fn dladdr(address: *const c_void, info: *mut Info) -> c_int;
++        fn dlopen(file: *const c_char, mode: c_int) -> *mut c_void;
++    }
++    const RTLD_LAZY: c_int = 0x1;
++    const RTLD_NOLOAD: c_int = 0x10;
++    const RTLD_NODELETE: c_int = 0x80;
++    // SAFETY: `info` lives through the calls, the name in it as long as this library
++    unsafe {
++        let mut info: Info = std::mem::zeroed();
++        dladdr(stay_loaded as fn() -> bool as *const c_void, &mut info) != 0
++            && !dlopen(info.file, RTLD_LAZY | RTLD_NOLOAD | RTLD_NODELETE).is_null()
++    }
++}
++
++unsafe extern "C-unwind" fn send_event(app: &AnyObject, selector: Sel, event: &NSEvent) {
++    if taken(event) {
++        return;
++    }
++    if let Some(before) = BEFORE.get() {
++        // SAFETY: the arguments AppKit gave us for the same method
++        unsafe { before(app, selector, event) }
++    }
++}
++
++fn taken(event: &NSEvent) -> bool {
++    if event.r#type() != NSEventType::KeyDown {
++        return false;
++    }
++    let number = event.windowNumber();
++    let view = VIEWS.with_borrow(|views| {
++        views.iter().filter_map(Weak::load).find(|view| {
++            view.window().is_some_and(|w| {
++                w.windowNumber() == number
++                    && w.firstResponder().is_some_and(|f| view.isEqual(Some(&f)))
++            })
++        })
++    });
++    let Some(view) = view else { return false };
++    let Some(inner) = view.inner_ref() else { return false };
++    if !inner.state.keys_wanted.get() {
++        return false;
++    }
++    if event.modifierFlags().contains(NSEventModifierFlags::Command) {
++        return BaseviewView::perform_key_equivalent(inner, event); // the others stay the host's
++    }
++    BaseviewView::key_down(inner, event);
++    true
++}
+diff -ruN a/src/platform/macos/keyboard.rs b/src/platform/macos/keyboard.rs
+--- a/src/platform/macos/keyboard.rs	2026-12-31 21:30:57.312119146 +0100
++++ b/src/platform/macos/keyboard.rs	2026-12-31 21:30:57.257202572 +0100
+@@ -281,10 +281,12 @@
+         }
+         let before = self.dead.get();
+         if let Some(text) = super::dead_keys::translate(event, &self.dead) {
+-            if self.dead.get() != 0 {
+-                e.key = Key::Named(NamedKey::Dead);
+-            } else if before != 0 && is_valid_key(&text) {
++            // what is written ends the dead key, whatever state is left behind it
++            if before != 0 && is_valid_key(&text) {
++                self.dead.set(0);
+                 e.key = Key::Character(text);
++            } else if self.dead.get() != 0 {
++                e.key = Key::Named(NamedKey::Dead);
+             }
+         }
+         Some(e)
+diff -ruN a/src/platform/macos/mod.rs b/src/platform/macos/mod.rs
+--- a/src/platform/macos/mod.rs	2026-12-31 21:30:57.312128995 +0100
++++ b/src/platform/macos/mod.rs	2026-12-31 21:30:57.257215828 +0100
+@@ -3,6 +3,7 @@
+ mod damage;
+ mod dead_keys;
+ mod error;
++mod host_keys;
+ mod keyboard;
+ mod timer;
+ mod view;
+diff -ruN a/src/platform/macos/view.rs b/src/platform/macos/view.rs
+--- a/src/platform/macos/view.rs	2026-12-31 21:30:57.312137742 +0100
++++ b/src/platform/macos/view.rs	2026-12-31 21:30:57.257227220 +0100
+@@ -164,6 +164,7 @@
+                 }
+             });
+             view.notification_center_observer.set(Some(observer));
++            super::host_keys::add(view.view, view.mtm);
+ 
+             Ok(())
+         })?;

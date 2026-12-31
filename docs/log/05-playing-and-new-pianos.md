@@ -5385,8 +5385,8 @@ Lowered by accident it would stay so unnoticed, since presets and Reset leave it
 bottom bar shows it under 100 % on every tab (`diagBar`; in a narrow window without the zone's name, or in the place of the
 pedals' names), a click opening its row; hosts cannot automate it; and its tooltip begins with leaving it at 100 %.
 
-<a id="step-283"></a>
-### 283. The plugin behind an interface of our own
+<a id="step-284"></a>
+### 284. The plugin behind an interface of our own
 
 DPF is to be replaced (issue 16), format by format, without a player noticing. This step changes nothing they
 could notice; it prepares the two things the replacement needs.
@@ -5418,11 +5418,11 @@ Read on the way:
 - LV2 with no Scala file chosen saves an empty path, which a host using lilv reads back as the path of the state file
   itself. It is only used when Temperament is "Scala file". It was so before.
 
-<a id="step-284"></a>
-### 284. Our own CLAP
+<a id="step-285"></a>
+### 285. Our own CLAP
 
 The CLAP is the first format without DPF's plugin side (issue 16): `plugin/src/host/clap/ClapPlugin.cpp` holds the
-`pe::host::Plugin` of step 283 and speaks CLAP itself. The other formats are DPF's as before; the VST3 and the AudioUnit are
+`pe::host::Plugin` of step 284 and speaks CLAP itself. The other formats are DPF's as before; the VST3 and the AudioUnit are
 to be made from this CLAP later.
 
 **What stayed.** The parameters' IDs, names, ranges and texts, the ports, the session's text and the order it is applied in. With
@@ -5446,8 +5446,8 @@ after a resize.
 `check.py` holds these, with a careless host (no extensions, unknown parameters, more events than a block has room for, broken
 streams, the wrong channels) and a window opened, clicked, resized, closed and opened again under Xvfb.
 
-<a id="step-285"></a>
-### 285. Our own LV2
+<a id="step-286"></a>
+### 286. Our own LV2
 
 The LV2 is the second format without DPF's plugin side (issue 16), in `plugin/src/host/lv2/`: `Lv2Plugin.cpp` the sound
 side, `Lv2Ui.cpp` the window, two files as before that speak to each other through the host, and `Lv2Turtle.cpp`, a small program
@@ -5475,8 +5475,8 @@ Ours leaves it out, and reads the session's own file as none. A preset leaves th
 `lv2host.cpp` is that host, and one with a window under Xvfb; `check.py` runs both. Not checked: Ardour, and a real host on Windows or
 macOS.
 
-<a id="step-286"></a>
-### 286. The VST3 and the AudioUnit from our CLAP
+<a id="step-287"></a>
+### 287. The VST3 and the AudioUnit from our CLAP
 
 Both are now our CLAP inside clap-wrapper 0.18.0 (issue 16): `ClapPlugin.cpp` compiled once more, linked with the wrapper, the VST3 SDK or
 Apple's AudioUnitSDK into one file. DPF makes the standalone alone, and the drawing library.
@@ -5502,8 +5502,8 @@ view was not counted; 16 program lists and a unit for each MIDI channel; a windo
 Windows with MinGW. Not checked: the AudioUnit, which only a Mac can build (CI: `auval`, 0.6.0's sessions), and a real host on
 Windows or macOS.
 
-<a id="step-287"></a>
-### 287. Our own standalone
+<a id="step-288"></a>
+### 288. Our own standalone
 
 The standalone is ours too (issue 16), in `plugin/src/host/standalone/`: a JACK client that opens libjack at run time, else the
 system's audio by RtAudio and RtMidi, with the choice of engine, device and buffer size it had (step 215 and before). What is left of DPF is the
@@ -5524,10 +5524,10 @@ block size changes under a lock the audio thread only tries: that block is silen
 `check.py` runs three cases on the pretended server: the bank select and the links (both fail with DPF's), the server's end, another
 block size. The Windows program was built with MinGW with an engine that is only a stand-in, and tried under Wine: window, WASAPI, DirectSound,
 another buffer size. Not checked: macOS, real Windows, ASIO, a real keyboard. The AudioUnit's window had lost the room at its lower edge
-for a host's resize corner in step 286; it has it again, not checked on a Mac either.
+for a host's resize corner in step 287; it has it again, not checked on a Mac either.
 
-<a id="step-288"></a>
-### 288. DPF's plugin side is gone
+<a id="step-289"></a>
+### 289. DPF's plugin side is gone
 
 The last stage of issue 16 before the window itself: the build has no DPF submodule any more. What the window still draws with, DPF's DGL (pugl,
 NanoVG, the file dialog), is in `plugin/third_party/dgl`, 96 files, RtAudio and RtMidi beside it, each byte for byte as in the
@@ -5539,18 +5539,18 @@ with a release's files), the macros only DPF read. `DistrhoPluginInfo.h` is `Plu
 `just dpf` is `just submodules`. What a project keeps still carries DPF's names (`urn:distrho:`, `__dpf_…`, the VST3 class ID): sessions
 hang on them. On macOS a CLAP's and a VST3's bundle are `de.ccoors.<name>.<format>`, no longer `studio.kx.distrho.<name>`.
 
-**Checked** against step 287's build: the samples of the CLAP, VST3, LV2 and standalone to the bit, the LV2's turtle files, the VST3's IDs,
+**Checked** against step 288's build: the samples of the CLAP, VST3, LV2 and standalone to the bit, the LV2's turtle files, the VST3's IDs,
 the exported symbols, every window's pixels, the folder dialog; both plugins. The LV2's sound half no longer links X11 and D-Bus. The build
 without a window, all formats on Ubuntu 22.04 (without JACK's headers, which CI no longer installs) and with MinGW (the engine a stand-in in both),
-the Windows program under Wine. Not checked: macOS, where nothing since step 286 was built; the copy's includes and the frameworks were gone through by hand.
+the Windows program under Wine. Not checked: macOS, where nothing since step 287 was built; the copy's includes and the frameworks were gone through by hand.
 
-**A crash found on the way**, there since step 286: on Linux a VST3 host kept a timer of ours that was freed, from the second opening of the
+**A crash found on the way**, there since step 287: on Linux a VST3 host kept a timer of ours that was freed, from the second opening of the
 window on. clap-wrapper registers a timer that has ended once more when a window comes back, then frees its handler for the next one. The new handler
 mostly lands on the same address, so it was seen as one crash in some ten runs on a busy machine. The wrapper's mend 04 covers it; `vst3host` tells of a
 timer registered at 0 ms, and `check.py` fails on it. All session checks and the unit tests ran under AddressSanitizer after: no other memory error.
 
-<a id="step-289"></a>
-### 289. The window in egui; nothing of DPF is left
+<a id="step-290"></a>
+### 290. The window in egui; nothing of DPF is left
 
 The last stage of issue 16. NanoVG, pugl and the file dialog go (`plugin/third_party/dgl`, 96 files), and with them our pixel layout: the window
 is a Rust crate, `plugin/window`, drawn with egui on baseview, in the plugin's own process and file. Two reasons: DPF's future was not ours to
@@ -5626,15 +5626,20 @@ has a Window menu (Close, Minimize, Enter Full Screen, with their keys), stays o
 On every system: a control the keys go to is scrolled into view (the arrow keys moved a microphone nobody saw chosen), the drawing's scroll bar stands
 beside its values, and the header's volume is not cut.
 
-A second round on that Mac found those gone but one, and more. With a panel open the CPU stood two to four times as high (Dussek's analysis 26.9 % for 7.0): every
-picture asks for the next one with a delay, baseview kept each request, so each one the mouse brought in between began a chain of its own. A picture answers the requests
-before it now (patches 21, 22: Windows had the same). REAPER sizes only its own view around an AudioUnit's: ours looks at it and keeps its margins (clap-wrapper's patch 14). Escape
+A second round on that Mac found those gone but one, and more. With a panel open the CPU stood higher (Dussek's analysis 26.9 % for 7.0). Every
+picture asks for the next one with a delay, and baseview kept each request, also the ones the mouse brought in between; a picture answers the requests
+before it now (patches 21, 22). That was not the reason, though: the third round measured 17 to 21 % with the analysis open in all three builds, the first one too. REAPER sizes only its own view around an AudioUnit's: ours looks at it and keeps its margins (clap-wrapper's patch 14). Escape
 in a menu closed REAPER's window too: while the page wants the keys none goes on; while a text is typed Command+A, C, V, X and Z come here before a host's
 menu, and a dead key makes its accent (patch 23). The view fills a window that came into full screen (patch 24).
 On every system: a double click on a value chooses all of it (a slow one chose a word, and typing left the rest), an open text field takes the keyboard back,
 Tab goes on from what was clicked, Return opens a menu again that Escape has closed (standalone), the entry of a menu the keyboard is on has a frame, and a window
 zoomed past the screen comes back to its size.
 
-**Checked**: `ui_tests` (284; about 120 tests of the old layout's pixels went with it), the crate's 159 without a display, the session checks with windows opened, resized
-and closed in every format on Linux, also on Ubuntu 22.04; the Windows program's tests in CI. By hand on Windows 11 (REAPER, over Remote Desktop), and with NVDA by the reporter of issue 17. On a Mac by hand twice, VoiceOver only in part; the second round's fixes by automatic checks, or (accents, the editing keys, full screen) by none yet.
-What a project keeps still carries DPF's names (step 288), and the standalone's `NativeDriver.cpp`, begun as a file of DPF's, its author's notice.
+A third round found the AudioUnit's size, the full screen, the double click and GarageBand's editing keys right, and these not. In REAPER Escape in a menu still closed
+its window, and in a name Space started playback and Command+V did nothing: REAPER looks at every key in its application's `sendEvent:`, before any view gets it. There,
+and only while the page wants the keys, our window comes first now (patch 25). The letter after a dead key was lost: the layout's translation seems to leave a state beside the
+letter it writes, which was taken for another dead key. Tab goes on from a clicked tab, choice or button too, not only from a slider or a menu.
+
+**Checked**: `ui_tests` (284; about 120 tests of the old layout's pixels went with it), the crate's 160 without a display, the session checks with windows opened, resized
+and closed in every format on Linux, also on Ubuntu 22.04; the Windows program's tests in CI. By hand on Windows 11 (REAPER, over Remote Desktop), and with NVDA by the reporter of issue 17. On a Mac by hand three times, VoiceOver only in part; the third round's fixes by automatic checks alone, in a test host that takes every key first as REAPER does.
+What a project keeps still carries DPF's names (step 289), and the standalone's `NativeDriver.cpp`, begun as a file of DPF's, its author's notice.
