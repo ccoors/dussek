@@ -1336,9 +1336,9 @@ impl egui::Plugin for Card {
         for d in output.textures_delta.set.iter().flat_map(|(_, d)| d) {
             let egui::ImageData::Color(i) = &d.image;
             match (d.pos, &mut self.0) {
-                (None, has) if i.size == [COLUMNS, ROWS] => *has = Some(egui::ColorImage::clone(i)),
-                (Some([x, 0]), Some(has)) if i.size == [1, ROWS] => {
-                    i.pixels.iter().enumerate().for_each(|(y, c)| has[(x, y)] = *c);
+                (None, has) if i.size() == [COLUMNS, ROWS] => *has = Some(egui::ColorImage::clone(i)),
+                (Some([x, 0]), Some(has)) if i.size() == [1, ROWS] => {
+                    i.pixels().iter().enumerate().for_each(|(y, c)| has[(x, y)] = *c);
                 }
                 _ => {}
             }
@@ -1358,7 +1358,7 @@ fn the_graphics_card_has_the_whole_waterfall() {
         let s = crate::lock(&b.out.scene).clone();
         let span = crate::spectro::Span { lo: s.lo, hi: s.hi, floor: s.floor_db };
         let wave = b.h.state().panels.analysis.as_ref().unwrap().wave.all(span);
-        assert!(b.h.ctx.plugin::<Card>().lock().0.as_ref().unwrap().pixels == wave, "{sound}");
+        assert!(b.h.ctx.plugin::<Card>().lock().0.as_ref().unwrap().pixels() == wave, "{sound}");
     };
     step(&mut b, 8192);
     step(&mut b, 4096);

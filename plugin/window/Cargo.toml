@@ -12,8 +12,8 @@ crate-type = ["staticlib"]
 
 [dependencies]
 dussek = { path = "../../engine" }
-egui = { version = "0.37.0", default-features = false, features = ["default_fonts"] }
-egui-baseview = { version = "=0.9.0", default-features = false, features = ["opengl", "log"] } # without log or tracing it does not compile
+egui = { version = "0.38.0", default-features = false, features = ["default_fonts"] }
+egui-baseview = { version = "=0.10.0", default-features = false, features = ["opengl", "log"] } # without log or tracing it does not compile
 baseview = { version = "=0.4.2", features = ["opengl"] }
 raw-window-handle = "0.6.2"
 rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal"] }
@@ -32,7 +32,7 @@ x11rb = "0.13.2"
 zbus = { version = "5.19.2", default-features = false, features = ["async-io", "blocking-api"] } # as accesskit_unix's
 
 [dev-dependencies]
-egui_kittest = "0.37.0"
+egui_kittest = "0.38.0"
 
 [workspace]
 exclude = ["baseview"]

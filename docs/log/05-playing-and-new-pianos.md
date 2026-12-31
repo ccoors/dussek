@@ -5666,6 +5666,9 @@ zoom is there from the start; it came after the window's size and scaled it.
 Not mended: AccessKit's classes have fixed names, so of two plugin files with it in one process (Dussek and Weidinger, or a CLAP and a VST3) only the first
 loaded has anything for a screen reader.
 
+At last egui 0.38, with egui-baseview 0.10.0 (0.9.0's source, for the new egui): the window's own code did not change, and the first page on Linux
+is the same picture but for about a hundred pixels. The Mac and Windows rounds above were on 0.37.
+
 **Checked**: `ui_tests` (284; about 120 tests of the old layout's pixels went with it), the crate's 160 without a display, the session checks with windows opened, resized
 and closed in every format on Linux, also on Ubuntu 22.04; the Windows program's tests in CI. By hand on Windows 11 (REAPER, over Remote Desktop), and with NVDA by the reporter of issue 17. On a Mac by hand three times, VoiceOver only in part. The third round's fixes there too, in REAPER (every format; clicks and keys sent from inside the program) and in GarageBand, partly by hand;
 not with the German layout.
