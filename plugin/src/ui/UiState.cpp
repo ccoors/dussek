@@ -314,6 +314,26 @@ void applyWindowPlacementToNativeWindow(uintptr_t nativeWindowHandle, const Wind
 #endif
 }
 
+void keepNativeWindowOnScreen(uintptr_t nativeWindowHandle)
+{
+#ifdef _WIN32
+    HWND hwnd = reinterpret_cast<HWND>(nativeWindowHandle);
+    MONITORINFO m {};
+    m.cbSize = sizeof(m);
+    RECT rc {};
+    if (hwnd == nullptr || IsZoomed(hwnd) || IsIconic(hwnd) || !GetWindowRect(hwnd, &rc)
+        || !GetMonitorInfo(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &m))
+        return;
+    int x = rc.left, y = rc.top;
+    uint32_t w = (uint32_t)(rc.right - rc.left), h = (uint32_t)(rc.bottom - rc.top);
+    clampWindowRectToWorkArea(m.rcWork.left, m.rcWork.top, m.rcWork.right, m.rcWork.bottom, x, y, w, h);
+    if (x != rc.left || y != rc.top || (int)w != rc.right - rc.left || (int)h != rc.bottom - rc.top)
+        SetWindowPos(hwnd, nullptr, x, y, (int)w, (int)h, SWP_NOZORDER | SWP_NOACTIVATE);
+#else
+    (void)nativeWindowHandle;
+#endif
+}
+
 bool queryWindowPlacementFromNativeWindow(uintptr_t nativeWindowHandle, WindowPlacementState& wp)
 {
 #ifdef _WIN32

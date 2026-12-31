@@ -30,6 +30,8 @@ bool saveWindowPlacement(const std::string& config, const WindowPlacementState& 
 void centerWindowRect(int workLeft, int workTop, int workRight, int workBottom, int winW, int winH, int& outX, int& outY);
 void clampWindowRectToWorkArea(int workLeft, int workTop, int workRight, int workBottom, int& x, int& y, uint32_t& w, uint32_t& h);
 void applyWindowPlacementToNativeWindow(uintptr_t nativeWindowHandle, const WindowPlacementState& wp);
+/// a program's window which grew past its screen's edge is moved back onto it, and made no larger than it (Windows)
+void keepNativeWindowOnScreen(uintptr_t nativeWindowHandle);
 bool queryWindowPlacementFromNativeWindow(uintptr_t nativeWindowHandle, WindowPlacementState& wp);
 
 int parseSavedZoom(const std::string& text);   // a zoom step, else 100

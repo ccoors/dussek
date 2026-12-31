@@ -287,9 +287,11 @@ private:
         fAsked = std::max(least.width, (uint32_t)std::lround(width * (double)percent / fZoom));
         const WindowSize s = { fAsked, fResize.zoomed(size().height, fZoom, percent, least.height, now) };
         fZoom = percent;
-        if (fParent == 0 || fOwner.requestSize(s))
+        if (fParent == 0 || fOwner.requestSize(s)) {
             setSize(s);
-        else
+            if (fParent == 0)
+                keepNativeWindowOnScreen(pe_window_handle(fWindow));
+        } else
             fResize = {}; // refused: as large as it was
     }
 

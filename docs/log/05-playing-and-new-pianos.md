@@ -5612,7 +5612,7 @@ asks for posted messages alone (`PM_REMOVE | PM_QS_…`) sometimes takes that on
 as Windows has them, lost 18 of 18 before and none after; REAPER on Windows then none of 60. Alt with a letter, while a value was typed, wrote the letter into it:
 keys with Alt are the host's now, and open its menus (patch 18). The standalones were blurred at 150 %: a window drawn by OpenGL has the
 program's DPI awareness, which DPF's standalone declared and ours did not. It does at its start now, per monitor, and `window.txt` keeps the screen's scale
-with the window's size (without it, a release's, the size stands).
+with the window's size (without it, a release's, the size stands). A zoom that takes the standalone's window past the screen's edge moves it back (Windows).
 
 **Checked**: `ui_tests` (282; about 120 tests of the old layout's pixels went with it), the crate's 149 without a display, the session checks with windows opened, resized
 and closed in every format on Linux, also on Ubuntu 22.04; the Windows program's tests in CI. By hand on Windows 11 (REAPER, over Remote Desktop), and with NVDA by the reporter of issue 17. Not checked: a screen reader on macOS, the window by hand on a Mac.
