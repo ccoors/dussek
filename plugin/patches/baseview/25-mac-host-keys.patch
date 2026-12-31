@@ -9,7 +9,7 @@ After a dead key UCKeyTranslate can leave a state beside the letter it writes: t
 
 diff -ruN a/src/platform/macos/host_keys.rs b/src/platform/macos/host_keys.rs
 --- a/src/platform/macos/host_keys.rs	1970-01-01 01:00:00.000000000 +0100
-+++ b/src/platform/macos/host_keys.rs	2026-12-31 22:15:13.831831306 +0100
++++ b/src/platform/macos/host_keys.rs	2026-12-31 22:28:29.932907942 +0100
 @@ -0,0 +1,123 @@
 +//! REAPER takes keys for its actions (Space, Escape, the ones with Command) in its application's `sendEvent:`, before
 +//! any view or event monitor sees them. While the window wants the keys, they go to it first there.
@@ -17,7 +17,7 @@ diff -ruN a/src/platform/macos/host_keys.rs b/src/platform/macos/host_keys.rs
 +use crate::platform::macos::view::BaseviewView;
 +use crate::wrappers::appkit::{View, ViewImpl};
 +use objc2::rc::{Retained, Weak};
-+use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
++use objc2::runtime::{AnyClass, AnyObject, Imp, NSObjectProtocol, Sel};
 +use objc2::{msg_send, sel, MainThreadMarker};
 +use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType};
 +use objc2_foundation::NSString;
@@ -135,8 +135,8 @@ diff -ruN a/src/platform/macos/host_keys.rs b/src/platform/macos/host_keys.rs
 +    true
 +}
 diff -ruN a/src/platform/macos/keyboard.rs b/src/platform/macos/keyboard.rs
---- a/src/platform/macos/keyboard.rs	2026-12-31 22:15:13.889165012 +0100
-+++ b/src/platform/macos/keyboard.rs	2026-12-31 22:15:13.831843039 +0100
+--- a/src/platform/macos/keyboard.rs	2026-12-31 22:28:29.986600107 +0100
++++ b/src/platform/macos/keyboard.rs	2026-12-31 22:28:29.932865030 +0100
 @@ -281,10 +281,12 @@
          }
          let before = self.dead.get();
@@ -154,8 +154,8 @@ diff -ruN a/src/platform/macos/keyboard.rs b/src/platform/macos/keyboard.rs
          }
          Some(e)
 diff -ruN a/src/platform/macos/mod.rs b/src/platform/macos/mod.rs
---- a/src/platform/macos/mod.rs	2026-12-31 22:15:13.889174610 +0100
-+++ b/src/platform/macos/mod.rs	2026-12-31 22:15:13.831856524 +0100
+--- a/src/platform/macos/mod.rs	2026-12-31 22:28:29.986614955 +0100
++++ b/src/platform/macos/mod.rs	2026-12-31 22:28:29.932878255 +0100
 @@ -3,6 +3,7 @@
  mod damage;
  mod dead_keys;
@@ -165,8 +165,8 @@ diff -ruN a/src/platform/macos/mod.rs b/src/platform/macos/mod.rs
  mod timer;
  mod view;
 diff -ruN a/src/platform/macos/view.rs b/src/platform/macos/view.rs
---- a/src/platform/macos/view.rs	2026-12-31 22:15:13.889183257 +0100
-+++ b/src/platform/macos/view.rs	2026-12-31 22:15:13.831867706 +0100
+--- a/src/platform/macos/view.rs	2026-12-31 22:28:29.986627560 +0100
++++ b/src/platform/macos/view.rs	2026-12-31 22:28:29.932889566 +0100
 @@ -164,6 +164,7 @@
                  }
              });
