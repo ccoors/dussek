@@ -5667,7 +5667,10 @@ Not mended: AccessKit's classes have fixed names, so of two plugin files with it
 loaded has anything for a screen reader.
 
 At last egui 0.38, with egui-baseview 0.10.0 (0.9.0's source, for the new egui): the window's own code did not change, and the first page on Linux
-is the same picture but for about a hundred pixels. The Mac and Windows rounds above were on 0.37.
+is the same picture but for about a hundred pixels. The Mac and Windows rounds above were on 0.37;
+one more of each on 0.38 found nothing that broke. The Windows one (REAPER at 150 %, Remote Desktop, NVDA) found an older fault: a new plugin with a zoom of 150 % picked
+before drew at 150 % in a window for 100. The host was told the size at 100 % and the larger one was only a wish of the open window's, which a size told by the host drops, and
+REAPER tells back the one it was told. The host is told the size with the zoom from the start now, as on macOS; the session checks have a host that tells it back, and the VST3.
 
 The Mac's window checks then failed on GitHub's Apple silicon machine, whose screen is small, and the cause was the test host: AppKit cut its window to 653 of
 724 pixels, so the AudioUnit's view stood 71 too high in it (571 for 500) or, larger than its room, did not follow. The host's window is as large as it is told

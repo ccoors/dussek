@@ -434,6 +434,8 @@ using HostWindow = MacWindow;
 constexpr const char* kWindowApi = CLAP_WINDOW_API_COCOA;
 #endif
 /// a host with a window: one thread, its timers run by hand
+bool tellsSize = false; // --tells-size (X11)
+
 struct WindowHost : HostWindow {
     clap_host_t host {};
     const clap_plugin_t* p = nullptr;
@@ -443,6 +445,7 @@ struct WindowHost : HostWindow {
     int flushes = 0, closed = 0;
     bool playing = false, deaf = false, full = false; // deaf: comes for no flush; full: no room for a larger window
     double late = 0; // the scale, told after the size
+    bool tells = false; // the size the plugin wants, back to it before the window is there (REAPER)
     std::pair<uint32_t, uint32_t> want {}; // the size the host knows before the window is there, 0: it asks
     clap_id echo = CLAP_INVALID_ID; // sent back to the plugin with `echoed`
     double echoed = 0;
@@ -540,7 +543,7 @@ struct WindowHost : HostWindow {
     }
     void open(uint32_t& x, uint32_t& y, double scale = 0)
     {
-        if (!gui->create(p, kWindowApi, false) || (scale > 0 && !gui->set_scale(p, scale)) || (want.first != 0 && !gui->set_size(p, want.first, want.second)) || (late > 0 && !gui->set_scale(p, late)) || !gui->get_size(p, &x, &y))
+        if (!gui->create(p, kWindowApi, false) || (scale > 0 && !gui->set_scale(p, scale)) || (want.first != 0 && !gui->set_size(p, want.first, want.second)) || (late > 0 && !gui->set_scale(p, late)) || !gui->get_size(p, &x, &y) || (tells && !gui->set_size(p, x, y)))
             fail("the window was not created");
         make(x, y);
         clap_window_t cw {};
@@ -706,7 +709,9 @@ void windowed(const clap_plugin_factory_t* factory, const char* id, const std::s
     WindowHost h(factory, id);
     uint32_t cx = 0, cy = 0;
     const auto say = [&](const char* what, const std::string& more) { std::printf("%s: %s\n", what, more.c_str()); };
-    h.open(cx, cy);
+    h.tells = tellsSize;
+    h.open(cx, cy, tellsSize ? 1 : 0); // a scale of its own, as REAPER tells it
+    h.tells = false;
     const std::pair<uint32_t, uint32_t> first { cx, cy };
     h.run(3); // the instrument's name and the drawing settle
     say("opened", std::to_string(cx) + "x" + std::to_string(cy) + ", inside " + h.place() + ", timers " + std::to_string(h.timers.size()));
@@ -936,6 +941,7 @@ try {
         else if (o == "--describe") about = next();
         else if (o == "--hostile") odd = next();
         else if (o == "--reset") resets = true;
+        else if (o == "--tells-size") tellsSize = true;
         else if (o == "--window") window = next();
 #ifdef __APPLE__
         else if (o == "--value") { if (std::sscanf(next().c_str(), "%d,%d", &valueX, &valueY) != 2) fail("--value x,y"); }

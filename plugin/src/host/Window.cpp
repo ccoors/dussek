@@ -203,11 +203,7 @@ private:
 #endif
         const double k = fZoom / 100.0;
         const auto at = [k](uint32_t x) { return (uint32_t)std::lround(x * k); };
-        WindowSize first = { at(kWidth), at(kHeight + kBottom) };
-#ifdef __APPLE__
-        if (fParent != 0)
-            first = fOpening; // as the host was told
-#endif
+        const WindowSize first = fParent != 0 ? fOpening : WindowSize { at(kWidth), at(kHeight + kBottom) }; // a host was told its
         const PeWindowSetup s = { fTitle.c_str(), PE_PLUGIN_BRAND "-" PE_PLUGIN_NAME, kStandalone, kPeWindowIcon, std::size(kPeWindowIcon), fParent,
             fScale, first.width, first.height, kLeastWidth, kLeastHeight, kBottom, WindowModel::ids(),
             [](uint32_t id, float value, char* out, size_t size) { std::snprintf(out, size, "%s", id < kParamCount ? formatValue(id, value).c_str() : ""); },
@@ -349,15 +345,16 @@ WindowSize Window::defaultSize() { return { kWidth, kHeight + kBottom }; }
 
 WindowSize Window::openingSize(const std::string& ui)
 {
-    WindowSize s = defaultSize();
-#ifdef __APPLE__ // points; elsewhere the screen's scale is not known yet
+    const WindowSize s = defaultSize();
     const int zoom = openingZoom(dataDirs().config, ui);
+    double w = s.width * zoom / 100.0, h = s.height * zoom / 100.0;
+#ifdef __APPLE__ // points; elsewhere the screen's scale is not known yet
     const CGSize screen = CGDisplayBounds(CGMainDisplayID()).size;
     // the menu bar, the Dock and the host's own frame around it
-    const double w = std::min(s.width * zoom / 100.0, screen.width - 60), h = std::min(s.height * zoom / 100.0, screen.height - 220);
-    s = { std::max(s.width, (uint32_t)w), std::max(s.height, (uint32_t)std::max(h, 0.0)) };
+    w = std::min(w, screen.width - 60);
+    h = std::min(h, screen.height - 220);
 #endif
-    return s;
+    return { std::max(s.width, (uint32_t)std::lround(w)), std::max(s.height, (uint32_t)std::lround(std::max(h, 0.0))) };
 }
 
 std::unique_ptr<Window> Window::open(WindowOwner& owner, uintptr_t parent, double scale, const std::string& ui)

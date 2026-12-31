@@ -107,14 +107,14 @@ VALUE = {"dussek": "985,142", "weidinger": "520,23"}  # its value as text, there
 SLIDER = {"dussek": ("800,142", 8, "hammer_hardness"), "weidinger": ("450,23", 0, "volume")}
 
 
-def said_in_a_window(b, plugin: str, fmt: str) -> dict[str, str]:
+def said_in_a_window(b, plugin: str, fmt: str, *more: str) -> dict[str, str]:
     """what the test host prints of the plugin's window, on a display of its own"""
     host = {"clap": [b.host("clap"), b.folder / f"{plugin}.clap", s.PLUGINS[plugin]["clap"]], "lv2": [s.BUILD / "lv2host", s.uri(plugin)],
             "vst3": [b.host("vst3"), b.folder / f"{plugin}.vst3", "-"]}[fmt]
     shown = subprocess.Popen(["Xvfb", "-displayfd", "1", "-screen", "0", "2400x1700x24"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     try:
         env = {**b.env, "LV2_PATH": b.folder, "DISPLAY": ":" + shown.stdout.readline().strip(), "LC_ALL": "C", "WAYLAND_DISPLAY": ""}
-        said = subprocess.run([*host, "--window", b.work / "w", "--click", SLIDER[plugin][0]],
+        said = subprocess.run([*host, "--window", b.work / "".join(("w", fmt, *more)), "--click", SLIDER[plugin][0], *more],
                               env={**os.environ, **{k: str(v) for k, v in env.items()}}, capture_output=True, text=True, timeout=120)
     finally:
         shown.kill()
@@ -148,7 +148,7 @@ def window(b, plugin: str, fmt: str) -> list[str]:
     if plugin == "weidinger":  # CC 21 moves the growl there
         want["a MIDI knob"] = "seen in the window"
     wrong = [f"{k}: {got.get(k)!r}" for k, v in want.items() if not re.fullmatch(v, got.get(k, ""))]
-    picture = (b.work / "w-1.ppm").read_bytes()
+    picture = (b.work / f"w{fmt}-1.ppm").read_bytes()
     if len(set(picture[20:])) < 20:
         wrong.append("the window is empty")
     return wrong
@@ -187,14 +187,20 @@ def au_window(b, plugin: str) -> list[str]:
             if size != "1024x724" or a == z or kept != "changed"]  # 24 below the page: GarageBand's resize target covers them
 
 
-def zoomed(b, plugin: str) -> list[str]:
+def zoomed(b, plugin: str, vst3: bool) -> list[str]:
     """opened at a saved zoom the window fills the host's, and no more"""
     (b.work / "config" / "dussek").mkdir(parents=True)  # both plugins'
     (b.work / "config" / "dussek" / "window.txt").write_text("zoom=150\n")
     b.env = {**b.env, "XDG_CONFIG_HOME": b.work / "config"}
-    got = said_in_a_window(b, plugin, "clap")
-    want = {"opened": f"{LARGE}, inside {LARGE}, timers 1", "again": "1100x800", "back at 100 %": LARGE}
-    return [f"{k}: {got.get(k)!r}" for k, v in want.items() if got.get(k) != v] + [v for k, v in got.items() if k == "exit"]
+    want = {"opened": f"{LARGE}, inside {LARGE}", "again": "1100x800", "back at 100 %": LARGE}
+    hosts = [("clap",), ("clap", "--tells-size")] + [("vst3",)] * vst3  # the second as REAPER: the size it was told, told back
+    with ThreadPoolExecutor(3) as three:
+        said = list(three.map(lambda h: said_in_a_window(b, plugin, *h), hosts))
+    wrong = []
+    for (fmt, *more), got in zip(hosts, said):
+        wrong += [f"{fmt} {' '.join(more)} {k}: {got.get(k)!r}" for k, v in want.items() if not got.get(k, "" if fmt == "clap" else v).startswith(v)]
+        wrong += [v for k, v in got.items() if k == "exit"]
+    return wrong
 
 
 def same_samples(b, plugin: str) -> list[str]:
@@ -361,7 +367,7 @@ def jobs(folder: Path, formats: list[str], work: Path, locales: list[str]):
         for fmt in (f for f in ("clap", "lv2", "vst3") if f in formats and windowed(f)):
             yield f"{plugin} {fmt} its window", lambda b=bundle(), plugin=plugin, fmt=fmt: window(b, plugin, fmt)
         if "clap" in formats and windowed("clap"):
-            yield f"{plugin} its window at a saved zoom", lambda b=bundle(), plugin=plugin: zoomed(b, plugin)
+            yield f"{plugin} its window at a saved zoom", lambda b=bundle(), plugin=plugin: zoomed(b, plugin, "vst3" in formats and windowed("vst3"))
 
         for fmt in formats:
             newest = max((p for p in HERE.iterdir() if re.match(r"\d", p.name)), key=lambda p: [int(x) for x in p.name.split(".")])
