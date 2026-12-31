@@ -1,0 +1,19 @@
+Windows: the keyboard hook takes a key from every call that removes it, also from a PeekMessage which names the kinds of message it wants
+(PM_REMOVE | PM_QS_...): a host's dialog loop dropped the character of such a key.
+
+diff -ru a/src/platform/win/hook.rs b/src/platform/win/hook.rs
+--- a/src/platform/win/hook.rs	2026-12-31 10:53:58.599011164 +0100
++++ b/src/platform/win/hook.rs	2026-12-31 10:53:58.560664538 +0100
+@@ -101,8 +101,10 @@
+ ) -> isize {
+     let msg = lparam as *mut MSG;
+ 
+-    if n_code == HC_ACTION as i32 && wparam == PM_REMOVE as usize && offer_message_to_baseview(msg)
+-    {
++    // the call's flags as they are: a loop which names the kinds of message it takes (PM_QS_...) removes them as well
++    let removed = wparam & PM_REMOVE as usize != 0;
++
++    if n_code == HC_ACTION as i32 && removed && offer_message_to_baseview(msg) {
+         *msg = MSG {
+             hwnd: ptr::null_mut(),
+             message: WM_USER,

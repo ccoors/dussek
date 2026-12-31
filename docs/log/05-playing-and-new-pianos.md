@@ -5603,8 +5603,13 @@ tool that sends keys, the open text missed some in the VST3.
 **And the fourth.** The sizes, Tab from the host and back to it, and a value typed by mouse hold. REAPER took 8 to 10 s to quit within a second of a new
 Hammer hardness: the worker measured the felt's levels to the end while the plugin's destructor waited. The measurement asks a flag before each
 strike now (`pe_cache_set_stop`) and the plugin is gone within 0.5 s; what the cache keeps stays as it was. Tab in an open list went on behind it and left it open: it
-closes the list and goes on from its control. Still open: the VST3 in REAPER loses a digit typed within 0.05 s of the click, and single keys of one
-tool that sends them; the CLAP does not, nor does the VST3 in a small host of our own under Wine.
+closes the list and goes on from its control.
+
+**And the fifth.** The VST3 in REAPER lost keys, 16 of 18 typed quickly and 10 of 30 typed slowly; the CLAP none, nor either under Wine. A build that
+logged each key showed them come as far as the hook: a key goes down, its character follows as a message of its own, and of REAPER's loops the one that
+asks for posted messages alone (`PM_REMOVE | PM_QS_…`) sometimes takes that one. The hook compared the flags with `PM_REMOVE` and let it by, and the loop's
+`IsDialogMessage` dropped it. The hook looks at the one bit now (baseview's patch 17). A small host with such a loop, under Wine and given the flags and the dropping
+as Windows has them, lost 18 of 18 before and none after.
 
 **Checked**: `ui_tests` (282; about 120 tests of the old layout's pixels went with it), the crate's 149 without a display, the session checks with windows opened, resized
 and closed in every format on Linux, also on Ubuntu 22.04; the Windows program's tests in CI. By hand on Windows 11 (REAPER, over Remote Desktop), and with NVDA by the reporter of issue 17. Not checked: a screen reader on macOS, the window by hand on a Mac.
