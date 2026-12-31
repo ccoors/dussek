@@ -5407,7 +5407,7 @@ The slowest buffer of 64 frames at that wear, in % of its time:
 The mean stays.
 
 <a id="step-284"></a>
-### 284. The plugin behind an interface of our own
+## 284. The plugin behind an interface of our own
 
 DPF is to be replaced (issue 16), format by format, without a player noticing. This step changes nothing they
 could notice; it prepares the two things the replacement needs.
@@ -5440,7 +5440,7 @@ Read on the way:
   itself. It is only used when Temperament is "Scala file". It was so before.
 
 <a id="step-285"></a>
-### 285. Our own CLAP
+## 285. Our own CLAP
 
 The CLAP is the first format without DPF's plugin side (issue 16): `plugin/src/host/clap/ClapPlugin.cpp` holds the
 `pe::host::Plugin` of step 284 and speaks CLAP itself. The other formats are DPF's as before; the VST3 and the AudioUnit are
@@ -5468,7 +5468,7 @@ after a resize.
 streams, the wrong channels) and a window opened, clicked, resized, closed and opened again under Xvfb.
 
 <a id="step-286"></a>
-### 286. Our own LV2
+## 286. Our own LV2
 
 The LV2 is the second format without DPF's plugin side (issue 16), in `plugin/src/host/lv2/`: `Lv2Plugin.cpp` the sound
 side, `Lv2Ui.cpp` the window, two files as before that speak to each other through the host, and `Lv2Turtle.cpp`, a small program
@@ -5497,7 +5497,7 @@ Ours leaves it out, and reads the session's own file as none. A preset leaves th
 macOS.
 
 <a id="step-287"></a>
-### 287. The VST3 and the AudioUnit from our CLAP
+## 287. The VST3 and the AudioUnit from our CLAP
 
 Both are now our CLAP inside clap-wrapper 0.18.0 (issue 16): `ClapPlugin.cpp` compiled once more, linked with the wrapper, the VST3 SDK or
 Apple's AudioUnitSDK into one file. DPF makes the standalone alone, and the drawing library.
@@ -5524,7 +5524,7 @@ Windows with MinGW. Not checked: the AudioUnit, which only a Mac can build (CI: 
 Windows or macOS.
 
 <a id="step-288"></a>
-### 288. Our own standalone
+## 288. Our own standalone
 
 The standalone is ours too (issue 16), in `plugin/src/host/standalone/`: a JACK client that opens libjack at run time, else the
 system's audio by RtAudio and RtMidi, with the choice of engine, device and buffer size it had (step 215 and before). What is left of DPF is the
@@ -5548,7 +5548,7 @@ another buffer size. Not checked: macOS, real Windows, ASIO, a real keyboard. Th
 for a host's resize corner in step 287; it has it again, not checked on a Mac either.
 
 <a id="step-289"></a>
-### 289. DPF's plugin side is gone
+## 289. DPF's plugin side is gone
 
 The last stage of issue 16 before the window itself: the build has no DPF submodule any more. What the window still draws with, DPF's DGL (pugl,
 NanoVG, the file dialog), is in `plugin/third_party/dgl`, 96 files, RtAudio and RtMidi beside it, each byte for byte as in the
@@ -5571,7 +5571,7 @@ mostly lands on the same address, so it was seen as one crash in some ten runs o
 timer registered at 0 ms, and `check.py` fails on it. All session checks and the unit tests ran under AddressSanitizer after: no other memory error.
 
 <a id="step-290"></a>
-### 290. The window in egui; nothing of DPF is left
+## 290. The window in egui; nothing of DPF is left
 
 The last stage of issue 16. NanoVG, pugl and the file dialog go (`plugin/third_party/dgl`, 96 files), and with them our pixel layout: the window
 is a Rust crate, `plugin/window`, drawn with egui on baseview, in the plugin's own process and file. Two reasons: DPF's future was not ours to
