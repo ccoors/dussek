@@ -7,7 +7,7 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET "13.3" CACHE STRING "the oldest macOS the builds
 # -DCMAKE_OSX_ARCHITECTURES=arm64 builds one chip's only. Ignored elsewhere.
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "the chips the macOS builds run on")
 # the plugin's version: the hosts' (getVersion) and the About tab's
-project(dussek-plugin VERSION 0.6.0 LANGUAGES C CXX)
+project(dussek-plugin VERSION 0.7.0 LANGUAGES C CXX)
 
 # the window needs X11 and OpenGL; -DPE_UI=OFF builds the DSP alone (headless servers, LV2 hosts without UI support)
 option(PE_UI "Build the window" ON)

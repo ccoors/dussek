@@ -3,7 +3,7 @@
 What each release changes for a player. From 1.0 on a break needs a major version; before it, a
 break is allowed but listed under "Breaking" (`docs/compatibility.md`).
 
-## Unreleased
+## 0.7.0 — 2027-01-01
 
 ### New
 
@@ -16,9 +16,16 @@ break is allowed but listed under "Breaking" (`docs/compatibility.md`).
 - A download for Linux on 64-bit ARM, such as a Raspberry Pi: `dussek-<version>-linux-arm64.tar.gz`.
 - A project keeps the plugin window's size (VST3 and CLAP).
 - The window works with a keyboard alone, and every control has a name and a value for screen readers (tried on Linux and,
-  with NVDA, on Windows; with VoiceOver on macOS only in part).
+  with NVDA, on Windows; with VoiceOver on macOS only in part). On macOS, of two of our plugin files loaded in one program
+  (Dussek and Weidinger, or a CLAP and a VST3) only the first works with a screen reader.
 - The portable archive's plugins find the instruments beside them: unpack its folder where your host looks for plugins, and
   nothing needs copying.
+
+### Breaking
+
+- In VST3 two kinds of automation in an older project are lost: that of the hidden "Current Program" parameter, which is gone,
+  and that of the hidden parameters that stand for MIDI controllers; write the latter again. The pedal and controllers
+  recorded as MIDI play as before, and Dussek's own controls keep their automation.
 
 ### Changed
 
@@ -29,8 +36,7 @@ break is allowed but listed under "Breaking" (`docs/compatibility.md`).
 - The plugins and the standalones are built on our own code instead of the framework's; projects open as before.
   In CLAP a control moved in the window reaches the host, and its session, also while the host is not processing
   audio, and one moved by a MIDI controller shows in the host and in the window.
-  In VST3 the Analysis and Visualization panels work in every host, automation follows its curve within an audio block, and
-  automation written for the host's hidden "Current Program" parameter is gone.
+  In VST3 the Analysis and Visualization panels work in every host, and automation follows its curve within an audio block.
   A second standalone started beside the first links itself to the speakers too, and a standalone that finds no audio says why.
 - Smaller peaks of CPU load when chords are struck: the slowest moments take up to half as long. The sound is the
   same. Contributed by [@datyoma](https://github.com/datyoma).
