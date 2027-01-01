@@ -112,14 +112,22 @@ jobs:
 
   linux-arm:   # a Raspberry Pi's kind of processor
     runs-on: ubuntu-24.04-arm
+    container: ubuntu:22.04   # the release's (release.yml): glibc 2.35, so a Pi with Debian 12 runs the build
     steps:
+      - name: System packages (the bare image's, then the plugin's)
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential ca-certificates curl git python3 \
+            cmake ninja-build pkg-config \
+            libasound2-dev libpulse-dev
+          # the checkout is the runner's user's, the steps are root's: git refuses it otherwise
+          git config --system --add safe.directory '*'
       - uses: actions/checkout@v7
         with:
           submodules: recursive
-      - name: System packages
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake ninja-build pkg-config libasound2-dev libpulse-dev
       - uses: dtolnay/rust-toolchain@stable
       - uses: taiki-e/install-action@v2
         with:
@@ -134,9 +142,11 @@ jobs:
           plugin/build/bin/weidinger render instruments/trumpet albums/demos/midi/03-glass-rain.mid wrender.wav --tail 1
           test -s render.wav && test -s wrender.wav
       - name: Packaged, installed, listed, uninstalled
+        # not as root, who can write everywhere: the check of a failed install needs a folder it cannot
         run: |
           out=$(plugin/tools/package.sh linux-arm64 | tail -n 1)
-          packaging/linux/check-install.sh "$out"
+          useradd --create-home player
+          runuser -u player -- packaging/linux/check-install.sh "$out"
           tar -C dist -czf dist/dussek-linux-arm64.tar.gz "$(basename "$out")"   # tar keeps the executables' mode
       # a build to try on another machine (Actions tab: the run's artifacts; kept 3 days)
       - uses: actions/upload-artifact@v7
