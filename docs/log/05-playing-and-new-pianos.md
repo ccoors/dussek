@@ -5718,4 +5718,8 @@ that goes with it (baseview's patch 26, through EGL and GLX). The message for a 
 
 **Checked**: the standalone on a virtual display with Mesa's software renderer held to 3.1 and to 2.1: no window before, now the same picture to the pixel as with
 today's version, through EGL and through GLX. CI opens the windows with both versions (`ci.yml`), and builds, renders, packages and installs on ARM for each pull
-request (`platforms.yml`). Not tried on a Pi.
+request (`platforms.yml`). CI's archive on a Raspberry Pi 4 (Debian 13, 64 bit): it installs and uninstalls, the standalone opens its window on a virtual display with
+Mesa's software renderer, at its own version, 3.1 and 2.1 the same picture, and renders demo 3 (195 s) 1.7 times as fast as it plays on four cores, 3.0 times at 0 % Detail;
+the render is x86-64's to -160 dB, both with four threads. On the Pi's own graphics (V3D 4.2,
+OpenGL 3.1 at most; cage without a screen, Xwayland) the window opens and draws too; the standalone at rest takes 13 % of a core. Not tried: a Pi 3, a real
+screen, live playing.
