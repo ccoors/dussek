@@ -11,7 +11,12 @@ namespace pe {
 
 std::string openGlMissingText(PluginKind k)
 {
-    return std::string(identity(k).name) + "'s window needs OpenGL 2 or newer, and this display offers an older one (Remote Desktop, "
+#ifdef __linux__
+    const std::string needed = "2.1"; // patches/baseview/26
+#else
+    const std::string needed = "3.2";
+#endif
+    return std::string(identity(k).name) + "'s window needs OpenGL " + needed + " or newer, and this display offers an older one (Remote Desktop, "
            "or a virtual machine without 3D acceleration): the window cannot be shown. The sound still plays. On "
            "the computer itself, with its graphics driver, the window draws as usual.";
 }

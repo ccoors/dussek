@@ -5703,3 +5703,19 @@ at 1080p, on 36 for all of it before; they are drawn when one goes down or up no
 
 **Checked**: the faces' tests in the engine, the strip's proportions and its hand in the window's; the standalone looked at on a virtual display at the three sizes
 above and at twice the scale, a harpsichord's reversed keys too, and two clips (1920 × 1080, 480 × 270).
+
+<a id="step-292"></a>
+## 292. Linux on ARM in the releases, and a window for a Raspberry Pi
+
+People play Dussek on a Raspberry Pi and had to build it there. The release workflow's Linux job runs twice now, on x86-64 and on GitHub's ARM machine,
+in the same Ubuntu 22.04 (glibc 2.35): `dussek-<version>-linux-arm64.tar.gz` is the release's sixth file, on itch.io a channel of its own. The engine had its ARM
+paths already (step 280), and the Mac's Apple silicon half runs them. On the website it is in the list of files, from the first release that has it.
+Not for a 32-bit system. Windows on ARM has no build of its own: it can emulate x86-64, and a plugin of its own would load only in a host of its own.
+
+The window of step 290 would not have opened on a Pi. It asked for OpenGL 3.2 and nothing else; a Pi 4's and 5's driver has 3.1, a Pi 3's 2.1, and the standalone ended
+with "no window can be opened". egui draws with 2.1 too. On Linux the window asks for 3.2 and, where that fails, for 2.1, for which a driver gives the newest it has
+that goes with it (baseview's patch 26, through EGL and GLX). The message for a display without either names the version it needs.
+
+**Checked**: the standalone on a virtual display with Mesa's software renderer held to 3.1 and to 2.1: no window before, now the same picture to the pixel as with
+today's version, through EGL and through GLX. CI opens the windows with both versions (`ci.yml`), and builds, renders, packages and installs on ARM for each pull
+request (`platforms.yml`). Not tried on a Pi.

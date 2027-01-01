@@ -1,6 +1,6 @@
 # itch.io
 
-The releases go to itch.io as well as GitHub: the same five files, one channel each
+The releases go to itch.io as well as GitHub: the same six files, one channel each
 (`packaging/itch.sh`; itch names the platform from the channel's name and serves a single file as it
 is). `page.md` holds the page's fields and its description, `cover.png` its cover:
 

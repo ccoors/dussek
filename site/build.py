@@ -117,7 +117,15 @@ def installers(v):
     """The installers: (key, system, file, what it needs and holds)."""
     return [("windows", "Windows", f"dussek-{v}-windows-setup.exe", "Windows 10 or newer, 64 bit: the standalone in the Start menu, the plugins, an uninstaller."),
             ("macos", "macOS", f"dussek-{v}-macos.pkg", "Apple silicon or Intel, macOS 13.3 or newer: the app, the plugins (an AudioUnit too)."),
-            ("linux", "Linux", f"dussek-{v}-linux.tar.gz", "x86-64, glibc 2.35 or newer: unpack, run ./install.sh.")]
+            ("linux", "Linux", f"dussek-{v}-linux.tar.gz", "x86-64, glibc 2.35 or newer: unpack, run ./install.sh."
+             + (" For a Raspberry Pi, the arm64 archive below." if arm_archive(v) else ""))]
+
+
+def arm_archive(v):
+    """Linux on ARM's, as `installers`, in the list of files alone: 0.6.0 had none."""
+    if tuple(int(n) for n in v.split(".")) <= (0, 6, 0):
+        return []
+    return [("linux-arm64", "Linux on ARM", f"dussek-{v}-linux-arm64.tar.gz", "64 bit (a Raspberry Pi), glibc 2.35 or newer: unpack, run ./install.sh.")]
 
 
 def structured(v):
@@ -144,7 +152,7 @@ def llms_txt(v):
              "", f"## Instruments ({sum(len(n) for n in groups.values())})", ""]
     lines += [f"- {g}: {', '.join(sorted(names))}" for g, names in groups.items()]
     lines += ["", f"## Download (version {v})", ""]
-    lines += [f"- [{name}]({GITHUB}/releases/download/v{v}/{f}): {note}" for _, name, f, note in installers(v)]
+    lines += [f"- [{name}]({GITHUB}/releases/download/v{v}/{f}): {note}" for _, name, f, note in installers(v) + arm_archive(v)]
     lines += [f"- [Release notes and the portable archives]({GITHUB}/releases/tag/v{v})",
               f"- [itch.io]({ITCH}): the same files, for the itch app's updates", "",
               "## Docs", "",
@@ -275,7 +283,7 @@ def index(clips, groups, ver):
     choices = "".join(
         f'<label class="os"><input type="radio" name="os" value="{k}" data-file="{f}" data-note="{esc(n)}"{" checked" if k == "windows" else ""}><span>{name}</span></label>'
         for k, name, f, n in assets)
-    files = "".join(f'<li><a href="{GITHUB}/releases/download/v{v}/{f}">{f}</a></li>' for _, _, f, _ in assets)
+    files = "".join(f'<li><a href="{GITHUB}/releases/download/v{v}/{f}">{f}</a></li>' for _, _, f, _ in assets + arm_archive(v))
     download = f'''
 <section id="download" class="field field-blue download" aria-labelledby="download-title">
   <div class="download-words">

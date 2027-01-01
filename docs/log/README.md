@@ -333,3 +333,4 @@ re-lettered the grands:
 - [289. DPF's plugin side is gone](05-playing-and-new-pianos.md#step-289): the drawing library copied into `plugin/third_party/dgl`, the submodule removed; the same samples, files and pixels
 - [290. The window in egui; nothing of DPF is left](05-playing-and-new-pianos.md#step-290): C++ decides what the window shows, a Rust crate draws it; more room, Inter, everything by keyboard and for screen readers; NanoVG and pugl removed; the files stripped, 48 to 18 MB
 - [291. Keys with depth, in their own shape](05-playing-and-new-pianos.md#step-291): the strip's height follows its keys' width; fronts, shadows, held keys go down; the plugin and `--video` draw the same faces
+- [292. Linux on ARM in the releases, and a window for a Raspberry Pi](05-playing-and-new-pianos.md#step-292): a sixth release file, built on GitHub's ARM machine; the new window asks for OpenGL 2.1 where there is no 3.2, as on every Pi

@@ -28,6 +28,7 @@ HERE = ROOT / "packaging" / "notices"
 # the Rust targets each platform's binaries are built for (macOS: universal)
 TARGETS = {
     "linux": ["x86_64-unknown-linux-gnu"],
+    "linux-arm64": ["aarch64-unknown-linux-gnu"],
     "macos": ["aarch64-apple-darwin", "x86_64-apple-darwin"],
     "windows": ["x86_64-pc-windows-gnu"],
 }

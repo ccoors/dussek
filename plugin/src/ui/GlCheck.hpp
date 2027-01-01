@@ -1,7 +1,7 @@
 #pragma once
 #include <string>
-// A display that offers no OpenGL 2 (Windows' own 1.1 renderer: Remote Desktop, a virtual machine
-// without 3D acceleration): the window cannot be shown. The player is told.
+// A display that offers no OpenGL the window can draw with (Windows' own 1.1 renderer: Remote Desktop, a
+// virtual machine without 3D acceleration): the window cannot be shown. The player is told.
 
 #include "PluginKind.hpp"
 

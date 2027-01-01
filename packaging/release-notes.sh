@@ -17,7 +17,8 @@ cat <<TXT
 ---
 
 **Install:** Windows: \`dussek-$version-windows-setup.exe\`; macOS (Apple silicon or Intel):
-\`dussek-$version-macos.pkg\`; Linux: unpack \`dussek-$version-linux.tar.gz\` and run \`./install.sh\`.
+\`dussek-$version-macos.pkg\`; Linux: unpack \`dussek-$version-linux.tar.gz\` (on 64-bit ARM, such as a
+Raspberry Pi, \`dussek-$version-linux-arm64.tar.gz\`) and run \`./install.sh\`.
 \`dussek-$version-windows-portable.zip\` and \`dussek-$version-macos-portable.tar.gz\` hold the same
 files to copy by hand (their \`README.txt\` says where). If you tried a test build, remove the
 bundles you copied by hand first (\`dussek.lv2\`, \`.clap\`, \`.vst3\`, \`.component\` in \`%APPDATA%\\LV2\` or

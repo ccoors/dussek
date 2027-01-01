@@ -41,7 +41,12 @@ jobs:
   linux:
     needs: version
     timeout-minutes: 60
-    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        include:
+          - { platform: linux, runner: ubuntu-24.04, arch: x86_64, loader: ld-linux-x86-64.so.2 }
+          - { platform: linux-arm64, runner: ubuntu-24.04-arm, arch: aarch64, loader: ld-linux-aarch64.so.1 }   # a Raspberry Pi
+    runs-on: ${{ matrix.runner }}
     container: ubuntu:22.04   # glibc 2.35, so older systems run the build (its runner image ends in April 2027)
     steps:
       - name: System packages (the bare image's, then the plugin's)
@@ -67,17 +72,21 @@ jobs:
       - name: The plugin's UI tests
         run: plugin/build/ui_tests
       - name: Only what every desktop has
+        env:
+          ARCH: ${{ matrix.arch }}
+          LOADER: ${{ matrix.loader }}
         run: |
           # direct dependencies only (JACK, OpenGL and X11 are loaded at run time)
-          allowed='^(ld-linux-x86-64\.so\.2|lib(c|m|dl|pthread|rt|gcc_s|stdc\+\+|asound|pulse|pulse-simple)\.so\.[0-9.]+)$'
+          allowed="^(${LOADER//./\\.}|lib(c|m|dl|pthread|rt|gcc_s|stdc\+\+|asound|pulse|pulse-simple)\.so\.[0-9.]+)\$"
           for f in plugin/build/bin/{dussek,weidinger} plugin/build/bin/{dussek,weidinger}.lv2/*.so plugin/build/bin/{dussek,weidinger}.clap \
-                   plugin/build/bin/{dussek,weidinger}.vst3/Contents/x86_64-linux/*.so; do
+                   plugin/build/bin/{dussek,weidinger}.vst3/Contents/"$ARCH"-linux/*.so; do
+            [ -f "$f" ] || { echo "missing: $f"; exit 1; }
             objdump -p "$f" | awk '/NEEDED/{print $2}' | grep -Ev "$allowed" && { echo "$f needs more than every desktop has"; exit 1; }
           done
           echo ok
       - name: The archive
         run: |
-          out=$(plugin/tools/package.sh linux | tail -n 1)
+          out=$(plugin/tools/package.sh ${{ matrix.platform }} | tail -n 1)
           echo "PORTABLE=$out" >> "$GITHUB_ENV"
           tar -C dist -czf "$out.tar.gz" "$(basename "$out")"   # tar keeps the executables' mode
           echo "ARCHIVE=$out.tar.gz" >> "$GITHUB_ENV"
@@ -88,7 +97,7 @@ jobs:
           runuser -u player -- packaging/linux/check-install.sh "$PORTABLE"
       - uses: actions/upload-artifact@v7
         with:
-          name: dussek-linux
+          name: dussek-${{ matrix.platform }}
           path: ${{ env.ARCHIVE }}
           archive: false
           retention-days: 7
@@ -227,15 +236,15 @@ jobs:
           path: assets
           merge-multiple: true
           skip-decompress: true   # the Windows portable archive is a zip itself: kept, not unpacked
-      - name: The five files the release text names, and nothing else
+      - name: The six files the release text names, and nothing else
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           ls -l assets
-          for f in linux.tar.gz macos.pkg macos-portable.tar.gz windows-setup.exe windows-portable.zip; do
+          for f in linux.tar.gz linux-arm64.tar.gz macos.pkg macos-portable.tar.gz windows-setup.exe windows-portable.zip; do
             [ -s "assets/dussek-$VERSION-$f" ] || { echo "missing: dussek-$VERSION-$f"; exit 1; }
           done
-          [ "$(ls assets | wc -l)" -eq 5 ] || { echo "more than the five files"; exit 1; }
+          [ "$(ls assets | wc -l)" -eq 6 ] || { echo "more than the six files"; exit 1; }
           packaging/release-notes.sh "$VERSION" > notes.md
       - name: The release (a pushed tag only; by hand, nothing is published)
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')

@@ -1,4 +1,4 @@
-# macOS and Windows: the plugin builds, its UI tests pass, the standalone renders (macOS: universal, the
+# macOS, Windows and Linux on ARM: the plugin builds, its UI tests pass, the standalone renders (macOS: universal, the
 # Intel half run under Rosetta too; the AudioUnits through auval). Only where the
 # plugin, the engine or this file changed (on main, a pull request, or by hand from the Actions tab).
 name: Platforms
@@ -107,6 +107,43 @@ jobs:
         with:
           name: dussek-macos.tar.gz
           path: dist/dussek-macos.tar.gz
+          archive: false   # the tarball itself, not a zip around it
+          retention-days: 3
+
+  linux-arm:   # a Raspberry Pi's kind of processor
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build pkg-config libasound2-dev libpulse-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - name: Build the plugin (and the engine)
+        run: just plugin
+      - name: The plugin's UI tests
+        run: plugin/build/ui_tests
+      - name: The standalones render
+        run: |
+          plugin/build/bin/dussek render instruments/grand_a albums/demos/midi/03-glass-rain.mid render.wav --tail 1
+          plugin/build/bin/weidinger render instruments/trumpet albums/demos/midi/03-glass-rain.mid wrender.wav --tail 1
+          test -s render.wav && test -s wrender.wav
+      - name: Packaged, installed, listed, uninstalled
+        run: |
+          out=$(plugin/tools/package.sh linux-arm64 | tail -n 1)
+          packaging/linux/check-install.sh "$out"
+          tar -C dist -czf dist/dussek-linux-arm64.tar.gz "$(basename "$out")"   # tar keeps the executables' mode
+      # a build to try on another machine (Actions tab: the run's artifacts; kept 3 days)
+      - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
+        with:
+          name: dussek-linux-arm64.tar.gz
+          path: dist/dussek-linux-arm64.tar.gz
           archive: false   # the tarball itself, not a zip around it
           retention-days: 3
 

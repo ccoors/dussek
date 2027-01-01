@@ -59,6 +59,10 @@ jobs:
         run: |
           sudo apt-get install -y --no-install-recommends libegl1
           python3 plugin/tests/sessions/check.py
+      - name: The windows with a Raspberry Pi's OpenGL (a Pi 3 has 2.1, a Pi 4 and 5 3.1)
+        run: |
+          MESA_GL_VERSION_OVERRIDE=2.1 MESA_GLSL_VERSION_OVERRIDE=120 python3 plugin/tests/sessions/check.py
+          MESA_GL_VERSION_OVERRIDE=3.1 MESA_GLSL_VERSION_OVERRIDE=140 python3 plugin/tests/sessions/check.py
       - name: The standalone renders as midi2wav does
         run: |
           plugin/build/bin/dussek render instruments/grand_a albums/demos/midi/03-glass-rain.mid render.wav --tail 1

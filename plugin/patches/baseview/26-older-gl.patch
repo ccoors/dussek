@@ -1,0 +1,75 @@
+Linux: where there is no OpenGL 3.2 the window asks for 2.1, which egui draws with too. A Raspberry Pi's driver has 3.1 at most
+(a Pi 3's 2.1), and the window did not open.
+
+diff -ru a/src/gl.rs b/src/gl.rs
+--- a/src/gl.rs	2027-01-01 10:25:38.106508918 +0100
++++ b/src/gl.rs	2027-01-01 10:25:38.122242087 +0100
+@@ -43,6 +43,14 @@
+     }
+ }
+ 
++impl GlConfig {
++    /// What to ask for, in turn: this, then 2.1, for which a driver gives the newest it has that goes with it
++    #[cfg(target_os = "linux")]
++    pub(crate) fn or_older(&self) -> [GlConfig; 2] {
++        [self.clone(), GlConfig { version: (2, 1), profile: Profile::Compatibility, ..self.clone() }]
++    }
++}
++
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ #[expect(
+     clippy::exhaustive_enums,
+diff -ru a/src/wrappers/egl/context.rs b/src/wrappers/egl/context.rs
+--- a/src/wrappers/egl/context.rs	2027-01-01 10:25:38.108481109 +0100
++++ b/src/wrappers/egl/context.rs	2027-01-01 10:25:38.122289776 +0100
+@@ -55,17 +55,21 @@
+     fn create_context(
+         &self, display: &EglDisplay, config: EglConfig, gl_config: &GlConfig,
+     ) -> Result<NonNull<c_void>, EglError> {
+-        let attribs = Self::get_context_attribs(gl_config);
+-        let result = unsafe {
+-            (self.inner.functions.eglCreateContext)(
+-                display.as_raw(),
+-                config.0.as_ptr(),
+-                core::ptr::null_mut(),
+-                attribs.as_ptr(),
+-            )
+-        };
++        let create = |gl_config: &GlConfig| {
++            let attribs = Self::get_context_attribs(gl_config);
++            let result = unsafe {
++                (self.inner.functions.eglCreateContext)(
++                    display.as_raw(),
++                    config.0.as_ptr(),
++                    core::ptr::null_mut(),
++                    attribs.as_ptr(),
++                )
++            };
+ 
+-        NonNull::new(result).ok_or_else(|| EglError::from_last_error(display.egl()))
++            NonNull::new(result).ok_or_else(|| EglError::from_last_error(display.egl()))
++        };
++        let [asked, older] = gl_config.or_older();
++        create(&asked).or_else(|_| create(&older))
+     }
+ 
+     fn make_current(&self, surface: &EglSurface, context: &EglContext) -> Result<(), EglError> {
+diff -ru a/src/wrappers/glx.rs b/src/wrappers/glx.rs
+--- a/src/wrappers/glx.rs	2027-01-01 10:25:38.109039433 +0100
++++ b/src/wrappers/glx.rs	2027-01-01 10:25:38.122336403 +0100
+@@ -214,6 +214,15 @@
+         &self, connection: &XlibConnection, gl_config: &GlConfig, glx_fb_config: GlxFbConfig,
+         error_handler: &XErrorHandler,
+     ) -> PlatformResult<GLXContext> {
++        let [asked, older] = gl_config.or_older();
++        self.create(connection, &asked, glx_fb_config, error_handler)
++            .or_else(|_| self.create(connection, &older, glx_fb_config, error_handler))
++    }
++
++    fn create(
++        &self, connection: &XlibConnection, gl_config: &GlConfig, glx_fb_config: GlxFbConfig,
++        error_handler: &XErrorHandler,
++    ) -> PlatformResult<GLXContext> {
+         let ctx_attribs = Self::get_ctx_attribs(gl_config);
+ 
+         let context = unsafe {

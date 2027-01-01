@@ -450,7 +450,7 @@ TEST(a_display_without_opengl_2_is_named)
     // over Remote Desktop, or in a VM without 3D acceleration, Windows offers OpenGL 1.1 only: no
     // window opens; the player is told why and that the sound still plays
     const std::string m = pe::openGlMissingText(pe::PluginKind::Keys);
-    CHECK(m.find("OpenGL 2") != std::string::npos && m.find("Remote Desktop") != std::string::npos
+    CHECK(m.find("needs OpenGL ") != std::string::npos && m.find("Remote Desktop") != std::string::npos
           && m.find("sound") != std::string::npos && m.rfind("Dussek's window", 0) == 0);
     CHECK(m.find("black") == std::string::npos && m.find("cannot be shown") != std::string::npos);
     CHECK(pe::openGlMissingText(pe::PluginKind::Winds).rfind("Weidinger's window", 0) == 0); // each its own name

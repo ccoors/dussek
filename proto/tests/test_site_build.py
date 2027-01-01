@@ -348,3 +348,9 @@ def test_the_nav_stays_on_a_phone():
     phone = phone[:phone.index("\n}\n")]
     assert ".bar nav {" in phone and "display: none" not in phone[phone.index(".bar nav {"):phone.index(".bar nav {") + 200]
     assert "flex-wrap: wrap" in phone[phone.index(".bar {"):]
+
+
+def test_linux_on_arm_is_offered_from_the_first_release_that_has_it():
+    build = load_build()
+    assert build.arm_archive("0.6.0") == [] and "arm64" not in build.llms_txt("0.6.0")
+    assert "/v0.6.1/dussek-0.6.1-linux-arm64.tar.gz" in build.llms_txt("0.6.1")

@@ -28,7 +28,10 @@ On macOS the build needs Rust's two Apple targets (`rustup target add aarch64-ap
 x86_64-apple-darwin`): the engine is built once per chip and joined by `lipo`. One chip's build is
 quicker: `cmake -S plugin -B plugin/build -DCMAKE_OSX_ARCHITECTURES=arm64`.
 
-Two CMake options serve a device without a screen, such as a Raspberry Pi:
+The releases have a build for Linux on 64-bit ARM, such as a Raspberry Pi with a 64-bit system; built there, `just plugin` is the same.
+On Linux the window needs OpenGL 2.1, which every Pi's driver has.
+
+Two CMake options serve a device without a screen, or another computer that builds for it:
 
 - `-DPE_UI=OFF` builds both plugins without their window. A host shows its own controls.
 - `-DPE_RUST_TARGET=<triple>` (Linux and Windows) builds the engine for another target, for example

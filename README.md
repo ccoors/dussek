@@ -46,7 +46,9 @@ instrument and the features. From the [releases](https://github.com/ccoors/dusse
   an AudioUnit, the one Logic Pro and GarageBand load). It is not signed
   by a registered developer: right-click it and choose Open, or allow it in System Settings →
   Privacy & Security ("Open Anyway").
-- **Linux** (x86-64, glibc 2.35 or newer): unpack `dussek-<version>-linux.tar.gz` and run
+- **Linux** (glibc 2.35 or newer): unpack `dussek-<version>-linux.tar.gz` (x86-64) or, in the releases
+  after 0.6.0, `dussek-<version>-linux-arm64.tar.gz` (64-bit ARM, such as a Raspberry Pi with a 64-bit
+  system; [Detail](docs/plugin.md#extras) makes the sound cheaper for a slow one), and run
   `./install.sh` (for you, under your home folder) or `sudo ./install.sh --system` (for every
   user); `./uninstall.sh` (or `sudo ./uninstall.sh --system`) removes it.
 

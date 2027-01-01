@@ -7,7 +7,7 @@
 # lists its own), the license, the third-party notices (packaging/notices.py) and README.txt; on Linux also install.sh, uninstall.sh, the desktop entries and the icon.
 # Run from the repository's root after `just plugin`.
 set -euo pipefail
-platform=${1:?usage: package.sh linux|macos|windows}
+platform=${1:?usage: package.sh linux|linux-arm64|macos|windows}
 version=$(sed -n 's/^project(dussek-plugin VERSION \([0-9.]*\).*/\1/p' plugin/CMakeLists.txt)
 [ -n "$version" ] || { echo "package.sh: no version in plugin/CMakeLists.txt" >&2; exit 1; }
 bin=plugin/build/bin
@@ -43,7 +43,8 @@ tested="The standalone, LV2, CLAP and VST3 are tested on Linux, Windows and macO
 on macOS too. Where a host offers LV2 or CLAP, prefer them: the
 VST3 has limits (no presets in the host's menu, no diagnostics panels in some hosts)."
 case $platform in
-    linux)
+    linux | linux-arm64)
+        chip=$([ "$platform" = linux ] && echo x86-64 || echo "64-bit ARM (a Raspberry Pi with a 64-bit system)")
         cp packaging/linux/install.sh packaging/linux/uninstall.sh packaging/linux/dussek.desktop packaging/linux/weidinger.desktop "$out/"
         cp packaging/icon/dussek.png packaging/icon/weidinger.png "$out/"
         glibc=$(ldd --version 2>/dev/null | sed -n '1s/.* \([0-9][0-9.]*\)$/\1/p')
@@ -54,7 +55,7 @@ Install: ./install.sh (for you: ~/.lv2, ~/.clap, ~/.vst3, ~/.local/bin, the inst
 Run it again to update; ./uninstall.sh removes it (your presets and own instruments stay).
 The standalones play through JACK when a JACK server runs (PipeWire's too), else through the
 system's audio.
-Built with glibc $glibc: a Linux with glibc $glibc or newer." ;;
+Built for $chip with glibc $glibc: a Linux with glibc $glibc or newer." ;;
     macos)
         how="Install: the release's dussek-$version-macos.pkg does all of this. Without installing,
 Dussek.app and Weidinger.app play the instruments beside them: open them from this folder. For the plugins, put

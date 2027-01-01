@@ -12,12 +12,13 @@ Edit project). The description is plain paragraphs and lists: it pastes into itc
 - **Kind of project:** Downloadable
 - **Release status:** Released
 - **Pricing:** No payments, or Donate (the default amount 0); the downloads stay free either way
-- **Uploads:** the five channels `packaging/itch.sh` pushes; their display names on the page:
+- **Uploads:** the six channels `packaging/itch.sh` pushes; their display names on the page:
   - `windows-setup`: Windows installer (64 bit)
   - `windows-portable`: Windows, portable
   - `mac-pkg`: macOS installer (Apple silicon and Intel)
   - `mac-portable`: macOS, portable (Apple silicon and Intel)
   - `linux`: Linux (x86-64; unpack, run ./install.sh)
+  - `linux-arm64`: Linux on ARM, 64 bit (Raspberry Pi; unpack, run ./install.sh)
 - **Genre:** none (tools have none)
 - **Tags** (10 at most): piano, synthesizer, audio-plugin, vst, lv2, clap, virtual-instrument, harpsichord, music-production, open-source
 - **App store links:** none
@@ -62,7 +63,7 @@ Install:
 
 - Windows (10 or newer, 64 bit): the installer puts the standalone in the Start menu and the LV2, CLAP and VST3 plugins in place, with an uninstaller. It is not signed: SmartScreen warns about an unknown publisher ("More info", then "Run anyway").
 - macOS (Apple silicon or Intel, 13.3 or newer): the package installs Dussek in Applications and the plugins in /Library/Audio/Plug-Ins, an AudioUnit for Logic Pro and GarageBand among them. It is not signed by a registered developer: right-click it and choose Open.
-- Linux (x86-64, glibc 2.35 or newer): unpack the archive and run ./install.sh.
+- Linux (x86-64 or 64-bit ARM such as a Raspberry Pi, each its own archive; glibc 2.35 or newer): unpack the archive and run ./install.sh.
 - The portable downloads hold the same files to copy by hand (their README.txt says where).
 
 Where a host offers LV2 or CLAP, prefer them to the VST3.

@@ -1,4 +1,4 @@
-"""packaging/itch.sh: a release's five files to itch.io, one channel each (the channel's name gives
+"""packaging/itch.sh: a release's six files to itch.io, one channel each (the channel's name gives
 the platform); the release workflow runs it once a tag is published, only with an API key and a
 target set."""
 import os
@@ -8,7 +8,7 @@ import subprocess
 import project as P
 
 SCRIPT = f"{P.REPO}/packaging/itch.sh"
-FILES = ["windows-setup.exe", "windows-portable.zip", "macos.pkg", "macos-portable.tar.gz", "linux.tar.gz"]
+FILES = ["windows-setup.exe", "windows-portable.zip", "macos.pkg", "macos-portable.tar.gz", "linux.tar.gz", "linux-arm64.tar.gz"]
 
 
 def fake_butler(tmp_path):
@@ -41,14 +41,15 @@ def test_each_file_goes_to_its_platform_s_channel(tmp_path):
     calls = log.read_text().splitlines()
     assert calls == [f"push {d}/dussek-9.9.9-{f} someone/dussek:{c} --userversion 9.9.9" for f, c in [
         ("windows-setup.exe", "windows-setup"), ("windows-portable.zip", "windows-portable"),
-        ("macos.pkg", "mac-pkg"), ("macos-portable.tar.gz", "mac-portable"), ("linux.tar.gz", "linux")]]
+        ("macos.pkg", "mac-pkg"), ("macos-portable.tar.gz", "mac-portable"), ("linux.tar.gz", "linux"),
+        ("linux-arm64.tar.gz", "linux-arm64")]]
 
 
 def test_a_missing_file_pushes_nothing(tmp_path):
     butler, log = fake_butler(tmp_path)
     d = release(tmp_path, "9.9.9", FILES[:-1])
     r = run("9.9.9", "someone/dussek", d, butler=butler)
-    assert r.returncode == 1 and "linux.tar.gz" in r.stderr
+    assert r.returncode == 1 and "linux-arm64.tar.gz" in r.stderr
     assert not log.exists()
 
 
