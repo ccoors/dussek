@@ -59,6 +59,23 @@ fn strip_s_white_keys_leave_no_gap() {
     }
 }
 
+/// in a window from narrow to wide a white key keeps its shape, until the window is too low for it
+#[test]
+fn the_keys_keep_their_proportions() {
+    let shape = |w: f32, h: f32, pedals| {
+        let size = vec2(w, h);
+        let high = Strip::height(size, pedals);
+        let g = Strip::of(Rect::from_min_size(Pos2::ZERO, vec2(w, high)), pedals);
+        (high, high / g.keys[0].0.width())
+    };
+    for w in [700.0, 1024.0, 1280.0] {
+        let (_, long) = shape(w, 1000.0, ALL);
+        assert!((4.4..4.8).contains(&long), "{w}: {long}");
+    }
+    assert!(shape(1920.0, 700.0, ALL).0 <= 112.0, "a low window keeps its room");
+    assert_eq!(shape(300.0, 300.0, ALL).0, 42.0, "high enough to play");
+}
+
 #[test]
 fn key_words_decode_like_the_engine_packs_them() {
     let mut w = [0.0; 8];

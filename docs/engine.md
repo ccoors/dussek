@@ -89,7 +89,7 @@ each part is a render with the others muted where they join the mix (`Mix`); eac
 plugin's Visualization panel, frame by frame. Each key's strings from above, a sounding string a
 glowing band as wide as its partials move it (exaggerated; the strings ringing along drawn larger),
 a fresh snapshot of the string inside it every frame; the dampers on the strings; a piano's hammers
-from the front; the keys, held ones lit; under them the bars of the pedals that act on the instrument
+from the front; the keys as the plugin's strip draws them, held ones lit and pressed down; under them the bars of the pedals that act on the instrument
 (soft, sostenuto, sustain), filled to their depth. A bar instrument shows its bars; a brass instrument has none (the
 plugin shows it no Visualization), and `--video` on one is an error. The score is known ahead, so each hammer rises before its note at its own
 speed (the plugin's cannot). Its state comes from a render of its own (one engine through the whole
@@ -107,7 +107,7 @@ piece, the audio's state to the sample); the frames are drawn on every core and 
   AV1 with Opus, into a `.webm`: `--ffmpeg "-c:v libsvtav1 -crf 30 -preset 6 -pix_fmt yuv420p -c:a libopus -b:a 192k"`.
 
 A 30 s piece at 1080p60 takes 18 s with x264 and 42 s with SVT-AV1 (preset 6) on 16 threads; the
-drawing alone runs at about 190 frames a second.
+drawing alone runs at about 175 frames a second.
 
 ## Morphing
 

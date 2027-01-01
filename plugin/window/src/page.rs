@@ -126,7 +126,7 @@ impl Page {
         if self.typing.as_ref().is_some_and(|t| !items.iter().any(|i| i.id == t.id)) {
             self.typing = None; // its row is gone
         }
-        let foot = Panel::bottom("foot").exact_size(Foot::height(scene)).resizable(false).show_separator_line(false).frame(egui::Frame::NONE);
+        let foot = Panel::bottom("foot").exact_size(Foot::height(scene, ui.available_size())).resizable(false).show_separator_line(false).frame(egui::Frame::NONE);
         foot.show(ui, |ui| self.foot.show(ui, &self.ids, self.format, scene, out));
         self.hands(ui);
         self.panels.follow(ui, scene);

@@ -24,6 +24,8 @@ break is allowed but listed under "Breaking" (`docs/compatibility.md`).
 
 - The window is drawn anew: the same tabs, controls and drawings with more room, in another typeface, 1024 × 700 when it opens
   (900 × 624 before). On Linux it needs OpenGL, as before; without it the plugin still plays.
+- The keyboard strip's keys keep their shape at every window size, and have depth: fronts, shadows, and a held key
+  goes down. `midi2wav --video` draws the same keys. Keys beyond the recorded ones are a little dimmer instead of amber.
 - The plugins and the standalones are built on our own code instead of the framework's; projects open as before.
   In CLAP a control moved in the window reaches the host, and its session, also while the host is not processing
   audio, and one moved by a MIDI controller shows in the host and in the window.

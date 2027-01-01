@@ -5680,3 +5680,26 @@ now. A typed value arrived, but after the half second the check gave it: it wait
 and closed in every format on Linux, also on Ubuntu 22.04; the Windows program's tests in CI. By hand on Windows 11 (REAPER, over Remote Desktop), and with NVDA by the reporter of issue 17. On a Mac by hand three times, VoiceOver only in part. The third round's fixes there too, in REAPER (every format; clicks and keys sent from inside the program) and in GarageBand, partly by hand;
 not with the German layout.
 What a project keeps still carries DPF's names (step 289), and the standalone's `NativeDriver.cpp`, begun as a file of DPF's, its author's notice.
+
+<a id="step-291"></a>
+## 291. Keys with depth, in their own shape
+
+The keyboard strip was 50 points high at any width: a white key was 6 times as long as wide in a narrow window, 1.4 times in one of 1900 points, flat
+rectangles in both. The strip's height follows its keys' width now: 4.6 widths long (a real key's 6.4 would take too much of the page), at most 16 % of the
+window's height, at least 42 points. At the default 1024 × 700 that is 82 points, at 1900 × 1000 160, at 560 × 420 the 42.
+
+Each key has faces: a white one its top, lit from the upper left, and its front below it; a black one its sides, its top and the slope at its end, and
+a shadow on the white ones; all lie in the shadow of what stands behind them. The shadow is eight rounded layers, each a little larger: the first one,
+strips that faded one way, ended in hard lines at a key's end. A held key goes down: its front goes out of sight, its neighbor shades
+it, a black one's shadow shrinks. The black keys and the reversed keyboards' ebony naturals are darker than before; gray where nothing plays and blue for held
+and ringing ones stay. Keys beyond the recorded ones were tinted amber, which looked dirty on shaded keys: they are a little
+dimmer now (an amber line along the back, amber fronts and a marker at each end were tried);
+every shade comes from the key's own, so the reversed keyboards have the same depth.
+
+The plugin and `--video` had each its own keys. `engine/src/keys.rs` has them for both: where each lies and its faces, as areas with a color from
+one side to the other; the window fills them as one egui mesh, the video with tiny-skia. The video's keys are 163 pixels long at 1080p (120 before), and
+the strings above give that room. Drawn for every frame the keys took 18 ms of a core
+at 1080p, on 36 for all of it before; they are drawn when one goes down or up now, and kept for the frames between: 38 ms.
+
+**Checked**: the faces' tests in the engine, the strip's proportions and its hand in the window's; the standalone looked at on a virtual display at the three sizes
+above and at twice the scale, a harpsichord's reversed keys too, and two clips (1920 × 1080, 480 × 270).

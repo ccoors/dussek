@@ -24,7 +24,7 @@ uint32_t entryMallets(const InstrumentEntry& e);
 std::string malletLabel(const InstrumentEntry& e, uint32_t i);
 /// the mallet the instrument plays for the stored value (its first past its count)
 uint32_t effectiveMallet(const InstrumentEntry& e, uint32_t value);
-/// the lowest and highest recorded key (MIDI): the strip tints the keys beyond as extrapolated
+/// the lowest and highest recorded key (MIDI): the strip dims the keys beyond as extrapolated
 void entryRecorded(const InstrumentEntry& e, int& lo, int& hi);
 /// the keys that play (MIDI): past them gray and silent; all of them on every instrument but brass
 void entryPlays(const InstrumentEntry& e, int& lo, int& hi);

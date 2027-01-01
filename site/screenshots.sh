@@ -89,7 +89,7 @@ tab mics; shot grand-mics
 tab sound
 click 310 23        # Sustain latch: the pedal held
 click 52 686 1      # Keyboard: the strip and its panels
-click 248 636 1     # Visualization
+click 248 603 1     # Visualization
 for n in 9 16 20 23 25 27 30 34; do key "$n"; done # a chord over five octaves
 sleep 0.6
 shot grand-visualization

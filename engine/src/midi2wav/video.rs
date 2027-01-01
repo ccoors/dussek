@@ -10,13 +10,15 @@
 
 use std::io::Write;
 use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use crate::info::Info;
+use crate::keys::{self, Face};
 use crate::telemetry::{KEY_DAMPER, KEY_HAMMER, KeyFrame, VIZ_PARTIALS};
 use crate::{Engine, Event, Instrument, Mix, Params, RadiationCache, Tuning};
 use tiny_skia::{
-    BlendMode, Color, FillRule, GradientStop, LinearGradient, Paint, Path, PathBuilder, Pixmap, Point, RadialGradient, Rect,
+    BlendMode, Color, FillRule, GradientStop, LinearGradient, Paint, Path, PathBuilder, Pixmap, PixmapPaint, Point, RadialGradient, Rect,
     Shader, SpreadMode, Stroke, Transform,
 };
 
@@ -184,10 +186,6 @@ fn color(rgb: [f32; 3], scale: f32, alpha: f32) -> Color {
     Color::from_rgba((rgb[0] * scale).clamp(0.0, 1.0), (rgb[1] * scale).clamp(0.0, 1.0), (rgb[2] * scale).clamp(0.0, 1.0), alpha.clamp(0.0, 1.0)).unwrap()
 }
 
-fn gray(v: u8) -> Color {
-    Color::from_rgba8(v, v, v, 255)
-}
-
 fn solid(c: Color) -> Paint<'static> {
     let mut p = Paint::default();
     p.set_color(c);
@@ -227,6 +225,55 @@ fn rounded(x: f32, y: f32, w: f32, h: f32, r: f32) -> Option<Path> {
     pb.quad_to(x, y, x + r, y);
     pb.close();
     pb.finish()
+}
+
+/// each key's hammer speed (m/s) while it is down
+type Held = [Option<f64>; 88];
+
+/// a key's color, held ones in their strings', and whether it is down
+fn key_look(k: usize, held: Option<f64>) -> (keys::Rgb, bool) {
+    let c = match held {
+        Some(_) if keys::sharp(k) => hue(k).map(|c| 0.75 * c),
+        Some(v) => {
+            let f = 0.55 + 0.4 * (v as f32 / 5.0).min(1.0);
+            let c = hue(k);
+            std::array::from_fn(|i| ([0.92, 0.91, 0.87][i] * (1.0 - f) + c[i] * f).min(1.0))
+        }
+        None if keys::sharp(k) => [0.055; 3],
+        None => [0.922, 0.910, 0.871],
+    };
+    (c, held.is_some())
+}
+
+fn fill_face(f: &Face, out: &mut Pixmap) {
+    let [l, t, r, b] = f.area;
+    let c = |c: [f32; 4]| color([c[0], c[1], c[2]], 1.0, c[3]);
+    let mut paint = solid(c(f.from));
+    if f.from != f.to {
+        let to = if f.across { Point::from_xy(r, t) } else { Point::from_xy(l, b) };
+        let stops = vec![GradientStop::new(0.0, c(f.from)), GradientStop::new(1.0, c(f.to))];
+        if let Some(shader) = LinearGradient::new(Point::from_xy(l, t), to, stops, SpreadMode::Pad, Transform::identity()) {
+            paint.shader = shader;
+        }
+    }
+    if f.round <= 0.0 {
+        if let Some(r) = Rect::from_ltrb(l, t, r, b) {
+            out.fill_rect(r, &paint, Transform::identity(), None);
+        }
+        return;
+    }
+    let q = f.round.min((r - l) / 2.0).min(b - t);
+    let mut pb = PathBuilder::new();
+    pb.move_to(l, t);
+    pb.line_to(r, t);
+    pb.line_to(r, b - q);
+    pb.quad_to(r, b, r - q, b);
+    pb.line_to(l + q, b);
+    pb.quad_to(l, b, l, b - q);
+    pb.close();
+    if let Some(p) = pb.finish() {
+        out.fill_path(&p, &paint, FillRule::Winding, Transform::identity(), None);
+    }
 }
 
 /// the displacement (m) as drawn: a half width in key pitches, compressed (as the plugin)
@@ -359,6 +406,8 @@ struct Painter {
     transparent: bool,
     background: Pixmap,
     sines: Box<Sines>,
+    /// the keys as drawn last, for the frames in which they are held alike
+    keyboard: Mutex<Option<(Held, Arc<Pixmap>)>>,
 }
 
 /// a pedal's bar under the keys and the gap between two, at 1080p
@@ -378,7 +427,8 @@ impl Painter {
         let margin = 40.0 * s;
         let pitch = (w - 2.0 * margin) / 88.0;
         let keys_bottom = h - if shown.contains(&true) { 50.0 } else { 10.0 } * s;
-        let keys_y = keys_bottom - 120.0 * s;
+        // as long as they should be for their width, but no more of a wide picture's height
+        let keys_y = keys_bottom - ((w - 2.0 * margin) / 52.0 * keys::LENGTH).min(200.0 * s);
         let hammers_shown = !bars && first.keys.iter().any(|k| k.flags & KEY_HAMMER != 0);
         let front = if hammers_shown { keys_y - 110.0 * s } else { keys_y - 30.0 * s };
         let longest = first.keys.iter().map(|k| k.length).fold(0.0, f32::max);
@@ -398,7 +448,7 @@ impl Painter {
         } else {
             background.fill(Color::from_rgba8(12, 13, 24, 255));
         }
-        Painter { w, h, s, pitch, margin, keys_y, keys_bottom, shown, front, top: 60.0 * s, bars, hammers_shown, longest, transparent, background, sines: sines() }
+        Painter { w, h, s, pitch, margin, keys_y, keys_bottom, shown, front, top: 60.0 * s, bars, hammers_shown, longest, transparent, background, sines: sines(), keyboard: Mutex::new(None) }
     }
 
     fn x(&self, k: usize) -> f32 {
@@ -545,37 +595,23 @@ impl Painter {
         }
     }
 
+    /// The keys, drawn anew only when one goes down or up: most frames have the last one's.
     fn draw_keys(&self, hammers: &Hammers, t: f64, out: &mut Pixmap) {
-        let s = self.s;
-        let black = |n: usize| matches!(n % 12, 1 | 3 | 6 | 8 | 10);
-        let whites: Vec<usize> = (21..=108).filter(|&n| !black(n)).collect();
-        let ww = (self.w - 2.0 * self.margin) / whites.len() as f32;
-        let bottom = self.keys_bottom;
-        let mut wx = [0.0f32; 128];
-        for (i, &n) in whites.iter().enumerate() {
-            let x0 = self.margin + i as f32 * ww;
-            wx[n] = x0;
-            let held = hammers.held(n - 21, t);
-            let fill = match held {
-                Some(v) => {
-                    let f = 0.55 + 0.4 * (v as f32 / 5.0).min(1.0);
-                    let c = hue(n - 21);
-                    Color::from_rgba((0.92 * (1.0 - f) + c[0] * f).min(1.0), (0.91 * (1.0 - f) + c[1] * f).min(1.0), (0.87 * (1.0 - f) + c[2] * f).min(1.0), 1.0).unwrap()
-                }
-                None => Color::from_rgba8(235, 232, 222, 255),
-            };
-            let y0 = self.keys_y + if held.is_some() { 3.0 * s } else { 0.0 };
-            if let Some(r) = Rect::from_xywh(x0 + 0.5 * s, y0, ww - 1.5 * s, bottom - y0) {
-                out.fill_rect(r, &solid(fill), Transform::identity(), None);
+        let held: Held = std::array::from_fn(|k| hammers.held(k, t));
+        let top = self.keys_y.floor();
+        let last = self.keyboard.lock().unwrap().clone().filter(|(of, _)| *of == held);
+        let picture = match last {
+            Some((_, p)) => p,
+            None => {
+                let mut p = Pixmap::new(out.width(), (self.keys_bottom - top).ceil() as u32).unwrap();
+                let room = [self.margin, self.keys_y - top, self.w - self.margin, self.keys_bottom - top];
+                keys::faces(room, |k| key_look(k, held[k]), |f| fill_face(&f, &mut p));
+                let p = Arc::new(p);
+                *self.keyboard.lock().unwrap() = Some((held, p.clone()));
+                p
             }
-        }
-        for n in (21..=108).filter(|&n| black(n)) {
-            let x0 = wx[n - 1] + ww * 0.68;
-            let fill = if hammers.held(n - 21, t).is_some() { color(hue(n - 21), 0.75, 1.0) } else { gray(22) };
-            if let Some(r) = Rect::from_xywh(x0, self.keys_y, ww * 0.62, 75.0 * s) {
-                out.fill_rect(r, &solid(fill), Transform::identity(), None);
-            }
-        }
+        };
+        out.draw_pixmap(0, top as i32, picture.as_ref().as_ref(), &PixmapPaint::default(), Transform::identity(), None);
     }
 
     /// each shown pedal's index in `State::pedals` and its bar's left edge: in their order, centered
@@ -829,6 +865,16 @@ mod tests {
         let y = (p.front + p.top) / 2.0;
         assert!(at(p.x(39), y) > 3 * at(p.x(20) + p.pitch * 0.5, y), "the sounding string glows");
         assert!(out.pixels().iter().all(|c| c.alpha() == 255), "opaque");
+        // a key let go: the keys are drawn anew, and as if they had never been held
+        let up = hammers(&[(0.9, Event::NoteOn { key: 60, speed: 3.0 }), (1.5, Event::KeyUp { key: 60 })]);
+        let keys = |p: &Painter, t: f64| {
+            let mut out = p.background.clone();
+            p.draw_keys(&up, t, &mut out);
+            out
+        };
+        let (down, after) = (keys(&p, 1.0), keys(&p, 2.0));
+        assert!(down != after && after == keys(&Painter::new(320, 180, false, false, [true; 3], &st), 2.0));
+        assert!(down == keys(&p, 1.0));
         // transparent: nothing where nothing is drawn, the sounding string as light, the keys solid
         let p = Painter::new(320, 180, false, true, [true; 3], &st);
         p.draw(&st, &h, 1.0, 30.0, 30, &mut out, &mut glow);

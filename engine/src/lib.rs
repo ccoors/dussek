@@ -13,6 +13,7 @@ pub mod ffi;
 pub mod info;
 pub mod instrument;
 pub mod kernel;
+pub mod keys;
 pub mod mic;
 pub mod midi;
 pub mod midi2wav;

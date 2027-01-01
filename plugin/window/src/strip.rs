@@ -3,10 +3,13 @@
 use crate::data::{Edit, Format, PeIds, Scene, formatted};
 use crate::widgets::tab;
 use crate::{Shared, look};
-use egui::{Align2, Button, Color32, Event, FontId, PointerButton, Pos2, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
+use dussek::keys::{self, Face};
+use egui::{Align2, Button, Color32, Event, FontId, Mesh, PointerButton, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2, pos2, vec2};
 
 pub const BAR: f32 = 30.0;
-pub const KEYS: f32 = 50.0;
+/// the keys' least height, and the most of the window's they take where that is more
+const LEAST: f32 = 42.0;
+const SHARE: f32 = 0.16;
 /// the levers' slots: soft, sostenuto, sustain
 const SLOTS: [f32; 3] = [28.0, 28.0, 36.0];
 const NAMES: [&str; 3] = ["soft", "sost.", "sust."];
@@ -15,6 +18,10 @@ const WORKING: &str = "updating…";
 
 /// which levers there are, as `SLOTS`
 pub type Pedals = [bool; 3];
+
+fn pedals(scene: &Scene) -> Pedals {
+    [scene.has_soft, scene.has_sostenuto, scene.has_pedal]
+}
 
 /// what is open, as saved: 0 nothing, 1 the keyboard, 2 and 3 with a panel, 4 and 5 the panel alone
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -53,10 +60,6 @@ pub struct Strip {
     pub pedals: [Rect; 3],
 }
 
-fn black(key: usize) -> bool {
-    [1, 3, 6, 8, 10].contains(&((21 + key) % 12))
-}
-
 impl Strip {
     pub fn of(area: Rect, pedals: Pedals) -> Self {
         let mut right = area.right();
@@ -68,19 +71,14 @@ impl Strip {
             slots[k] = Rect::from_x_y_ranges(x, area.top() + 2.0..=area.bottom() - 2.0);
         }
         let room = area.with_max_x(right);
-        // an edge from its index, so neighbors share it
-        let edge = |white: usize| room.left() + white as f32 * (room.width() / 52.0);
-        let mut white = 0;
-        let keys = (0..88).map(|k| {
-            if black(k) {
-                let half = room.width() / 52.0 * 0.62 / 2.0;
-                (Rect::from_x_y_ranges(edge(white) - half..=edge(white) + half, room.top()..=room.top() + room.height() * 0.62), true)
-            } else {
-                white += 1;
-                (Rect::from_x_y_ranges(edge(white - 1)..=edge(white), room.y_range()), false)
-            }
-        });
+        let at = keys::layout([room.left(), room.top(), room.right(), room.bottom()]);
+        let keys = at.iter().enumerate().map(|(k, a)| (Rect::from_min_max(pos2(a[0], a[1]), pos2(a[2], a[3])), keys::sharp(k)));
         Self { room, keys: keys.collect(), pedals: slots }
+    }
+    /// how high the strip is in a window of `size`: the keys as long as they should be for their width, where there is room
+    pub fn height(size: Vec2, pedals: Pedals) -> f32 {
+        let wide = Self::of(Rect::from_min_size(Pos2::ZERO, size), pedals).room.width() / 52.0;
+        (wide * keys::LENGTH).min(size.y * SHARE).max(LEAST).round()
     }
     /// the key at `p` and its velocity: harder further down
     pub fn hit(&self, p: Pos2) -> Option<(usize, u8)> {
@@ -244,16 +242,17 @@ pub struct Foot {
 }
 
 impl Foot {
-    pub fn height(scene: &Scene) -> f32 {
-        BAR + if Level::shown(scene).strip { KEYS } else { 0.0 }
+    /// in a window of `size`
+    pub fn height(scene: &Scene, size: Vec2) -> f32 {
+        BAR + if Level::shown(scene).strip { Strip::height(size, pedals(scene)) } else { 0.0 }
     }
 
     pub fn show(&mut self, ui: &mut Ui, ids: &PeIds, format: Format, scene: &Scene, out: &Shared) {
         let level = Level::shown(scene);
-        let (all, _) = ui.allocate_exact_size(vec2(ui.available_width(), Self::height(scene)), Sense::hover());
+        let (all, _) = ui.allocate_exact_size(ui.available_size(), Sense::hover());
         ui.painter().rect_filled(all, 0.0, look::PANEL);
         let row = all.with_max_y(all.top() + BAR);
-        let g = Strip::of(all.with_min_y(row.bottom()), [scene.has_soft, scene.has_sostenuto, scene.has_pedal]);
+        let g = Strip::of(all.with_min_y(row.bottom()), pedals(scene));
         if level.strip {
             self.play(ui, &g, ids, out);
         } else {
@@ -350,26 +349,29 @@ impl Foot {
         let p = ui.painter();
         // reversed (many harpsichords): ebony naturals, bone sharps
         let (white, dark) = if scene.reversed_keys {
-            (Color32::from_rgb(76, 68, 60), Color32::from_rgb(226, 218, 200))
+            (Color32::from_rgb(46, 41, 37), Color32::from_rgb(226, 218, 200))
         } else {
-            (Color32::from_rgb(220, 222, 225), Color32::from_rgb(34, 36, 40))
+            (Color32::from_rgb(220, 222, 225), Color32::from_rgb(20, 21, 24))
         };
         let within = |k: usize, (lo, hi): (i32, i32)| (lo..=hi).contains(&(k as i32 + 21));
-        let of = |sharp| g.keys.iter().enumerate().filter(move |(_, k)| k.1 == sharp);
-        for (k, &(r, sharp)) in of(false).chain(of(true)) {
+        let look = |k: usize| {
+            let sharp = keys::sharp(k);
             let mut c = if sharp { dark } else { white };
             if !within(k, scene.plays) {
                 c = if sharp { Color32::from_rgb(84, 86, 90) } else { Color32::from_rgb(128, 130, 134) }; // does not play
             } else if !within(k, scene.recorded) {
-                c = c.lerp_to_gamma(look::AMBER, if sharp { 0.4 } else { 0.45 }); // beyond the recorded ones
+                c = c.lerp_to_gamma(look::PANEL, 0.17); // beyond the recorded ones: a little dimmer
             }
-            match light(&scene.key_words, k) {
-                (true, _) => c = c.lerp_to_gamma(look::ACCENT, 0.85),
-                (_, true) => c = c.lerp_to_gamma(look::ACCENT, 0.35),
-                _ => {}
+            let (held, rings) = light(&scene.key_words, k);
+            if held || rings {
+                c = c.lerp_to_gamma(look::ACCENT, if held { 0.85 } else { 0.35 });
             }
-            p.rect_filled(Rect::from_min_max(r.min + vec2(0.5, 0.0), r.max - vec2(0.5, 1.0)), 0.0, c);
-        }
+            ([c.r(), c.g(), c.b()].map(|v| v as f32 / 255.0), held)
+        };
+        let mut m = Mesh::default();
+        let soft = 1.0 / ui.ctx().pixels_per_point();
+        keys::faces([g.room.left(), g.room.top(), g.room.right(), g.room.bottom()], look, |f| add_face(&mut m, &f, soft));
+        p.add(m);
         // a lever in hand where the hand has it: the engine's answer lags behind
         let heard = [scene.soft, if scene.sostenuto > 0.5 { 1.0 } else { 0.0 }, scene.pedal];
         for (k, r) in g.pedals.iter().enumerate().filter(|(_, r)| r.width() > 0.0) {
@@ -379,5 +381,40 @@ impl Foot {
             let c = if depth > 0.02 { look::ACCENT } else { look::MARKER };
             p.rect_filled(Rect::from_center_size(pos2(r.center().x, y), vec2(r.width(), 12.0)), 3.0, c);
         }
+    }
+}
+
+/// a face with its edges faded over `soft`, a pixel: a mesh is not smoothed by itself
+fn add_face(m: &mut Mesh, f: &Face, soft: f32) {
+    let [l, t, r, b] = f.area;
+    let q = f.round.min((r - l) / 2.0).min(b - t);
+    // the outline, each point with the way outward there: the top's corners, then around the lower ones
+    let mut line = vec![(pos2(l, t), vec2(-1.0, -1.0)), (pos2(r, t), vec2(1.0, -1.0))];
+    if q < soft {
+        line.extend([(pos2(r, b), vec2(1.0, 1.0)), (pos2(l, b), vec2(-1.0, 1.0))]);
+    } else {
+        for (x, from) in [(r - q, 0.0), (l + q, 1.0)] {
+            line.extend((0..=4).map(|i| {
+                let way = Vec2::angled((from + i as f32 / 4.0) * std::f32::consts::FRAC_PI_2);
+                (pos2(x, b - q) + q * way, way)
+            }));
+        }
+    }
+    let color = |p: Pos2| {
+        let along = if f.across { (p.x - l) / (r - l) } else { (p.y - t) / (b - t) }.clamp(0.0, 1.0);
+        let [r, g, b, a] = std::array::from_fn(|i| (255.0 * egui::lerp(f.from[i]..=f.to[i], along)).round() as u8);
+        Color32::from_rgba_unmultiplied(r, g, b, a)
+    };
+    let (first, n) = (m.vertices.len() as u32, line.len() as u32);
+    let half = (soft / 2.0).min((r - l) / 2.0).min((b - t) / 2.0);
+    for (p, way) in line {
+        m.colored_vertex(p - half * way, color(p));
+        m.colored_vertex(p + half * way, Color32::TRANSPARENT);
+    }
+    (1..n - 1).for_each(|i| m.add_triangle(first, first + 2 * i, first + 2 * i + 2));
+    for i in 0..n {
+        let (a, z) = (first + 2 * i, first + 2 * ((i + 1) % n));
+        m.add_triangle(a, a + 1, z);
+        m.add_triangle(a + 1, z, z + 1);
     }
 }

@@ -159,7 +159,7 @@ On Linux it needs OpenGL.
 - **Layout**: from 760 points of width on the drawing stands beside the tabs, whose rows go into two columns where there
   is room. Narrower windows show the drawing in the Mics tab.
 - **The bottom**: three toggles. **Keyboard** opens the player strip (keys to play with the mouse,
-  the pedals); **Analysis** and **Visualization** open their panel above it, one at a time, with or
+  the pedals; its height follows the window's width, so the keys keep their shape, up to 16 % of the window's height); **Analysis** and **Visualization** open their panel above it, one at a time, with or
   without the strip:
   - **Analysis**: a spectrogram of the output with the engine's partials, or the partials as bars
     over their keys;
@@ -742,7 +742,7 @@ The player strip has the pedal levers that act on the instrument: soft on the pi
 and sustain where some note has a damper, from left to right; none on the marimba and its kin. The
 keys, Visualization and Analysis' partials take the width the others leave. The levers spring back
 when released and follow the MIDI pedals.
-Keys beyond the instrument's recorded range are tinted amber on the strip (extrapolated by the
+Keys beyond the instrument's recorded range are a little dimmer on the strip (extrapolated by the
 model). The harpsichords' strip has dark naturals and light sharps, as many harpsichords do.
 
 The instrument loads in a worker thread. The instruments play at one loudness: a phrase in each
