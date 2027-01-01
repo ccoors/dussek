@@ -34,7 +34,7 @@ Edit project). The description is plain paragraphs and lists: it pastes into itc
 
 Dussek is a free piano, harpsichord, harp and percussion instrument for your computer, as an LV2, CLAP and VST3 plugin and a standalone application.
 
-None of it plays back a recording. The engine simulates the hammer (or plectrum, or mallet), stiff strings with coupled unisons, the soundboard, the dampers and the pedals in real time. Each instrument's parameters were measured from freely licensed recordings of a real one, so the instruments ship as numbers, without any audio: the whole download, every instrument in it, is 70 to 140 MB.
+None of it plays back a recording. The engine simulates the hammer (or plectrum, or mallet), stiff strings with coupled unisons, the soundboard, the dampers and the pedals in real time. Each instrument's parameters were measured from freely licensed recordings of a real one, so the instruments ship as numbers, without any audio: the whole download, every instrument in it, is 80 to 150 MB.
 
 Listen to every kind of instrument on the website: https://ccoors.github.io/dussek/
 
